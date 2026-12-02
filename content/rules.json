@@ -19,7 +19,7 @@
     "rarityWeights": { "common": 60, "uncommon": 30, "rare": 10 }
   },
   "run": {
-    "floors": 1,
+    "floors": 3,
     "rows": 9,
     "lanes": 4,
     "minNodesPerRow": 2,

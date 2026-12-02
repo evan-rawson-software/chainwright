@@ -136,13 +136,13 @@
       "choices": [
         {
           "label": "Pay the apprentice",
-          "summary": "Pay 50 gold. Upgrade a card of your choice.",
+          "summary": "Pay 60 gold. Upgrade a card of your choice.",
           "requires": [
-            { "kind": "goldAtLeast", "amount": 50 },
+            { "kind": "goldAtLeast", "amount": 60 },
             { "kind": "deckHasCards", "atLeast": 1, "filter": { "upgraded": false } }
           ],
           "effects": [
-            { "op": "loseGold", "amount": 50 },
+            { "op": "loseGold", "amount": 60 },
             { "op": "upgradeCard", "mode": "choose" }
           ],
           "outcome": "He works the piece through the afternoon and hands it back still warm, truer than before."
@@ -183,14 +183,14 @@
           "outcome": "He takes it, rummages under the tarpaulin, and hands you something else without a word."
         },
         {
-          "label": "Sell him two cards",
-          "summary": "Two random cards are removed from your deck. Gain 50 gold.",
+          "label": "Sell him a card",
+          "summary": "A random card is removed from your deck. Gain 90 gold.",
           "requires": [
             { "kind": "deckHasCards", "atLeast": 8 }
           ],
           "effects": [
-            { "op": "removeCard", "count": 2, "mode": "random" },
-            { "op": "gainGold", "amount": 50 }
+            { "op": "removeCard", "count": 1, "mode": "random" },
+            { "op": "gainGold", "amount": 90 }
           ],
           "outcome": "He does the choosing. You get no say in it, but the purse is heavy."
         },
@@ -216,22 +216,22 @@
       "choices": [
         {
           "label": "Take the coins",
-          "summary": "Gain 60 gold. Lose 5 maximum health.",
+          "summary": "Gain 50 gold. Lose 6 maximum health.",
           "effects": [
-            { "op": "gainGold", "amount": 60 },
-            { "op": "changeMaxHealth", "amount": -5 }
+            { "op": "gainGold", "amount": 50 },
+            { "op": "changeMaxHealth", "amount": -6 }
           ],
           "outcome": "The cold gets into your bones as you wade out, and it never quite leaves."
         },
         {
           "label": "Leave an offering",
-          "summary": "Pay 40 gold. Gain 5 maximum health and 5 health.",
+          "summary": "Pay 65 gold. Gain 4 maximum health and 4 health.",
           "requires": [
-            { "kind": "goldAtLeast", "amount": 40 }
+            { "kind": "goldAtLeast", "amount": 65 }
           ],
           "effects": [
-            { "op": "loseGold", "amount": 40 },
-            { "op": "changeMaxHealth", "amount": 5 }
+            { "op": "loseGold", "amount": 65 },
+            { "op": "changeMaxHealth", "amount": 4 }
           ],
           "outcome": "You set your coins among the others. Something in your chest settles."
         },
@@ -251,23 +251,23 @@
       "choices": [
         {
           "label": "Step into the ring",
-          "summary": "Fight a normal enemy that starts with 10 Block and 1 Might. If you win, gain 75 gold. No card reward.",
+          "summary": "Fight a normal enemy that starts with 5 Block and 1 Might. If you win, gain 120 gold. No card reward.",
           "effects": [
-            { "op": "fight", "kind": "normal", "enemyBonus": { "block": 10, "might": 1 }, "standardRewards": false,
-              "onWin": [{ "op": "gainGold", "amount": 75 }] }
+            { "op": "fight", "kind": "normal", "enemyBonus": { "block": 5, "might": 1 }, "standardRewards": false,
+              "onWin": [{ "op": "gainGold", "amount": 120 }] }
           ],
           "outcome": "The crowd goes quiet as you duck under the rope."
         },
         {
           "label": "Bet on the house fighter",
-          "summary": "Pay 30 gold. 50%: gain 70 gold. 50%: nothing.",
+          "summary": "Pay 30 gold. 50%: gain 62 gold. 50%: nothing.",
           "requires": [
             { "kind": "goldAtLeast", "amount": 30 }
           ],
           "effects": [
             { "op": "loseGold", "amount": 30 },
             { "op": "chance", "outcomes": [
-              { "weight": 50, "effects": [{ "op": "gainGold", "amount": 70 }],
+              { "weight": 50, "effects": [{ "op": "gainGold", "amount": 62 }],
                 "outcome": "The house fighter wins in the third bout. You collect." },
               { "weight": 50, "effects": [],
                 "outcome": "The house fighter goes down hard, and your coin goes with him." }
@@ -294,15 +294,15 @@
       "choices": [
         {
           "label": "Turn in surplus",
-          "summary": "Three random cards are removed from your deck. Gain 45 gold.",
+          "summary": "Two random cards are removed from your deck. Gain 100 gold.",
           "requires": [
             { "kind": "deckHasCards", "atLeast": 10 }
           ],
           "effects": [
-            { "op": "removeCard", "count": 3, "mode": "random" },
-            { "op": "gainGold", "amount": 45 }
+            { "op": "removeCard", "count": 2, "mode": "random" },
+            { "op": "gainGold", "amount": 100 }
           ],
-          "outcome": "He sweeps three pieces onto the scale before you can sort them, and counts out coin."
+          "outcome": "He sweeps two pieces onto the scale before you can sort them, and counts out coin."
         },
         {
           "label": "Sign for standard issue",
@@ -332,18 +332,18 @@
       "choices": [
         {
           "label": "Fit the spring",
-          "summary": "For the rest of the run, your reload takes 2.5s instead of 3.0s. Lose 6 maximum health.",
+          "summary": "For the rest of the run, your reload takes 2.5s instead of 3.0s. Lose 3 maximum health.",
           "effects": [
             { "op": "changeReload", "amountMs": -500 },
-            { "op": "changeMaxHealth", "amount": -6 }
+            { "op": "changeMaxHealth", "amount": -3 }
           ],
           "outcome": "It bites as it catches. After that you hardly notice it, except for how quickly you are ready again."
         },
         {
           "label": "Sell it for brass",
-          "summary": "Gain 50 gold.",
+          "summary": "Gain 40 gold.",
           "effects": [
-            { "op": "gainGold", "amount": 50 }
+            { "op": "gainGold", "amount": 40 }
           ],
           "outcome": "The tinker weighs it in both hands and pays without haggling."
         }
@@ -404,23 +404,23 @@
         },
         {
           "label": "Pay the toll",
-          "summary": "Pay 40 gold.",
+          "summary": "Pay 75 gold.",
           "requires": [
-            { "kind": "goldAtLeast", "amount": 40 }
+            { "kind": "goldAtLeast", "amount": 75 }
           ],
           "effects": [
-            { "op": "loseGold", "amount": 40 }
+            { "op": "loseGold", "amount": 75 }
           ],
           "outcome": "He counts it twice, then lifts the bar."
         },
         {
           "label": "Climb the wall",
-          "summary": "Lose 7 health.",
+          "summary": "Lose 4 health.",
           "requires": [
-            { "kind": "healthAbove", "amount": 7 }
+            { "kind": "healthAbove", "amount": 4 }
           ],
           "effects": [
-            { "op": "loseHealth", "amount": 7 }
+            { "op": "loseHealth", "amount": 4 }
           ],
           "outcome": "Halfway up, the stone gives. You make the top on the second try, bleeding."
         }
@@ -434,15 +434,15 @@
       "choices": [
         {
           "label": "Reach in",
-          "summary": "50%: add a random rare card to the end of your deck. 50%: lose 10 health.",
+          "summary": "50%: add a random rare card to the end of your deck. 50%: lose 7 health.",
           "requires": [
-            { "kind": "healthAbove", "amount": 10 }
+            { "kind": "healthAbove", "amount": 7 }
           ],
           "effects": [
             { "op": "chance", "outcomes": [
               { "weight": 50, "effects": [{ "op": "addRandomCard", "rarity": "rare" }],
                 "outcome": "The crust holds. You pull it out whole and still glowing at the edges." },
-              { "weight": 50, "effects": [{ "op": "loseHealth", "amount": 10 }],
+              { "weight": 50, "effects": [{ "op": "loseHealth", "amount": 7 }],
                 "outcome": "The crust breaks under your wrist, and the slag beneath is not cool at all." }
             ] }
           ],
@@ -476,22 +476,22 @@
       "choices": [
         {
           "label": "Pay for a treatment",
-          "summary": "Pay 45 gold. Heal 16.",
+          "summary": "Pay 30 gold. Heal 18.",
           "requires": [
-            { "kind": "goldAtLeast", "amount": 45 }
+            { "kind": "goldAtLeast", "amount": 30 }
           ],
           "effects": [
-            { "op": "loseGold", "amount": 45 },
-            { "op": "heal", "amount": 16 }
+            { "op": "loseGold", "amount": 30 },
+            { "op": "heal", "amount": 18 }
           ],
           "outcome": "The leeches do their work, and she binds you up neatly afterwards."
         },
         {
           "label": "Take the deep draw",
-          "summary": "Lose 5 maximum health. Heal 25.",
+          "summary": "Lose 8 maximum health. Heal 22.",
           "effects": [
-            { "op": "changeMaxHealth", "amount": -5 },
-            { "op": "heal", "amount": 25 }
+            { "op": "changeMaxHealth", "amount": -8 },
+            { "op": "heal", "amount": 22 }
           ],
           "outcome": "She uses the large jar. You walk out mended and lighter than you went in."
         },
@@ -550,13 +550,13 @@
       "choices": [
         {
           "label": "Grind a card down",
-          "summary": "Pay 30 gold. Choose a card of 0.2s or longer: it takes 0.3s less to play (never below 0.1s). Your deck comes round sooner but earns less energy while that card plays.",
+          "summary": "Pay 20 gold. Choose a card of 0.2s or longer: it takes 0.3s less to play (never below 0.1s). Your deck comes round sooner but earns less energy while that card plays.",
           "requires": [
-            { "kind": "goldAtLeast", "amount": 30 },
+            { "kind": "goldAtLeast", "amount": 20 },
             { "kind": "deckHasCards", "atLeast": 1, "filter": { "minDurationMs": 200 } }
           ],
           "effects": [
-            { "op": "loseGold", "amount": 30 },
+            { "op": "loseGold", "amount": 20 },
             { "op": "changeDuration", "mode": "choose", "amountMs": -300, "filter": { "minDurationMs": 200 } }
           ],
           "outcome": "Sparks fly in a long fan across the water. What comes back is lean and quick."
@@ -669,7 +669,7 @@
         },
         {
           "label": "Take the tower shield",
-          "summary": "Add Fortify (cost 2, 2.0s: gain 18 Block) to the end of your deck.",
+          "summary": "Add Fortify (cost 2, 2.0s: gain 16 Block) to the end of your deck.",
           "effects": [
             { "op": "addCard", "card": "fortify" }
           ],
@@ -710,13 +710,13 @@
         },
         {
           "label": "Carry the bell up the tower",
-          "summary": "Lose 12 health, then gain 6 maximum health and 6 health.",
+          "summary": "Lose 9 health, then gain 7 maximum health and 7 health.",
           "requires": [
-            { "kind": "healthAbove", "amount": 12 }
+            { "kind": "healthAbove", "amount": 9 }
           ],
           "effects": [
-            { "op": "loseHealth", "amount": 12 },
-            { "op": "changeMaxHealth", "amount": 6 }
+            { "op": "loseHealth", "amount": 9 },
+            { "op": "changeMaxHealth", "amount": 7 }
           ],
           "outcome": "Two hundred steps. At the top his legs shake, and afterwards they are stronger."
         },
@@ -751,17 +751,17 @@
         },
         {
           "label": "Pick for the market",
-          "summary": "Gain 40 gold.",
+          "summary": "Gain 50 gold.",
           "effects": [
-            { "op": "gainGold", "amount": 40 }
+            { "op": "gainGold", "amount": 50 }
           ],
           "outcome": "Common herbs, safely bundled. The reed market pays well for them."
         },
         {
           "label": "Brew a salve",
-          "summary": "Heal 12.",
+          "summary": "Heal 10.",
           "effects": [
-            { "op": "heal", "amount": 12 }
+            { "op": "heal", "amount": 10 }
           ],
           "outcome": "She boils it down in a borrowed pot and works it into every cut she has."
         }
@@ -791,10 +791,10 @@
         },
         {
           "label": "Bottle it raw",
-          "summary": "Add Black Draught (cost 0, 1.0s: lose 3 health, gain 4 energy) to the end of your deck. Lose 3 maximum health.",
+          "summary": "Add Black Draught (cost 0, 1.0s: lose 2 health, gain 4 energy) to the end of your deck. Lose 1 maximum health.",
           "effects": [
             { "op": "addCard", "card": "black-draught" },
-            { "op": "changeMaxHealth", "amount": -3 }
+            { "op": "changeMaxHealth", "amount": -1 }
           ],
           "outcome": "She fills a flask and drinks a mouthful to be sure of it. It is very strong."
         },

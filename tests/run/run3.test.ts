@@ -8,6 +8,7 @@ import {
   getCard,
   getEnemy,
   instanceKey,
+  loadContent,
   resolveCard,
   stateAt,
   upgradeInstance,
@@ -390,9 +391,9 @@ describe('event content', () => {
   };
 
   it('every summary that quotes a card quotes its current cost, duration and text', () => {
-    expect(quoteProblems('Add Fortify (cost 2, 2.0s: gain 16 Block) to the end of your deck.')).toEqual(['Fortify: "gain 16 Block", card says "Gain 18 Block."']);
+    expect(quoteProblems('Add Fortify (cost 2, 2.0s: gain 18 Block) to the end of your deck.')).toEqual(['Fortify: "gain 18 Block", card says "Gain 16 Block."']);
     expect(quoteProblems('Add Charge Up (cost 1, 1.5s: gain 3 energy).')).toEqual(['Charge Up: cost 1, card says 0']);
-    expect(quoteProblems('Add Black Draught (cost 0, 2.0s: lose 3 health, gain 4 energy).')).toEqual(['Black Draught: 2.0s, card says 1000ms']);
+    expect(quoteProblems('Add Black Draught (cost 0, 2.0s: lose 2 health, gain 4 energy).')).toEqual(['Black Draught: 2.0s, card says 1000ms']);
     expect(quoteProblems('Add Fortress (cost 2, 2.0s: gain 18 Block).')).toEqual(['a card quote that is not "Card name (cost N, D.Ds: text)"']);
     const quotedCards: string[] = [];
     const added = (es: EventEffect[]): string[] =>
@@ -432,7 +433,7 @@ describe('drawing an event', () => {
             seen.push(e.id);
             for (const r of e.requires ?? []) {
               if (r.kind === 'character') expect(r.ids).toContain(ch);
-              if (r.kind === 'floor') expect(r.floors).toContain(1);
+              if (r.kind === 'floor') expect(r.floors).toContain(s.floor);
             }
           },
         });
@@ -459,11 +460,11 @@ describe('event choices', () => {
     expect(v.event.name).toBe('The Banked Forge');
     expect(v.chosen).toBeNull();
     expect(v.choices.map((c) => [c.label, c.available, c.reason])).toEqual([
-      ['Pay the apprentice', false, 'Needs 50 gold (you have 20)'],
+      ['Pay the apprentice', false, 'Needs 60 gold (you have 20)'],
       ['Work the bellows yourself', false, 'Needs more than 8 health (you have 8)'],
       ['Walk on', true, null],
     ]);
-    expectReject(s, { type: 'chooseEventOption', index: 0 }, /not available \(Needs 50 gold/, content);
+    expectReject(s, { type: 'chooseEventOption', index: 0 }, /not available \(Needs 60 gold/, content);
     expectReject(s, { type: 'chooseEventOption', index: 3 }, /index/, content);
     // An unstated fatal cost is caught too (an event can never end a run).
     const risky = ev('risky', [choice([{ op: 'loseHealth', amount: 10 }]), nothing]);
@@ -485,11 +486,11 @@ describe('event choices', () => {
     const { s, content } = atEvent(getEvent('drowned-shrine'), { gold: 10 });
     expectReject(s, { type: 'leaveEvent' }, /make a choice first/, content);
     const t = choose(s, 0, content);
-    expect(t).toMatchObject({ gold: 70, maxHealth: 55, health: Math.min(55, s.health), phase: 'event' });
+    expect(t).toMatchObject({ gold: 60, maxHealth: 54, health: Math.min(54, s.health), phase: 'event' });
     const v = currentEvent(t, content)!;
     expect(v).toMatchObject({ chosen: 0, done: true, step: null, outcomes: ['The cold gets into your bones as you wade out, and it never quite leaves.'] });
-    expect(v.log).toContainEqual({ kind: 'gold', amount: 60 });
-    expect(v.log).toContainEqual({ kind: 'maxHealth', amount: -5 });
+    expect(v.log).toContainEqual({ kind: 'gold', amount: 50 });
+    expect(v.log).toContainEqual({ kind: 'maxHealth', amount: -6 });
     expectReject(t, { type: 'chooseEventOption', index: 2 }, /already been made/, content);
     const back = applyAction(t, { type: 'leaveEvent' }, content);
     expect(back).toMatchObject({ phase: 'map', event: null });
@@ -633,11 +634,11 @@ describe('event choices', () => {
       const rest = keys(b);
       return keys(a).filter((k) => (rest.includes(k) ? (rest.splice(rest.indexOf(k), 1), false) : true));
     };
-    const cases: { event: string; character: CharacterId; index: number; deck: DeckEntry[]; hit: (before: DeckEntry[], after: DeckEntry[]) => string[] }[] = [
-      // Rag-and-Bone Cart, "Sell him two cards": the removed cards.
-      { event: 'rag-and-bone-cart', character: 'kessa', index: 1, deck: ['strike', 'guard', 'jab', 'focus', 'slam', 'strike', { cardId: 'slam', upgraded: true }, 'quick-step'], hit: (b, a) => minus(b, a) },
+    const cases: { event: string; character: CharacterId; index: number; count: number; deck: DeckEntry[]; hit: (before: DeckEntry[], after: DeckEntry[]) => string[] }[] = [
+      // Rag-and-Bone Cart, "Sell him a card": the removed card.
+      { event: 'rag-and-bone-cart', character: 'kessa', index: 1, count: 1, deck: ['strike', 'guard', 'jab', 'focus', 'slam', 'strike', { cardId: 'slam', upgraded: true }, 'quick-step'], hit: (b, a) => minus(b, a) },
       // Black Cistern, "Distil the water": the cards upgraded.
-      { event: 'nettle-black-cistern', character: 'nettle', index: 0, deck: ['envenom', 'strike', 'fester', 'lancet', 'miasma', 'envenom', 'guard'], hit: (b, a) => minus(a, b) },
+      { event: 'nettle-black-cistern', character: 'nettle', index: 0, count: 2, deck: ['envenom', 'strike', 'fester', 'lancet', 'miasma', 'envenom', 'guard'], hit: (b, a) => minus(a, b) },
     ];
     for (const c of cases) {
       for (let seed = 0; seed < 4; seed++) {
@@ -649,7 +650,7 @@ describe('event choices', () => {
           results.add(JSON.stringify(c.hit(deck, t.deck)));
         }
         expect(results.size, `${c.event} seed ${seed}`).toBe(1);
-        expect(JSON.parse([...results][0]!)).toHaveLength(2);
+        expect(JSON.parse([...results][0]!)).toHaveLength(c.count);
       }
     }
   });
@@ -689,7 +690,7 @@ describe('event choices', () => {
 
   it('changeDuration: in steps, never below 0.1s, kept through upgrades', () => {
     const short = { cardId: 'quick-step', durationDeltaMs: -200 };
-    const { s, content } = atEvent(getEvent('grinding-wheel'), { gold: 30, deck: [short, 'brace', 'quick-step'] });
+    const { s, content } = atEvent(getEvent('grinding-wheel'), { gold: 20, deck: [short, 'brace', 'quick-step'] });
     let t = choose(s, 0, content);
     expect(pendingCardChoice(t, content)!.eligible).toEqual([1, 2]); // 0.2s or longer
     expect(pendingCardChoice(t, content)!.previews[0]!.after!.durationMs).toBe(200);
@@ -730,7 +731,7 @@ describe('event choices', () => {
     const { s, content } = atEvent({ ...spring, choices: [spring.choices[1]!, spring.choices[0]!] });
     let t = choose(s, 1, content);
     expect(t.reloadMs).toBe(2500);
-    expect(t.maxHealth).toBe(54);
+    expect(t.maxHealth).toBe(57);
     expect(playerExtras(t, content)).toEqual({ reloadMs: 2500 });
     expect(forecastPass(t.deck, playerExtras(t, content), content).passLengthMs).toBe(forecastPass(t.deck, content).passLengthMs - 500);
     const low = choose({ ...s, reloadMs: 1200 }, 1, content);
@@ -748,12 +749,12 @@ describe('event choices', () => {
     expect(v.outcomes).toHaveLength(2);
     expect(v.outcomes[0]).toBe("You press your coin into the bookmaker's hand and find a place at the rail.");
     const won = v.log.some((l) => l.kind === 'chance' && l.index === 0);
-    expect(t.gold).toBe(won ? 70 : 0);
+    expect(t.gold).toBe(won ? 62 : 0);
     // Both outcomes happen across seeds, about half the time each.
     let wins = 0;
     for (let seed = 0; seed < 60; seed++) {
       const r = atEvent(getEvent('slag-pit-ring'), { gold: 30, seed: seed * 40 });
-      if (choose(r.s, 1, r.content).gold === 70) wins++;
+      if (choose(r.s, 1, r.content).gold === 62) wins++;
     }
     expect(wins).toBeGreaterThan(15);
     expect(wins).toBeLessThan(45);
@@ -770,13 +771,13 @@ describe('event choices', () => {
     const f = currentFight(t)!;
     const enemy = getEnemy(f.enemyId, content);
     expect(enemy).toMatchObject({ kind: 'normal', tier: 'early' });
-    expect(f).toMatchObject({ eventId: 'slag-pit-ring', nodeType: 'combat', gold: 0, cardReward: false, enemyBonus: { block: 10, might: 1 }, row: 2 });
-    expect(battleOf(f, content).initial.b).toMatchObject({ block: 10, might: 1 });
+    expect(f).toMatchObject({ eventId: 'slag-pit-ring', nodeType: 'combat', gold: 0, cardReward: false, enemyBonus: { block: 5, might: 1 }, row: 2 });
+    expect(battleOf(f, content).initial.b).toMatchObject({ block: 5, might: 1 });
     expect(f.enemyId).not.toBe(t.history[0]!.enemyId);
     t = applyAction(t, { type: 'finishFight' }, content);
-    expect(t).toMatchObject({ phase: 'event', gold: s.gold + 75 });
+    expect(t).toMatchObject({ phase: 'event', gold: s.gold + 120 });
     expect(currentEvent(t, content)!.done).toBe(true);
-    expect(currentEvent(t, content)!.log.at(-1)).toEqual({ kind: 'gold', amount: 75 });
+    expect(currentEvent(t, content)!.log.at(-1)).toEqual({ kind: 'gold', amount: 120 });
     expect(applyAction(t, { type: 'leaveEvent' }, content).phase).toBe('map');
   });
 
@@ -829,9 +830,13 @@ describe('event choices', () => {
 // ---------------------------------------------------------------------------
 
 describe('floors', () => {
-  it('with one floor (the bundled rules) the run ends in victory after the boss', () => {
-    expect(defaultContent.rules.run.floors).toBe(1);
-    const { state } = playRun(77, 'nettle', WEAK);
+  it('the bundled rules have three floors; with one floor the run ends in victory after the boss', () => {
+    expect(defaultContent.rules.run.floors).toBe(3);
+    const { state: three } = playRun(77, 'nettle', WEAK);
+    expect(three).toMatchObject({ phase: 'over', outcome: 'victory', floor: 3 });
+    expect(three.bossIds.map((id) => getEnemy(id).floor ?? 1)).toEqual([1, 2, 3]);
+    const one = multiFloor(1);
+    const { state } = playRun(77, 'nettle', one);
     expect(state).toMatchObject({ phase: 'over', outcome: 'victory', floor: 1 });
     expect(state.bossIds).toEqual([state.bossId]);
   });
@@ -1010,7 +1015,9 @@ describe('the enemy pools ignore other floors', () => {
   });
 
   it('validation needs a full roster on each floor', () => {
-    expect(() => withEnemies((e) => e, { ...defaultContent.rules, run: { ...defaultContent.rules.run, floors: 2 } })).toThrow(/on floor 2/);
+    const without2 = { cards: defaultContent.cards, characters: defaultContent.characters, rules: defaultContent.rules, enemies: defaultContent.enemies.filter((e) => (e.floor ?? 1) !== 2) };
+    expect(() => loadContent(JSON.parse(JSON.stringify(without2)))).toThrow(/on floor 2/);
+    expect(() => withEnemies((e) => e)).not.toThrow();
   });
 });
 

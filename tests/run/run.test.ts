@@ -171,6 +171,13 @@ describe('fights', () => {
     const h = state.history;
     expect(h.length).toBeGreaterThanOrEqual(5);
     for (let i = 1; i < h.length; i++) {
+      // A new floor starts at full health (its first fight is in row 1, before any rest site or event).
+      if (h[i]!.floor !== h[i - 1]!.floor) {
+        expect(h[i]!.healthBefore).toBe(h[i]!.maxHealth);
+        continue;
+      }
+      // run.path is the last floor's path; earlier floors are covered by the line above only.
+      if (h[i]!.floor !== state.floor) continue;
       // Between fights only rest sites and events change health (the WEAK path here takes the first node).
       const between = state.path
         .slice(state.path.indexOf(h[i - 1]!.nodeId) + 1, state.path.indexOf(h[i]!.nodeId))

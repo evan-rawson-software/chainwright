@@ -332,18 +332,22 @@ describe('characters and enemies', () => {
     for (const c of defaultContent.characters) expect(design).toContain(c.identity);
   });
 
-  it('keeps the six Stage 1 enemies as the early and middle tiers', () => {
-    const tier = (t: string) => defaultContent.enemies.filter((e) => e.kind === 'normal' && e.tier === t).map((e) => e.name);
+  it('keeps the six Stage 1 enemies as the early and middle tiers of floor 1', () => {
+    const tier = (t: string) =>
+      defaultContent.enemies.filter((e) => (e.floor ?? 1) === 1 && e.kind === 'normal' && e.tier === t).map((e) => e.name);
     expect(tier('early')).toEqual(['Rust Warden', 'Gutter Fencer', 'Bog Witch']);
     expect(tier('middle')).toEqual(['Scrap Golem', 'Cinder Acolyte', 'Pale Sentinel']);
   });
 
-  it('has 3 normal enemies per tier, 3 elites and 2 bosses, all with known cards and a plan (DESIGN.md 5.1)', () => {
-    const count = (kind: string, tier?: string) =>
-      defaultContent.enemies.filter((e) => e.kind === kind && (tier === undefined || e.tier === tier)).length;
-    expect([count('normal', 'early'), count('normal', 'middle'), count('normal', 'late'), count('elite'), count('boss')]).toEqual([
-      3, 3, 3, 3, 2,
-    ]);
+  it('floor 1 has 3 normal enemies per tier, floors 2 and 3 have 2; each floor 3 elites and 2 bosses; all with known cards and a plan (DESIGN.md 5.1, 5.2)', () => {
+    expect(defaultContent.rules.run.floors).toBe(3);
+    const count = (floor: number, kind: string, tier?: string) =>
+      defaultContent.enemies.filter((e) => (e.floor ?? 1) === floor && e.kind === kind && (tier === undefined || e.tier === tier)).length;
+    const roster = (f: number) => [count(f, 'normal', 'early'), count(f, 'normal', 'middle'), count(f, 'normal', 'late'), count(f, 'elite'), count(f, 'boss')];
+    expect(roster(1)).toEqual([3, 3, 3, 3, 2]);
+    expect(roster(2)).toEqual([2, 2, 2, 3, 2]);
+    expect(roster(3)).toEqual([2, 2, 2, 3, 2]);
+    expect(defaultContent.enemies).toHaveLength(36);
     for (const e of defaultContent.enemies) {
       expect(e.deck.length).toBeGreaterThanOrEqual(4);
       expect(validateDeck(e.deck).ok).toBe(true);
@@ -503,9 +507,11 @@ describe('validation', () => {
     reject((c) => (c.enemies[0].floor = 0), /enemies\[0\].floor/);
     reject((c) => (c.enemies[0].floor = 1.5), /enemies\[0\].floor/);
     // Each floor needs its own roster.
-    reject((c) => (c.rules.run.floors = 2), /need at least 2 normal enemies in tier "early" on floor 2/);
+    reject((c) => (c.enemies = c.enemies.filter((e: { floor?: number }) => e.floor !== 3)), /need at least 2 normal enemies in tier "early" on floor 3/);
     reject((c) => c.enemies.filter((e: { kind: string }) => e.kind === 'boss').forEach((e: { floor?: number }) => (e.floor = 2)), /at least 1 boss/);
-    expect(() => loadContent({ ...base(), enemies: base().enemies.map((e: object) => ({ ...e, floor: 1 })) })).not.toThrow();
+    const oneFloor = base();
+    oneFloor.rules.run.floors = 1;
+    expect(() => loadContent({ ...oneFloor, enemies: oneFloor.enemies.map((e: object) => ({ ...e, floor: 1 })) })).not.toThrow();
   });
 
   it('validateDeck: non-empty, known ids, and owned by the character or neutral', () => {
