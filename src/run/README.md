@@ -57,7 +57,7 @@ duration-changed card has its new `durationMs`.
 | `fight` | The battle was simulated at `startFight` and stored; replay it. | `{ type: 'finishFight' }` |
 | `reward` | After a win with a card reward: `run.reward.offer` (3 card ids); `run.reward.gold` is what the fight paid. | `{ type: 'takeReward', index }` / `{ type: 'skipReward' }` |
 | `rest` | Heal `restHealAmount(run)`, or upgrade a card not yet upgraded (`upgradeableSlots(run)`). | `{ type: 'restHeal' }` / `{ type: 'restUpgrade', index }` (deck slot) |
-| `shop` | `shopView(run)`: stock, prices, removal, what is affordable and why not. | `{ type: 'buyCard', index }` (stock index) / `{ type: 'buyRemoval', index }` (deck slot) / `{ type: 'leaveShop' }` |
+| `shop` | `shopView(run)`: stock, prices, removal, upgrade, what is affordable and why not. | `{ type: 'buyCard', index }` (stock index) / `{ type: 'buyRemoval', index }` (deck slot) / `{ type: 'buyUpgrade', index }` (deck slot) / `{ type: 'leaveShop' }` |
 | `event` | `currentEvent(run)`: the scene, the choices with availability, then the steps. | `{ type: 'chooseEventOption', index }`, then as the step asks: `{ type: 'pickEventCard', index }` (deck slot), `{ type: 'takeEventCard', index }` (offer index), `{ type: 'startFight' }`; finally `{ type: 'leaveEvent' }` |
 | `floorCleared` | The floor's boss is beaten and more floors remain; health is already full. `nextFloorInfo(run)`. | `{ type: 'nextFloor' }` |
 | `over` | `run.outcome` is `'victory'` or `'defeat'`. | none |
@@ -132,6 +132,7 @@ const v = shopView(run)!; // null outside a shop
 v.gold;                   // the player's gold
 v.items;                  // [{ index, cardId, card: ResolvedCard, price, bought, canBuy, reason }] x5
 v.removal;                // { price, bought, canBuy, reason }
+v.upgrade;                // { price, bought, canBuy, reason } (Part B)
 ```
 
 The stock is 3 cards of the character's pool then 2 neutral cards, distinct, with rarity odds
@@ -139,9 +140,13 @@ The stock is 3 cards of the character's pool then 2 neutral cards, distinct, wit
 (`shopStockFor(seed, characterId, node)`). `buyCard` pays and appends the card to the deck; each
 card can be bought once. `buyRemoval` removes the card at a deck slot, once per visit, for
 `removalPrice(run)` (60, plus 20 for each removal bought this run); the deck never goes below one
-card. `reason` is a plain sentence for an unavailable item (`"Needs 70 gold (you have 45)"`,
-`"Already bought"`, `"Already bought on this visit"`, `"Your deck has only one card, and a deck can
-never be empty"`).
+card. `buyUpgrade` upgrades the card at a deck slot, once per visit, for `upgradePrice()` (80,
+`rules.run.shop.upgradePrice`; the price does not rise), and only a card that is not yet upgraded
+(`upgradeableSlots(run)` lists them; `upgradePreview(entry)` gives the before and after to show). The
+removal and the upgrade are separate: a visit can buy both. `reason` is a plain sentence for an
+unavailable item (`"Needs 70 gold (you have 45)"`, `"Already bought"`, `"Already bought on this
+visit"`, `"Your deck has only one card, and a deck can never be empty"`, `"Every card in your deck is
+already upgraded"`).
 
 ## Rest sites
 
@@ -246,17 +251,18 @@ boss }`) serve the top bar and the between-floors screen. Event `floor` requirem
 localStorage.setItem(KEY, serializeRun(run));
 const loaded = deserializeRun(localStorage.getItem(KEY) ?? '');
 if (loaded.ok) run = loaded.state;
-else { showMessage(loaded.error); localStorage.removeItem(KEY); } // e.g. "Saved run is version 2; this game reads version 3."
+else { showMessage(loaded.error); localStorage.removeItem(KEY); } // e.g. "Saved run is version 3; this game reads version 4."
 ```
 
 A save is an action log:
-`{ format: 'chainwright-run', version: 3, seed, characterId, actions, check }`, where `actions` is
+`{ format: 'chainwright-run', version: 4, seed, characterId, actions, check }`, where `actions` is
 `run.actions` and `check` is a short hash of the state those actions lead to. `deserializeRun`
 replays the actions through `applyAction` from `createRun(seed, characterId)`, so a loaded state is
 one the rules can reach by construction (no edited health or gold, no cards that were never offered
 or bought, no upgrade never earned, no re-rolled fight, shop, event or gamble). It never throws, and
-rejects with a clear message: anything not valid JSON, another format or version (versions 1 and 2
-are not read), unknown or mistyped fields (in the save, in an action, or in a deck instance in a
+rejects with a clear message: anything not valid JSON, another format or version (versions 1 to 3
+are not read: version 4 added the shop's `buyUpgrade` action, and Part B's larger card pool changes
+what an older save's draft picks would take), unknown or mistyped fields (in the save, in an action, or in a deck instance in a
 reorder), more than `MAX_SAVE_ACTIONS` actions or more than `MAX_SAVE_LENGTH` characters of text,
 any action the rules refuse at its point in the replay (`"Saved action 9 is not allowed
 (startFight: …)"`), and a replay that does not end at the saved `check` (a save made with other game
@@ -307,6 +313,7 @@ while (run.phase !== 'over') {
       const buy = shop.items.find((i) => i.canBuy);
       if (buy) run = applyAction(run, { type: 'buyCard', index: buy.index });      // to the end of the deck
       else if (shopView(run)!.removal.canBuy) run = applyAction(run, { type: 'buyRemoval', index: 0 });
+      if (shopView(run)!.upgrade.canBuy) run = applyAction(run, { type: 'buyUpgrade', index: upgradeableSlots(run)[0]! });
       run = applyAction(run, { type: 'leaveShop' });
       break;
     }
@@ -380,11 +387,11 @@ run.outcome; // 'victory' | 'defeat'
   `withEvents`, `matchesFilter`, `describeFilter`, `requirementProblem`, `requirementsProblem`,
   `choiceStatus`, `chooseEvent`, `eligibleSlots`, `EVENT_EFFECT_OPS`, `EVENT_REQUIREMENT_KINDS`,
   `CARD_OPS`.
-- `addBonus`, `isEmptyBonus` (starting bonuses), `cardPrice`, `removalPrice`.
+- `addBonus`, `isEmptyBonus` (starting bonuses), `cardPrice`, `removalPrice`, `upgradePrice`.
 - Every function takes an optional `content` argument (default: the bundled content), last except
   in `generateMap` and `chooseBoss`, where the floor follows it.
 
 Tunable numbers are in `content/rules.json` under `run`, validated at load: floors, map shape,
 node weights, the rows each type may use, per-floor minimums, tier rows, heal percent, reward
 rarity odds, starting gold, gold per fight kind, and the shop (cards per pool, rarity odds, prices,
-removal price and step).
+removal price and step, upgrade price).

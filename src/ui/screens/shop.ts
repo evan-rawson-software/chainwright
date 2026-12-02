@@ -1,18 +1,18 @@
-// Shop (DESIGN.md 5.2, 8): the five cards with their prices, card removal with its price, the
-// player's gold, and a way to leave. Every price, availability and reason comes from shopView;
+// Shop (DESIGN.md 5.2, 8): the five cards with their prices, card removal and (Part B) a card
+// upgrade with their prices, the player's gold, and a way to leave. Every price, availability and reason comes from shopView;
 // nothing here is a rule. Buying re-renders in place (so the page does not jump), with the
 // double-click guard re-armed each time.
 
-import { currentNode, shopView } from '../../run';
+import { currentNode, shopView, upgradeableSlots } from '../../run';
 import type { App } from '../app';
 import { cardView } from '../cardView';
 import { fullCard } from '../cards';
 import { deckPicker } from '../deckPicker';
 import { h } from '../dom';
 import { createPickGuard } from '../pickGuard';
-import { removalRows } from '../pickerView';
+import { removalRows, upgradeRows } from '../pickerView';
 import { runBar } from '../runBar';
-import { removalStatus, shopItemStatus } from '../shopView';
+import { removalStatus, serviceStatus, shopItemStatus, shopRulesLine, upgradeStatus } from '../shopView';
 
 export function renderShop(root: HTMLElement, app: App): void {
   const content = app.content;
@@ -21,7 +21,7 @@ export function renderShop(root: HTMLElement, app: App): void {
   const live = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
   const body = h('div', { class: 'shop' });
   const barWrap = h('div');
-  let removalOpen = false;
+  const open = { removal: false, upgrade: false };
 
   const leave = (): void => {
     if (app.act({ type: 'leaveShop' })) app.go();
@@ -54,7 +54,6 @@ export function renderShop(root: HTMLElement, app: App): void {
   const render = (): void => {
     const run = app.run!;
     const v = shopView(run, content)!;
-    const removal = removalStatus(v.removal);
     barWrap.replaceChildren(runBar(app));
 
     const items = v.items.map((it) => {
@@ -81,7 +80,7 @@ export function renderShop(root: HTMLElement, app: App): void {
       return card;
     });
 
-    const picker = v.removal.canBuy
+    const removalPicker = v.removal.canBuy
       ? deckPicker({
           app,
           rows: removalRows(run.deck, v.removal, content),
@@ -97,28 +96,89 @@ export function renderShop(root: HTMLElement, app: App): void {
             danger: true,
           }),
           onPick: (r) => {
-            removalOpen = false;
+            open.removal = false;
             after(app.act({ type: 'buyRemoval', index: r.slot }), '#shop-removal', `Removed ${r.card.name} for ${v.removal.price} gold. You have ${app.run?.gold ?? 0} gold.`);
           },
         })
       : null;
-    if (picker) picker.hidden = !removalOpen;
-    const toggle = v.removal.canBuy
-      ? h('button', {
-          class: 'btn btn--big',
-          text: removalOpen ? 'Hide the deck' : 'Choose a card to remove',
-          attrs: { type: 'button', 'aria-expanded': String(removalOpen) },
-          on: {
-            click: () => {
-              removalOpen = !removalOpen;
-              picker!.hidden = !removalOpen;
-              toggle!.setAttribute('aria-expanded', String(removalOpen));
-              toggle!.textContent = removalOpen ? 'Hide the deck' : 'Choose a card to remove';
-              if (removalOpen) picker!.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-            },
+    // The shared picker shows the chosen card before and after its upgrade.
+    const upgradePicker = v.upgrade.canBuy
+      ? deckPicker({
+          app,
+          rows: upgradeRows(run.deck, upgradeableSlots(run), content),
+          label: 'Your deck: choose a card to upgrade',
+          guard,
+          emptyText: 'Choose a card to see it before and after the upgrade. You confirm before paying.',
+          actionLabel: (r) => `Upgrade to ${r.after?.name ?? 'its upgrade'} for ${v.upgrade.price} gold`,
+          confirm: (r) => ({
+            title: `Upgrade ${r.card.name}?`,
+            text: `${r.card.name} (position ${r.slot + 1}) becomes ${r.after?.name ?? 'its upgrade'} for the rest of the run, in the same place in your order. You pay ${v.upgrade.price} gold (you have ${v.gold}). One card upgrade can be bought per visit.`,
+            confirm: `Upgrade for ${v.upgrade.price} gold`,
+            cancel: 'Not now',
+          }),
+          onPick: (r) => {
+            open.upgrade = false;
+            after(
+              app.act({ type: 'buyUpgrade', index: r.slot }),
+              '#shop-upgrade',
+              `Upgraded ${r.card.name} to ${r.after?.name ?? 'its upgrade'} for ${v.upgrade.price} gold. You have ${app.run?.gold ?? 0} gold.`,
+            );
           },
         })
       : null;
+
+    /** Card removal or a card upgrade: a heading, the price and status, and a toggle for the deck picker. */
+    const service = (
+      key: 'removal' | 'upgrade',
+      title: string,
+      blurb: string,
+      openText: string,
+      view: { price: number; bought: boolean; canBuy: boolean },
+      status: ReturnType<typeof serviceStatus>,
+      picker: HTMLElement | null,
+    ): HTMLElement => {
+      if (picker) picker.hidden = !open[key];
+      const toggle = picker
+        ? h('button', {
+            class: 'btn btn--big',
+            text: open[key] ? 'Hide the deck' : openText,
+            attrs: { type: 'button', 'aria-expanded': String(open[key]) },
+            on: {
+              click: () => {
+                open[key] = !open[key];
+                picker.hidden = !open[key];
+                toggle!.setAttribute('aria-expanded', String(open[key]));
+                toggle!.textContent = open[key] ? 'Hide the deck' : openText;
+                if (open[key]) picker.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+              },
+            },
+          })
+        : null;
+      return h(
+        'section',
+        { class: `panel shop__service shop__${key}`, attrs: { 'aria-labelledby': `shop-${key}-title`, id: `shop-${key}`, tabindex: '-1' } },
+        h(
+          'div',
+          { class: 'shop__servicehead' },
+          h(
+            'div',
+            null,
+            h('h2', { class: 'section-title', attrs: { id: `shop-${key}-title` } }, title),
+            h('p', { class: 'muted', text: blurb }),
+          ),
+          h(
+            'div',
+            { class: `price${view.canBuy ? '' : ' price--off'}` },
+            // Once bought, the run's price may already be the next visit's: show only that it was bought.
+            view.bought ? null : h('span', { class: 'price__amt' }, h('strong', { text: String(view.price) }), ' gold'),
+            status.tag ? h('span', { class: `tag tag--${status.tone}`, text: status.tag }) : null,
+          ),
+        ),
+        status.reason ? h('p', { class: 'price__why', text: status.reason }) : null,
+        toggle,
+        picker,
+      );
+    };
 
     body.replaceChildren(
       h(
@@ -133,7 +193,7 @@ export function renderShop(root: HTMLElement, app: App): void {
         h(
           'p',
           { class: 'lede' },
-          'Each card can be bought once, and a bought card goes at the end of your deck. Card removal can be bought once per visit, and its price rises each time you buy it.',
+          shopRulesLine(v),
         ),
       ),
       h(
@@ -142,30 +202,8 @@ export function renderShop(root: HTMLElement, app: App): void {
         h('h2', { class: 'eyebrow', text: 'Cards for sale', attrs: { id: 'shop-cards' } }),
         h('div', { class: 'shopgrid' }, ...items),
       ),
-      h(
-        'section',
-        { class: 'panel shop__removal', attrs: { 'aria-labelledby': 'shop-removal-title', id: 'shop-removal', tabindex: '-1' } },
-        h(
-          'div',
-          { class: 'shop__removalhead' },
-          h(
-            'div',
-            null,
-            h('h2', { class: 'section-title', attrs: { id: 'shop-removal-title' } }, 'Card removal'),
-            h('p', { class: 'muted', text: 'Take one card out of your deck for good.' }),
-          ),
-          h(
-            'div',
-            { class: `price${v.removal.canBuy ? '' : ' price--off'}` },
-            // Once bought, the run's price is already the next visit's: show only that it was bought.
-            v.removal.bought ? null : h('span', { class: 'price__amt' }, h('strong', { text: String(v.removal.price) }), ' gold'),
-            removal.tag ? h('span', { class: `tag tag--${removal.tone}`, text: removal.tag }) : null,
-          ),
-        ),
-        removal.reason ? h('p', { class: 'price__why', text: removal.reason }) : null,
-        toggle,
-        picker,
-      ),
+      service('removal', 'Card removal', 'Take one card out of your deck for good.', 'Choose a card to remove', v.removal, removalStatus(v.removal), removalPicker),
+      service('upgrade', 'Card upgrade', 'Upgrade one card that is not yet upgraded. It keeps its place in your order.', 'Choose a card to upgrade', v.upgrade, upgradeStatus(v.upgrade), upgradePicker),
       h(
         'div',
         { class: 'shop__leave' },

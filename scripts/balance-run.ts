@@ -202,7 +202,7 @@ function report(bot: BotName, rs: RunSummary[]): void {
   const byRarity = (['common', 'uncommon', 'rare'] as const).map((k) => `${k} ${bought.filter((id) => getCard(id).rarity === k).length}`).join(', ');
   console.log(
     `Shops: ${sum((r) => r.shops.visits)} visits (${per((r) => r.shops.visits)} per run); ${bought.length} cards bought (${byRarity}), ` +
-      `${sum((r) => r.shops.removals)} removals; gold spent per run ${avg(rs.map((r) => r.shops.spent))}.`,
+      `${sum((r) => r.shops.removals)} removals, ${sum((r) => r.shops.upgrades)} upgrades; gold spent per run ${avg(rs.map((r) => r.shops.spent))}.`,
   );
   console.log(
     `Gold: unspent when the run reached the boss or died ${avg(rs.map((r) => r.goldUnspent))} (below 40 in ${pct(rs.filter((r) => r.goldUnspent < 40).length, rs.length)} of runs); ` +

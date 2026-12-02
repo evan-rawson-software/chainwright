@@ -49,7 +49,7 @@ export {
   type CardDrawSpec,
 } from './seeded';
 export { addBonus, battleOf, isEmptyBonus, playerExtras } from './fights';
-export { removalPrice, shopView, type ShopItemView, type ShopView } from './shop';
+export { removalPrice, shopView, upgradePrice, type ShopItemView, type ShopView } from './shop';
 export {
   CARD_OPS,
   EVENT_EFFECT_OPS,

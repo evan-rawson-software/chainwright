@@ -143,4 +143,39 @@ describe('forecast notes', () => {
     const g = forecastNotes([getCard('parry'), getCard('quick-jab')], forecastPass(['parry', 'quick-jab']));
     expect(g[1]!.why).toBe('It follows a Guard. Its Link needs an Attack before it.');
   });
+
+  // DESIGN.md 3.4: the Part B value sources, as they read on the first pass.
+  it('reads the next card’s cost, and explains a 0 from the card’s place', () => {
+    const d = ['wind-up', 'avalanche', 'set-feet', 'overload', 'coiled-stance', 'jab', 'tincture'];
+    const n = forecastNotes(d.map((id) => getCard(id)), forecastPass(d));
+    expect(n[0]).toMatchObject({ value: { label: 'Next costs 3', ok: true, detail: 'The next card, Avalanche, costs 3.' }, why: null });
+    expect(n[2]!.value).toMatchObject({ label: 'Next costs All', ok: false });
+    expect(n[2]!.why).toBe('The next card, Overload, costs all your energy, which counts as 0 for the next card’s cost.');
+    expect(n[4]!.why).toBe('The next card, Jab, costs 0, so the next card’s cost adds nothing.');
+    expect(n[6]!.value).toMatchObject({ label: 'No next card', ok: false });
+    expect(n[6]!.why).toMatch(/last in the deck/);
+    // Cards that do not read a value source have none.
+    expect(n[1]!.value).toBeNull();
+  });
+  it('counts the cards before, and grows with Reloads', () => {
+    const d = ['tempo-cut', 'jab', 'jab', 'unbroken-line', 'long-game', 'rear-guard'];
+    const n = forecastNotes(d.map((id) => getCard(id)), forecastPass(d));
+    expect(n[0]!.value).toMatchObject({ label: '0 cards before', ok: false });
+    expect(n[0]!.why).toBe('It is first in the deck, so it counts no cards before it.');
+    expect(n[3]).toMatchObject({ value: { label: '3 cards before', ok: true }, why: null });
+    expect(n[4]).toMatchObject({ value: { label: 'Grows each Reload', ok: true }, why: null });
+    expect(n[5]!.value!.detail).toBe('It counts the 5 cards ahead of it in your deck.');
+    expect(forecastNotes([getCard('jab'), getCard('rear-guard')], forecastPass(['jab', 'rear-guard']))[1]!.value!.label).toBe('1 card before');
+  });
+  it('Thorns and a met condition: Barbed Retort reads no place; a fizzle or a failed Link keeps its own reason', () => {
+    const d = ['barbed-retort', 'avalanche', 'tempo-cut'];
+    const n = forecastNotes(d.map((id) => getCard(id)), forecastPass(d));
+    expect(n[0]!.value).toBeNull();
+    expect(n[1]!.fizzle).not.toBeNull();
+    expect(n[2]!.value).toMatchObject({ label: '2 cards before', ok: true });
+    // A failed Link's reason wins over a value note.
+    const e = ['guard', 'measured-cut', 'jab', 'seeping-wound'];
+    const m = forecastNotes(e.map((id) => getCard(id)), forecastPass(e));
+    expect(m[1]!.why).toMatch(/Link needs a Skill/);
+  });
 });

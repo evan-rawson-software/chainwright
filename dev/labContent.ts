@@ -1,6 +1,7 @@
 // Development only: test content for the harness (see harness.html). Never imported by src/.
 //
-// - lab:    easy enemies, 300 starting gold, maps heavy with events and shops, and two test events
+// - lab:    easy enemies (Jab and an upgraded Jab+), 300 starting gold, maps heavy with events and
+//           shops (where a card upgrade can be bought), and two test events
 //           whose choices reach every kind of event step (a card choice with a before/after preview,
 //           a removal, a copy, a transform, a duration change, offered cards, a gamble, an event
 //           fight with and without a card reward, a permanent bonus and a shorter reload).
@@ -138,7 +139,8 @@ export function labContent(): RunContent {
       nodeWeights: { combat: 10, event: 40, elite: 5, rest: 15, shop: 30 },
     },
   };
-  const content = contentWith((e) => ({ ...e, health: 12, deck: ['jab'] }), rules);
+  // Each enemy's deck holds an upgraded card (DESIGN.md 5.1), shown with its plus sign after a fight.
+  const content = contentWith((e) => ({ ...e, health: 12, deck: ['jab', { cardId: 'jab', upgraded: true }] }), rules);
   return withEvents(content, { vocabulary: (eventsFile as { vocabulary: unknown }).vocabulary, events: LAB_EVENTS });
 }
 

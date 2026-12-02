@@ -126,6 +126,8 @@ const offers = draftOffers(runSeed, 'kessa'); // string[6][3]: card ids, 3 disti
 // offers do not depend on picks (unlimited pool), so precompute them and let the player pick one per offer.
 
 const enemy = pickEnemy(runSeed);             // a normal enemy: { id, name, kind, tier, health, plan, deck, bonus? }
+// An enemy's deck holds card ids or card instances ({ cardId, upgraded: true }: DESIGN.md 5.1),
+// validated at load like a player's deck entries; use enemyCombatant(enemy) to fight it.
 
 // Later drafts (after battles): keep one generator in your run state ({ state: number } is plain data).
 const rng = createRng(runSeed, 3);

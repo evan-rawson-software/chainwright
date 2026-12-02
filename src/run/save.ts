@@ -10,8 +10,12 @@ import { applyAction, createRun, RunError } from './run';
 import type { RunAction, RunActionType, RunState } from './types';
 
 export const RUN_SAVE_FORMAT = 'chainwright-run';
-/** Bump when the save changes shape; older saves are then rejected (or migrated here). */
-export const RUN_SAVE_VERSION = 3;
+/**
+ * Bump when the save changes shape; older saves are then rejected (or migrated here).
+ * 4: Part B (the buyUpgrade action, shops' upgradeBought, and the 108-card pool, which changes
+ * what a version-3 save's draft picks would take).
+ */
+export const RUN_SAVE_VERSION = 4;
 /** The most actions a save may hold (a whole run takes about a hundred). */
 export const MAX_SAVE_ACTIONS = 2000;
 /** The longest save text read (a whole run is a few kilobytes). */
@@ -93,6 +97,7 @@ const ACTION_FIELDS: Record<RunActionType, Record<string, (v: unknown) => boolea
   restUpgrade: { index: isInt },
   buyCard: { index: isInt },
   buyRemoval: { index: isInt },
+  buyUpgrade: { index: isInt },
   leaveShop: {},
   chooseEventOption: { index: isInt },
   pickEventCard: { index: isInt },

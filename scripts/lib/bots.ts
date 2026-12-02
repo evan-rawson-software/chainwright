@@ -25,8 +25,9 @@
 //     is still reachable, else nothing; a fight is simulated against the tier's enemies at the
 //     current health, and each loss in it costs 120.
 //   * Rest sites: heals or upgrades the best card, whichever is worth more.
-//   * Shops: repeatedly buys the card (at its best position) or the removal that is worth most net
-//     of the gold's value, while one gains practice score by a margin; then leaves.
+//   * Shops: repeatedly buys the card (at its best position), the removal or the card upgrade
+//     (Part B) that is worth most net of the gold's value, while one gains practice score by a
+//     margin; then leaves.
 //   * Events: values each available choice's effects (gold, health, maximum health, cards,
 //     upgrades, removals, duplicates, transforms, duration changes, permanent bonuses and reload by
 //     practice fights, odds-weighted gambles, simulated event fights) and takes the best; on a tie,
@@ -539,8 +540,11 @@ function effectsValue(ctx: Ctx, state: RunState, effects: readonly EventEffect[]
   return v;
 }
 
-/** The sensible bot's best shop purchase now (card or removal), or null to leave. */
-function shopChoice(ctx: Ctx, state: RunState): { action: RunAction; deck?: DeckEntry[]; score: number; kind: 'card' | 'removal'; price: number } | null {
+/** The sensible bot's best shop purchase now (card, removal or upgrade), or null to leave. */
+function shopChoice(
+  ctx: Ctx,
+  state: RunState,
+): { action: RunAction; deck?: DeckEntry[]; score: number; kind: 'card' | 'removal' | 'upgrade'; price: number } | null {
   const { content } = ctx;
   const v = shopView(state, content)!;
   const panel = panelFor(state, content);
@@ -572,6 +576,17 @@ function shopChoice(ctx: Ctx, state: RunState): { action: RunAction; deck?: Deck
         best = { action: { type: 'buyRemoval', index: i }, score: sc, kind: 'removal', price: v.removal.price };
       }
     });
+  }
+  if (v.upgrade.canBuy) {
+    const up: Change = (d, i) => ((d[i] = upgradeInstance(d[i]!, content)), d);
+    const slot = bestSlot(ctx, state, upgradeableSlots(state), up);
+    const sc = practiceScore(up([...state.deck], slot), panel, content, ctx.extras);
+    const gain = sc - current;
+    const value = gain * h - v.upgrade.price * gv;
+    if (gain >= MIN_GAIN && value > bestValue) {
+      bestValue = value;
+      best = { action: { type: 'buyUpgrade', index: slot }, score: sc, kind: 'upgrade', price: v.upgrade.price };
+    }
   }
   return best;
 }
@@ -616,12 +631,12 @@ export interface RunSummary {
   gold: number;
   goldUnspent: number;
   rests: { healed: number; upgraded: number };
-  shops: { visits: number; cardsBought: number; removals: number; spent: number; bought: string[] };
+  shops: { visits: number; cardsBought: number; removals: number; upgrades: number; spent: number; bought: string[] };
   /** Each event seen and the choice taken. */
   events: { id: string; choice: number }[];
   /** Card rewards offered after fights (the last boss's excluded) and how many were skipped. */
   rewards: { offered: number; skipped: number };
-  /** Upgraded cards in the final deck (rest sites, events and duplicates of upgraded cards). */
+  /** Upgraded cards in the final deck (rest sites, shops, events and duplicates of upgraded cards). */
   upgradedAtEnd: number;
   /** The permanent extras at the end. */
   bonus: StartingBonus;
@@ -778,6 +793,10 @@ function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
         rec.shops.removals++;
         return [c.action];
       }
+      if (c.kind === 'upgrade') {
+        rec.shops.upgrades++;
+        return [c.action];
+      }
       const v = shopView(state, content)!;
       const item = v.items[(c.action as { index: number }).index]!;
       rec.shops.cardsBought++;
@@ -859,7 +878,7 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
   const rec = {
     picks: [] as PickRecord[],
     rests: { healed: 0, upgraded: 0 },
-    shops: { visits: 0, cardsBought: 0, removals: 0, spent: 0, bought: [] as string[] },
+    shops: { visits: 0, cardsBought: 0, removals: 0, upgrades: 0, spent: 0, bought: [] as string[] },
     events: [] as RunSummary['events'],
     goldAtBoss: null as number | null,
     rewardsOffered: 0,

@@ -2,7 +2,7 @@
 // reward (after a win) or the run summary (after a loss or a draw).
 
 import { battleOf } from '../../run';
-import { getCard, getEnemy } from '../../sim';
+import { getEnemy } from '../../sim';
 import type { App } from '../app';
 import { h } from '../dom';
 import { formatClock } from '../format';
@@ -64,7 +64,7 @@ export function renderAfterFight(root: HTMLElement, app: App): void {
         bonusWords(battleBonus)
           ? h('p', { class: 'muted small', text: `It started the fight with ${bonusWords(battleBonus)}.` })
           : null,
-        h('p', { class: 'muted small', text: `Their deck: ${enemy.deck.map((id) => getCard(id, content).name).join(', ')}.` }),
+        h('p', { class: 'muted small', text: `Their deck: ${o.enemyDeck.join(', ')}.` }),
       ),
       h(
         'div',

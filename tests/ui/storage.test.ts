@@ -57,7 +57,7 @@ describe('createRunStore', () => {
   it.each([
     ['not JSON', '{oops'],
     ['another format', JSON.stringify({ format: 'something', version: 1, run: {} })],
-    ['a newer version', serializeRun(run).replace('"version":3', '"version":4')],
+    ['a newer version', serializeRun(run).replace('"version":4', '"version":5')],
     ['an older version', JSON.stringify({ format: 'chainwright-run', version: 1, run })],
     ['an edited save', serializeRun(run).replace('"index":0', '"index":7')],
   ])('reports %s as corrupt and removes it', (_, text) => {

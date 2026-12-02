@@ -10,6 +10,7 @@ import {
   instanceKey,
   resolveCard,
   stateAt,
+  upgradeInstance,
   type CharacterId,
   type Content,
   type DeckEntry,
@@ -49,6 +50,7 @@ import {
   shopView,
   tryApplyAction,
   upgradePreview,
+  upgradePrice,
   upgradeableSlots,
   validateEvents,
   withEvents,
@@ -252,6 +254,40 @@ describe('shops (DESIGN.md 5.2)', () => {
     expect(s).toMatchObject({ phase: 'map', shop: null });
     expect(removalPrice(s)).toBe(80);
     expectReject(s, { type: 'leaveShop' }, /"shop" phase/, content);
+  });
+
+  it('card upgrade (Part B): 80 gold, once per visit, only a card not yet upgraded; the view says why not', () => {
+    const s = atShop(500);
+    expect(upgradePrice()).toBe(80);
+    expect(shopView(s)!.upgrade).toMatchObject({ price: 80, canBuy: true, reason: null, bought: false });
+    const next = applyAction(s, { type: 'buyUpgrade', index: 1 }, content);
+    expect(next.deck[1]).toEqual(upgradeInstance(s.deck[1]!));
+    expect(next.deck.filter((_, i) => i !== 1)).toEqual(s.deck.filter((_, i) => i !== 1));
+    expect(next.gold).toBe(420);
+    expect(next.phase).toBe('shop');
+    expect(shopView(next)!.upgrade).toMatchObject({ price: 80, bought: true, canBuy: false, reason: 'Already bought on this visit' });
+    expectReject(next, { type: 'buyUpgrade', index: 0 }, /not available/, content);
+    // It does not use up the visit's removal, and the removal does not use it up.
+    expect(shopView(next)!.removal.canBuy).toBe(true);
+    const removed = applyAction(s, { type: 'buyRemoval', index: 0 }, content);
+    expect(shopView(removed)!.upgrade.canBuy).toBe(true);
+    // An upgraded card cannot be chosen; a deck with every card upgraded cannot buy one.
+    const up = { ...s, deck: [{ cardId: 'strike', upgraded: true }, 'guard'] };
+    expectReject(up, { type: 'buyUpgrade', index: 0 }, /already upgraded/, content);
+    expect(applyAction(up, { type: 'buyUpgrade', index: 1 }, content).deck).toEqual([{ cardId: 'strike', upgraded: true }, { cardId: 'guard', upgraded: true }]);
+    const all = { ...s, deck: [{ cardId: 'strike', upgraded: true }] };
+    expect(shopView(all)!.upgrade).toMatchObject({ canBuy: false, reason: 'Every card in your deck is already upgraded' });
+    // Not enough gold; a bad index; outside a shop.
+    expect(shopView({ ...s, gold: 79 })!.upgrade.reason).toBe('Needs 80 gold (you have 79)');
+    expectReject({ ...s, gold: 79 }, { type: 'buyUpgrade', index: 0 }, /Needs 80 gold/, content);
+    expectReject(s, { type: 'buyUpgrade', index: s.deck.length }, /index/, content);
+    expectReject(createRun(1, 'kessa'), { type: 'buyUpgrade', index: 0 }, /"shop" phase/, content);
+    // A duration change is kept through the upgrade.
+    const timed = applyAction({ ...s, deck: [{ cardId: 'slam', durationDeltaMs: -200 }] }, { type: 'buyUpgrade', index: 0 }, content);
+    expect(timed.deck).toEqual([{ cardId: 'slam', upgraded: true, durationDeltaMs: -200 }]);
+    // The next shop sells another.
+    const left = applyAction(next, { type: 'leaveShop' }, content);
+    expect(left.shop).toBeNull();
   });
 
   it('the stock does not change by leaving and returning (a fresh run reaching the same shop sees the same stock)', () => {
@@ -1009,6 +1045,7 @@ describe('the README worked example', () => {
             const buy = shopView(run)!.items.find((i) => i.canBuy);
             if (buy) run = applyAction(run, { type: 'buyCard', index: buy.index });
             else if (shopView(run)!.removal.canBuy) run = applyAction(run, { type: 'buyRemoval', index: 0 });
+            if (shopView(run)!.upgrade.canBuy) run = applyAction(run, { type: 'buyUpgrade', index: upgradeableSlots(run)[0]! });
             run = applyAction(run, { type: 'leaveShop' });
             break;
           }

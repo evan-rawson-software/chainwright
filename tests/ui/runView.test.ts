@@ -23,7 +23,7 @@ import {
   runBrief,
   runSummary,
 } from '../../src/ui/runView';
-import { advanceTo, playRun, restFirst, STRONG, WEAK } from '../run/helpers';
+import { advanceTo, playRun, restFirst, STRONG, WEAK, withEnemies } from '../run/helpers';
 
 describe('small labels', () => {
   it('rowLabel', () => {
@@ -119,6 +119,13 @@ describe('fightOutcome', () => {
     expect(o.healthAfter).toBe(f.healthAfter);
     expect(fightOutcome({ ...f, winner: 'draw' }, 9, STRONG)).toMatchObject({ verdict: 'Draw', won: false });
     expect(fightOutcome({ ...f, nodeType: 'boss', row: 10 }, 9, STRONG).where).toBe('Boss');
+  });
+  it("lists the enemy's deck by name, an upgraded card with its plus sign (DESIGN.md 5.1)", () => {
+    const content = withEnemies((e) => ({ ...e, bonus: undefined, health: 1, deck: ['focus', { cardId: 'strike', upgraded: true }, 'jab'] }));
+    const run = advanceTo(advanceTo(createRun(3, 'orrin', content), 'encounter', content), 'reward', content);
+    expect(fightOutcome(currentFight(run)!, 9, content).enemyDeck).toEqual(['Focus', 'Strike+', 'Jab']);
+    const f = currentFight(playRun(3, 'orrin', STRONG).state)!;
+    expect(fightOutcome(f, 9, STRONG).enemyDeck).toEqual(['Heavy Blow', 'Deep Breath']);
   });
 });
 

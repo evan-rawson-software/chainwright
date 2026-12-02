@@ -184,7 +184,8 @@ export interface EnemyDef {
   health: number;
   /** One line describing how the enemy plays. */
   plan: string;
-  deck: string[];
+  /** Card ids or card instances (DESIGN.md 5.1: an enemy's deck may contain upgraded cards). */
+  deck: DeckEntry[];
   bonus?: StartingBonus;
   /** The floor whose pools this enemy belongs to (DESIGN.md 5.2). Absent means 1. */
   floor?: number;
@@ -234,6 +235,8 @@ export interface ShopRules {
   /** Card removal: the first costs removalPrice, each later one removalPriceStep more. */
   removalPrice: number;
   removalPriceStep: number;
+  /** A card upgrade (Part B): once per visit, for a card not yet upgraded. */
+  upgradePrice: number;
 }
 
 /** Tunable numbers of the run (DESIGN.md 5.1 and 5.2), used by src/run. */

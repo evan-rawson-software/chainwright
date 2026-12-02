@@ -168,8 +168,17 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       if (n.fizzle) t.setMarker(`Has ${formatEnergy(n.fizzle.hadUnits)}, needs ${energyAmount(n.fizzle.needUnits)}`, 'off');
       else if (n.condition) t.setMarker(n.condition.label, n.condition.met ? 'on' : 'off');
       else if (n.echo) t.setMarker(n.echo, n.why ? 'off' : 'on');
+      else if (n.value) t.setMarker(n.value.label, n.value.ok ? 'on' : 'off');
       else t.setMarker('');
-      const status = n.fizzle ? ' Will fizzle.' : n.condition ? ` ${n.condition.label}.` : n.echo ? ` ${n.echo}.` : '';
+      const status = n.fizzle
+        ? ' Will fizzle.'
+        : n.condition
+          ? ` ${n.condition.label}.`
+          : n.echo
+            ? ` ${n.echo}.`
+            : n.value
+              ? ` ${n.value.label}.`
+              : '';
       const marks = it.card.marks.label ? ` ${it.card.marks.label}` : '';
       t.el.setAttribute('aria-label', `${i + 1} of ${items.length}: ${it.card.name}, ${it.card.type}.${status}${marks}`);
     });
@@ -239,16 +248,27 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       noteBox.className = 'notebox notebox--bad';
       const title = n.fizzle
         ? 'Will fizzle on the first pass'
-        : n.condition
+        : n.condition && !n.condition.met
           ? `${n.condition.label} on the first pass`
-          : 'Nothing to repeat on the first pass';
+          : n.echo
+            ? 'Nothing to repeat on the first pass'
+            : n.value
+              ? `${n.value.label} on the first pass`
+              : 'On the first pass';
       noteBox.replaceChildren(h('h3', { class: 'notebox__title', text: title }), h('p', { text: n.why }));
-    } else if (n.condition?.met || (n.echo && !n.why)) {
+    } else if (n.condition?.met || (n.echo && !n.why) || n.value?.ok) {
       noteBox.hidden = false;
       noteBox.className = 'notebox notebox--good';
+      const [title, text] = n.condition?.met
+        ? [`${n.condition.label} on the first pass`, 'Its conditional line will trigger.']
+        : n.echo
+          ? [n.echo, 'It will repeat that card’s effect.']
+          : [`${n.value!.label} on the first pass`, n.value!.detail];
       noteBox.replaceChildren(
-        h('h3', { class: 'notebox__title', text: n.condition ? `${n.condition.label} on the first pass` : n.echo! }),
-        h('p', { text: n.condition ? 'Its conditional line will trigger.' : 'It will repeat that card’s effect.' }),
+        h('h3', { class: 'notebox__title', text: title }),
+        h('p', { text }),
+        // A met condition can sit on a card that also reads its place in the deck (DESIGN.md 3.4).
+        ...(n.condition?.met && n.value?.ok ? [h('p', { text: n.value.detail })] : []),
       );
     } else {
       noteBox.hidden = true;

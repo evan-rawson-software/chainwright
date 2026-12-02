@@ -22,9 +22,23 @@ export function shopItemStatus(it: Pick<ShopItemView, 'price' | 'bought' | 'canB
   return { button: `Buy for ${it.price} gold`, tag: null, tone: 'off', reason: null };
 }
 
-/** Card removal. */
-export function removalStatus(r: ShopView['removal']): Omit<ItemStatus, 'button'> {
+/** A once-per-visit service: card removal or a card upgrade. */
+export function serviceStatus(r: Pick<ShopView['removal'], 'bought' | 'canBuy' | 'reason'>): Omit<ItemStatus, 'button'> {
   if (r.bought) return { tag: 'Bought this visit', tone: 'done', reason: r.reason };
   if (!r.canBuy) return { tag: 'Unavailable', tone: 'off', reason: r.reason };
   return { tag: null, tone: 'off', reason: null };
+}
+
+/** Card removal. */
+export const removalStatus = (r: ShopView['removal']): Omit<ItemStatus, 'button'> => serviceStatus(r);
+
+/** A card upgrade (Part B). */
+export const upgradeStatus = (u: ShopView['upgrade']): Omit<ItemStatus, 'button'> => serviceStatus(u);
+
+/** The shop's line under the gold: what can be bought, and how often. */
+export function shopRulesLine(v: Pick<ShopView, 'upgrade'>): string {
+  return (
+    'Each card can be bought once, and a bought card goes at the end of your deck. Card removal can be bought once per visit, ' +
+    `and its price rises each time you buy it. One card upgrade can be bought per visit, for ${v.upgrade.price} gold.`
+  );
 }

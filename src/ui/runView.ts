@@ -27,6 +27,7 @@ import {
   type DeckEntry,
   type StartingBonus,
 } from '../sim';
+import { cardView, nameWithMarks } from './cardView';
 import { formatSeconds } from './format';
 
 /** "Row 4 of 9", "The boss", or "Not started" (row 0). */
@@ -220,6 +221,8 @@ export interface FightOutcome {
   gold: number;
   /** The name of the event that started the fight, or null. */
   eventName: string | null;
+  /** The enemy's deck in order, by name: an upgraded card with its plus sign ("Jab, Strike+"). */
+  enemyDeck: string[];
 }
 
 /** The after-fight screen's verdict and numbers for a recorded fight. */
@@ -247,6 +250,7 @@ export function fightOutcome(record: FightRecord, rows: number, content: Content
     where: eventName ? `${eventName}, ${row}` : record.nodeType === 'boss' ? kind : `${kind}, ${row}`,
     gold: won ? record.gold : 0,
     eventName,
+    enemyDeck: enemy.deck.map((e) => nameWithMarks(cardView(e, content))),
   };
 }
 

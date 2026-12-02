@@ -1,7 +1,7 @@
 // Pure: turn forecastPass output into the markers and sentences of the arrange-deck screen.
 // The forecast itself (who fizzles, which conditions hold) comes from the simulation.
 
-import type { CardDef, Content, PassForecast } from '../sim';
+import type { CardDef, Content, PassForecast, ValueRef } from '../sim';
 import { playedEntry, resolveCard } from '../sim';
 import { conditionOffLabel, conditionOnLabel, costUnits, formatEnergy, formatSeconds, typeLabel } from './format';
 
@@ -13,8 +13,46 @@ export interface SlotNote {
   condition: { met: boolean; label: string } | null;
   /** For Echo: what it will repeat. */
   echo: string | null;
+  /**
+   * For a card whose amounts read its place in the deck or the passes so far (DESIGN.md 3.4: "for
+   * each card before this one", "the next card's cost", "for each Reload"): what that reads on the
+   * first pass. `ok` is false when its place makes the amount 0 (a likely mistake; `why` says so).
+   */
+  value: { label: string; ok: boolean; detail: string } | null;
   /** One or two plain sentences explaining a problem, or null when there is none. */
   why: string | null;
+}
+
+/** The value sources a card's amounts read (its base effect and its conditional line). */
+export function valueRefsOf(card: CardDef): Set<ValueRef> {
+  const refs = new Set<ValueRef>();
+  for (const op of [...card.effect, ...(card.conditional?.effect ?? [])]) {
+    const amount = 'amount' in op ? op.amount : undefined;
+    if (amount !== undefined && typeof amount !== 'number') refs.add(amount.ref);
+  }
+  return refs;
+}
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** The first-pass reading of a card's positional value sources, and why it is 0 if its place makes it so. */
+function valueNote(deck: readonly CardDef[], slot: number): { value: SlotNote['value']; why: string | null } {
+  const refs = valueRefsOf(deck[slot]!);
+  const off = (label: string, why: string) => ({ value: { label, ok: false, detail: why }, why });
+  const on = (label: string, detail: string) => ({ value: { label, ok: true, detail }, why: null });
+  if (refs.has('nextCost')) {
+    const next = deck[slot + 1];
+    if (!next) return off('No next card', 'It is last in the deck, so there is no next card: the next card’s cost counts as 0.');
+    if (next.cost === 'all') return off('Next costs All', `The next card, ${next.name}, costs all your energy, which counts as 0 for the next card’s cost.`);
+    if (next.cost === 0) return off('Next costs 0', `The next card, ${next.name}, costs 0, so the next card’s cost adds nothing.`);
+    return on(`Next costs ${next.cost}`, `The next card, ${next.name}, costs ${next.cost}.`);
+  }
+  if (refs.has('cardsBefore')) {
+    if (slot === 0) return off('0 cards before', 'It is first in the deck, so it counts no cards before it.');
+    return on(`${plural(slot, 'card')} before`, `It counts the ${plural(slot, 'card')} ahead of it in your deck.`);
+  }
+  if (refs.has('reloads')) return on('Grows each Reload', 'Your deck has not reloaded yet on the first pass, so it starts at its base amount and grows after each Reload.');
+  return { value: null, why: null };
 }
 
 const article = (word: string): string => (/^[AEIOU]/i.test(word) ? `an ${word}` : `a ${word}`);
@@ -22,7 +60,7 @@ const article = (word: string): string => (/^[AEIOU]/i.test(word) ? `an ${word}`
 export function forecastNotes(deck: readonly CardDef[], f: PassForecast, content?: Content): SlotNote[] {
   return deck.map((card, slot) => {
     const fc = f.cards[slot];
-    const note: SlotNote = { slot, fizzle: null, condition: null, echo: null, why: null };
+    const note: SlotNote = { slot, fizzle: null, condition: null, echo: null, value: null, why: null };
     if (!fc) return note;
     if (fc.fizzles) {
       note.fizzle = { needUnits: costUnits(card.cost), hadUnits: fc.energyAvailable };
@@ -50,6 +88,9 @@ export function forecastNotes(deck: readonly CardDef[], f: PassForecast, content
       note.condition = { met, label: met ? conditionOnLabel(cond) : conditionOffLabel(cond) };
       if (!met) note.why = whyUnmet(deck, slot, f);
     }
+    const v = valueNote(deck, slot);
+    note.value = v.value;
+    note.why ??= v.why;
     return note;
   });
 }

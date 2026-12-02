@@ -2338,22 +2338,22 @@ a {
 .shopitem.is-off {
   border-style: dashed;
 }
-.shop__removal {
+.shop__service {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.shop__removal:focus {
+.shop__service:focus {
   outline: none;
 }
-.shop__removalhead {
+.shop__servicehead {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px 24px;
   flex-wrap: wrap;
 }
-.shop__removal > .btn {
+.shop__service > .btn {
   align-self: flex-start;
 }
 .shop__leave {
@@ -2638,7 +2638,7 @@ a {
     min-height: 0;
   }
   .shop__leave .btn,
-  .shop__removal > .btn,
+  .shop__service > .btn,
   .picker__go,
   .event__done .btn {
     width: 100%;
