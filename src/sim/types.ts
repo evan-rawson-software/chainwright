@@ -19,8 +19,14 @@ export type Cost = number | 'all';
  * - block: your Block
  * - enemyPoison: the enemy's Poison
  * - energySpent: whole energy spent on this play (cost "all")
+ * - thorns: your Thorns
+ * - reloads: how many times your deck has reloaded this fight (0 during the first pass)
+ * - cardsBefore: how many cards are ahead of this one in your deck (0 for the first card)
+ * - nextCost: the cost of the next card in your deck (0 for the last card, or a next card costing "all")
+ *
+ * The last three are judged for the card being played: an Echo uses its own position.
  */
-export type ValueRef = 'chain' | 'block' | 'enemyPoison' | 'energySpent';
+export type ValueRef = 'chain' | 'block' | 'enemyPoison' | 'energySpent' | 'thorns' | 'reloads' | 'cardsBefore' | 'nextCost';
 
 /** A literal integer, or floor(ref * mul / div) + add (defaults mul 1, div 1, add 0). */
 export type Value = number | { ref: ValueRef; mul?: number; div?: number; add?: number };

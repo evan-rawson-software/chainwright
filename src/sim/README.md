@@ -37,6 +37,12 @@ validateDeck(deck, 'kessa');          // { ok: true, value: ResolvedCard[] } | {
 ```
 
 Show `card.text` as the card's text. `effect`/`conditional` are the machine-readable version.
+An amount is a number or `{ ref, mul?, div?, add? }` = `floor(ref * mul / div) + add`, where `ref` is
+`chain`, `block`, `enemyPoison`, `energySpent`, `thorns`, `reloads` (times this side has reloaded:
+0 on pass 1), `cardsBefore` (the played card's slot) or `nextCost` (the next card's effective cost; 0
+for the last card or a cost-"all" card). These are value sources only: no new condition kinds, so
+nothing that switches over `Condition` changes. An Echo reads `cardsBefore` and `nextCost` for its
+own slot (DESIGN.md 3.4).
 Every function that takes a deck takes plain ids or card instances (next section).
 
 ## Card instances and upgrades (DESIGN.md 2.10)

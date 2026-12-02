@@ -37,7 +37,7 @@ const CARD_TYPES = ['attack', 'guard', 'skill'] as const;
 const ENEMY_KINDS = ['normal', 'elite', 'boss'] as const;
 const ENEMY_TIERS = ['early', 'middle', 'late'] as const;
 const BONUS_KEYS = ['block', 'might', 'thorns', 'energy'] as const;
-const VALUE_REFS = ['chain', 'block', 'enemyPoison', 'energySpent'] as const;
+const VALUE_REFS = ['chain', 'block', 'enemyPoison', 'energySpent', 'thorns', 'reloads', 'cardsBefore', 'nextCost'] as const;
 const AMOUNT_OPS = [
   'damage',
   'damageBonus',
