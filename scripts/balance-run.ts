@@ -4,9 +4,9 @@
 // the difficulty targets.
 //
 // Bots (see scripts/lib/bots.ts for the full policies):
-//   sensible  picks and orders cards by practice fights, rests when hurt and upgrades when not,
-//             elites only when healthy, buys good cards and removals, values event choices, plans
-//             its route.
+//   sensible  picks and orders cards by practice fights; values shops, rest sites (heal or
+//             upgrade) and event choices in one health-equivalent currency; elites only when
+//             healthy; plans its route with projected gold.
 //   naive     first offered card, deck in pick order, random path, always heals, never shops,
 //             first available event choice.
 //   ordered   (diagnostic, only with BOTS=...) the naive bot with its deck ordered by forecastPass.
@@ -81,8 +81,8 @@ async function main(): Promise<void> {
   const secs = ((performance.now() - started) / 1000).toFixed(1);
   console.log(`Chainwright whole-run balance: ${runs} runs per character per bot, seeds from ${firstSeed} (${results.length} runs, ${threads} threads, ${secs}s)`);
   console.log('Targets (DESIGN.md 5.2 Part A, sensible bot, one floor): clear ~60%, characters within ~8 points; a normal fight');
-  console.log('costs 6-10 health, an elite 12-18; fights ~10-35s, no safety stops. (Part B, three floors: win ~15%, reach floor 2');
-  console.log('~60% and floor 3 ~35%.)\n');
+  console.log('costs 6-10 health and is nearly always won, an elite 12-18; of runs reaching the boss ~60-75% win; fights ~8-30s,');
+  console.log('no safety stops. (Part B, three floors: win ~15%, reach floor 2 ~60% and floor 3 ~35%.)\n');
   for (const bot of bots) report(bot, results.filter((r) => r.bot === bot));
   if (bots.length > 1) {
     console.log('Summary');
@@ -207,6 +207,9 @@ function report(bot: BotName, rs: RunSummary[]): void {
   console.log(
     `Gold: unspent when the run reached the boss or died ${avg(rs.map((r) => r.goldUnspent))} (below 40 in ${pct(rs.filter((r) => r.goldUnspent < 40).length, rs.length)} of runs); ` +
       `at the end, a won boss's 80 included, ${avg(rs.map((r) => r.gold))}.`,
+  );
+  console.log(
+    `Card rewards after fights: ${sum((r) => r.rewards.offered)} offered, ${pct(sum((r) => r.rewards.skipped), sum((r) => r.rewards.offered))} skipped.`,
   );
   const shopped = rs.filter((r) => r.shops.visits > 0);
   console.log(

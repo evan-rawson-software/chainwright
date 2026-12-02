@@ -10,28 +10,31 @@
 //   holds.
 //   * Practice fights: a deck order is judged by simulated fights at full health, with the player's
 //     real starting bonus and reload, against a panel of opponents: the floor's three normal
-//     enemies of the tier ahead plus the floor's boss (the map shows the boss's name; which enemy a
-//     node holds is never used). A practice fight scores health kept, the opponent's health
-//     removed, and winning.
+//     enemies of the tier ahead plus the floor's boss, counted twice (the map shows the boss's name;
+//     which enemy a node holds is never used); at the last row, the boss alone. A practice fight
+//     scores health kept, the opponent's health removed, and winning.
 //   * Picks (opening draft, rewards, event card offers): tries each offered card in several
 //     positions of the current order (all of them for short decks), skipping positions that
 //     forecastPass says add a fizzle, and, after a fight, also skipping the card; takes whatever
 //     scores best.
 //   * Card order: after each pick, improves the order by trying moves (take one card, put it
 //     elsewhere) and keeping a move when the practice score goes up.
-//   * Rest sites: heals when below 70% health (or when the heal would restore at least 15);
-//     otherwise upgrades the card whose upgrade scores best in practice.
-//   * Shops: buys the affordable card that most improves the practice score (if it does by a
-//     margin), repeatedly while gold lasts; then buys card removal if affordable and removing some
-//     card helps by a margin; then leaves.
-//   * Events: values each available choice by a simple table (gold, health, maximum health, cards,
-//     upgrades, removals, permanent bonuses, odds-weighted gambles) and takes the best; never
-//     takes an event fight below 60% health (an elite one below 75%). Card choices inside an event
-//     (remove, upgrade, duplicate, transform, change duration) are judged by practice fights.
+//   * Valuation (shops, rest sites, events) in one currency, "health now" (see the Valuation
+//     section): health 1 per point (more when low); a deck change or permanent bonus is its
+//     practice-score gain times the fights it will still help in; gold 0.08 per gold while a shop
+//     is still reachable, else nothing; a fight is simulated against the tier's enemies at the
+//     current health, and each loss in it costs 120.
+//   * Rest sites: heals or upgrades the best card, whichever is worth more.
+//   * Shops: repeatedly buys the card (at its best position) or the removal that is worth most net
+//     of the gold's value, while one gains practice score by a margin; then leaves.
+//   * Events: values each available choice's effects (gold, health, maximum health, cards,
+//     upgrades, removals, duplicates, transforms, duration changes, permanent bonuses and reload by
+//     practice fights, odds-weighted gambles, simulated event fights) and takes the best; on a tie,
+//     the choice that does nothing. Card choices inside an event are judged by practice fights.
 //   * Path: looks ahead over every route to the boss with rough health estimates (combat -10,
-//     elite -18, rest +18, event -3) and picks the route with the most card rewards, upgrades,
-//     events and affordable shops while arriving at the boss healthy. It only enters an elite at
-//     70% health or more.
+//     elite -18, rest +18, event -3) and projected gold (about 20 a fight, 40 an elite), and picks
+//     the route with the most card rewards, upgrades, events and shops it can buy in while
+//     arriving at the boss healthy. It only enters an elite at 70% health or more.
 // - "naive": takes the first offered card every time (and every reward), keeps the deck in pick
 //   order, chooses a random reachable node, always heals at rest sites, never buys anything in a
 //   shop, takes the first available event choice and the first eligible card of every event step.
@@ -166,7 +169,9 @@ function panelFor(state: RunState, content: Content): EnemyDef[] {
   const nextRow = Math.min(row, content.rules.run.tierRows.late.to);
   const tier = tierForRow(nextRow, content);
   const normals = enemiesOnFloor(state.floor, content).filter((e) => e.kind === 'normal' && e.tier === tier);
-  return [...normals, bossOf(state, content)];
+  // The boss is the run's biggest test, so it counts twice.
+  const boss = bossOf(state, content);
+  return [...normals, boss, boss];
 }
 
 function lastRow(state: RunState): number | null {
@@ -272,8 +277,8 @@ function routeValue(state: RunState, node: MapNode, h: number, g: number, memo: 
         break;
       case 'shop':
         // About one purchase per 60 gold, worth about a card reward each.
-        gain = g >= 40 ? Math.min(2.5, g / 60) : 0;
-        gold = g >= 40 ? Math.max(0, g - 70 * Math.floor(Math.min(2.5, g / 60) + 0.5)) : g;
+        gain = g >= 35 ? Math.min(3, g / 40) : 0;
+        gold = g >= 35 ? g % 50 : g;
         break;
     }
     if (after <= 5) gain -= 100;
@@ -549,7 +554,6 @@ function shopChoice(ctx: Ctx, state: RunState): { action: RunAction; deck?: Deck
     const r = bestInsertion(ctx, state.deck, it.cardId, panel);
     const gain = r.score - current;
     const value = gain * h - it.price * gv;
-    if (process.env.DEBUG_SHOP) console.log(`shop g${state.gold} ${it.cardId} ${it.price} gain ${gain.toFixed(2)} h ${h} gv ${gv}`);
     if (gain >= MIN_GAIN && value > bestValue) {
       bestValue = value;
       best = { action: { type: 'buyCard', index: it.index }, deck: r.deck, score: r.score, kind: 'card', price: it.price };
@@ -615,6 +619,8 @@ export interface RunSummary {
   shops: { visits: number; cardsBought: number; removals: number; spent: number; bought: string[] };
   /** Each event seen and the choice taken. */
   events: { id: string; choice: number }[];
+  /** Card rewards offered after fights (the last boss's excluded) and how many were skipped. */
+  rewards: { offered: number; skipped: number };
   /** Upgraded cards in the final deck (rest sites, events and duplicates of upgraded cards). */
   upgradedAtEnd: number;
   /** The permanent extras at the end. */
@@ -695,7 +701,7 @@ function bestSlot(ctx: Ctx, state: RunState, slots: readonly number[], change: (
   return best;
 }
 
-type Rec = { picks: PickRecord[]; rests: RunSummary['rests']; shops: RunSummary['shops']; events: RunSummary['events']; goldAtBoss: number | null };
+type Rec = { picks: PickRecord[]; rests: RunSummary['rests']; shops: RunSummary['shops']; events: RunSummary['events']; goldAtBoss: number | null; rewardsOffered: number; rewardsSkipped: number };
 
 /** The bot's next action(s). Returns the action list to apply in order. */
 function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
@@ -732,12 +738,14 @@ function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
         rec.picks.push({ offer: [...offer], taken: null });
         return [{ type: 'skipReward' }];
       }
+      rec.rewardsOffered++;
       if (!sensible) {
         rec.picks.push({ offer: [...offer], taken: offer[0]! });
         return withOrder(ctx, [...state.deck, offer[0]!], [{ type: 'takeReward', index: 0 }]);
       }
       const { index, deck } = sensiblePick(ctx, state, offer, true);
       rec.picks.push({ offer: [...offer], taken: index === null ? null : offer[index]! });
+      if (index === null) rec.rewardsSkipped++;
       return index === null
         ? [{ type: 'skipReward' }, { type: 'reorderDeck', deck }]
         : [{ type: 'takeReward', index }, { type: 'reorderDeck', deck }];
@@ -753,7 +761,6 @@ function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
         upgrade = { slot, value: changeGain(ctx, state, [slot], up, 'choose') * horizon(state, content) };
       }
       const healValue = heal * hpWeight(state, state.health) * (panelFor(state, content).length === 1 ? 1.3 : 1);
-      if (process.env.DEBUG_REST) console.log(`rest row ${lastRow(state)} hp ${state.health}/${state.maxHealth} heal ${heal} healV ${healValue.toFixed(1)} upV ${upgrade?.value.toFixed(1)}`);
       if (!upgrade || healValue >= upgrade.value) {
         rec.rests.healed++;
         return [{ type: 'restHeal' }];
@@ -855,6 +862,8 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
     shops: { visits: 0, cardsBought: 0, removals: 0, spent: 0, bought: [] as string[] },
     events: [] as RunSummary['events'],
     goldAtBoss: null as number | null,
+    rewardsOffered: 0,
+    rewardsSkipped: 0,
   };
   let state = createRun(seed, character, content);
   for (let guard = 0; state.phase !== 'over'; guard++) {
@@ -886,6 +895,7 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
     rests: rec.rests,
     shops: rec.shops,
     events: rec.events,
+    rewards: { offered: rec.rewardsOffered, skipped: rec.rewardsSkipped },
     upgradedAtEnd: state.deck.filter((e) => isUpgraded(e)).length,
     bonus: { ...state.bonus },
     reloadMs: state.reloadMs,

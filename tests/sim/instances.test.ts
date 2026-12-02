@@ -58,7 +58,7 @@ describe('resolveCard', () => {
       entry: { cardId: 'quick-jab', upgraded: true },
     });
     expect(resolveCard({ cardId: 'avalanche', upgraded: true })).toMatchObject({ name: 'Avalanche+', cost: 2, durationMs: 3000 });
-    expect(resolveCard({ cardId: 'miasma', upgraded: true })).toMatchObject({ cost: 2, durationMs: 2000, text: 'Apply 10 Poison.' });
+    expect(resolveCard({ cardId: 'miasma', upgraded: true })).toMatchObject({ cost: 2, durationMs: 2000, text: 'Apply 4 Poison.' });
     expect(resolveCard({ cardId: 'overload', upgraded: true })).toMatchObject({ cost: 'all', spendLimit: 8 });
   });
 
