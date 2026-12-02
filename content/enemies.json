@@ -22,7 +22,7 @@
     "deck": ["guard", "brace", "counterweight", "bide", "shield-wall", "guard", "shield-wall", "spiked-plate"] },
   { "id": "fen-apothecary", "name": "Fen Apothecary", "kind": "normal", "tier": "late", "health": 34,
     "plan": "Poisons you, doubles the Poison with Plague Bloom, drinks it back with Leech Vial and cuts with Lancet.",
-    "deck": ["smoke-veil", "toxic-dart", "plague-bloom", "leech-vial", "lancet", "second-wind", "focus"] },
+    "deck": ["focus", "smoke-veil", "toxic-dart", "plague-bloom", "leech-vial", "lancet", "second-wind"] },
   { "id": "blade-dancer", "name": "Blade Dancer", "kind": "normal", "tier": "late", "health": 38,
     "plan": "Links a fast chain of Jab, Quick Jab and Follow Through, then catches its breath.",
     "deck": ["jab", "quick-jab", "follow-through", "deep-breath", "deep-breath", "quick-step"] },
@@ -44,6 +44,6 @@
     "bonus": { "energy": 4 } },
   { "id": "mire-queen", "name": "The Mire Queen", "kind": "boss", "health": 104,
     "plan": "Poisons you from behind smoke, stacks it with Fester, doubles it, drinks it back with Leech Vial and detonates it with Catalyst.",
-    "deck": ["smoke-veil", "focus", "envenom", "fester", "plague-bloom", "leech-vial", "catalyst", "deep-breath", "focus"],
+    "deck": ["smoke-veil", "focus", "fester", "plague-bloom", "leech-vial", "catalyst", "deep-breath", "guard"],
     "bonus": { "energy": 1 } }
 ]

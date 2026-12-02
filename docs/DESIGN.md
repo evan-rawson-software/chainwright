@@ -233,13 +233,13 @@ Poison. Stacks it, then cashes it in or lets it work while she hides behind smok
 | Card | Rarity | Type | Cost | Duration | Effect |
 |---|---|---|---|---|---|
 | Toxic Dart | Common | Attack | 1 | 0.5 | Deal 2 damage and apply 2 Poison. |
-| Envenom | Common | Skill | 1 | 1.0 | Apply 4 Poison. |
-| Fester | Common | Skill | 1 | 1.0 | Apply 3 Poison. Link (after Skill): apply 6 Poison instead. |
+| Envenom | Common | Skill | 1 | 1.0 | Apply 2 Poison. |
+| Fester | Common | Skill | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 3 Poison instead. |
 | Smoke Veil | Common | Guard | 1 | 1.0 | Gain 5 Block and apply 1 Poison. |
 | Lancet | Common | Attack | 1 | 0.8 | Deal 4 damage. If the enemy is Poisoned: deal 7 instead. |
-| Catalyst | Uncommon | Attack | 2 | 1.5 | Deal damage equal to three times the enemy's Poison. |
-| Miasma | Uncommon | Skill | 2 | 3.0 | Apply 10 Poison. |
-| Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 5 instead. |
+| Catalyst | Uncommon | Attack | 1 | 1.5 | Deal damage equal to four times the enemy's Poison. |
+| Miasma | Uncommon | Skill | 2 | 3.0 | Apply 4 Poison. |
+| Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 4 instead. |
 | Plague Bloom | Rare | Skill | 1 | 1.0 | Double the enemy's Poison. |
 | Black Draught | Rare | Skill | 0 | 1.0 | Lose 3 health. Gain 4 energy. |
 
@@ -306,13 +306,13 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Avalanche+ | 2 | 3.0 | Deal 22 damage. |
 | Bulwark+ | 2 | 1.0 | Double your Block. |
 | Toxic Dart+ | 1 | 0.5 | Deal 2 damage and apply 3 Poison. |
-| Envenom+ | 1 | 1.0 | Apply 6 Poison. |
-| Fester+ | 1 | 1.0 | Apply 3 Poison. Link (after Skill): apply 9 Poison instead. |
+| Envenom+ | 1 | 1.0 | Apply 3 Poison. |
+| Fester+ | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 5 Poison instead. |
 | Smoke Veil+ | 1 | 1.0 | Gain 7 Block and apply 2 Poison. |
 | Lancet+ | 1 | 0.8 | Deal 5 damage. If the enemy is Poisoned: deal 10 instead. |
-| Catalyst+ | 2 | 1.5 | Deal damage equal to four times the enemy's Poison. |
-| Miasma+ | 2 | 2.0 | Apply 10 Poison. |
-| Leech Vial+ | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 7 instead. |
+| Catalyst+ | 1 | 1.5 | Deal damage equal to five times the enemy's Poison. |
+| Miasma+ | 2 | 2.0 | Apply 4 Poison. |
+| Leech Vial+ | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 6 instead. |
 | Plague Bloom+ | 1 | 0.5 | Double the enemy's Poison. |
 | Black Draught+ | 0 | 1.0 | Lose 3 health. Gain 5 energy. |
 | Jab+ | 0 | 1.0 | Deal 4 damage. |
