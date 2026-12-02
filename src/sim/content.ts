@@ -196,9 +196,14 @@ function checkRules(r: unknown, errors: string[]): r is Rules {
     ['safetyStopMs', isPosInt],
     ['minDurationMs', isPosInt],
     ['durationStepMs', isPosInt],
+    ['statCap', isPosInt],
   ];
   checkKeys(r, [...ints.map(([k]) => k), 'draft'], 'rules', errors);
   for (const [k, pred] of ints) if (!pred(r[k])) errors.push(`rules.${k}: invalid`);
+  // Capped energy (statCap points in units) must fit a signed 32-bit integer (DESIGN.md 2.8).
+  if (isPosInt(r.statCap) && isPosInt(r.energyUnitsPerEnergy) && r.statCap * r.energyUnitsPerEnergy > 0x7fffffff) {
+    errors.push('rules.statCap: statCap * energyUnitsPerEnergy must fit a 32-bit integer');
+  }
   const d = r.draft;
   if (!isRec(d)) {
     errors.push('rules.draft: expected an object');

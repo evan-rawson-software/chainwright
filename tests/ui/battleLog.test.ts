@@ -112,6 +112,18 @@ describe('forecast notes', () => {
     expect(notes[4]!.echo).toBe('Echoes nothing');
     expect(notes[4]!.why).toMatch(/Overload, fizzles/);
   });
+  it('explains an Echo with nothing to repeat: first card, after a fizzle, after an empty Echo', () => {
+    const d = ['echo', 'echo'];
+    const n = forecastNotes(d.map((id) => getCard(id)), forecastPass(d));
+    expect(n.map((x) => x.echo)).toEqual(['Echoes nothing', 'Echoes nothing']);
+    expect(n[0]!.why).toBe('It is first in the pass, so there is nothing before it to repeat.');
+    expect(n[1]!.why).toBe('The card before it, Echo, repeats nothing itself, so there is nothing to repeat.');
+    expect(notes[4]!.why).toBe('The card before it, Overload, fizzles, so there is nothing to repeat.');
+    // An Echo after an Echo that did repeat something repeats it too, with no explanation needed.
+    const e = ['strike', 'echo', 'echo'];
+    const m = forecastNotes(e.map((id) => getCard(id)), forecastPass(e));
+    expect(m[2]).toMatchObject({ echo: 'Echoes Strike', why: null });
+  });
   it('summarises the pass', () => {
     const s = forecastSummary(cards, f);
     expect(s.passLabel).toBe('4.0s + 3.0s reload');

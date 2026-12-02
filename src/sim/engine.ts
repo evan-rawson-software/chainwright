@@ -135,6 +135,14 @@ function snap(s: Side): SideSnapshot {
   };
 }
 
+/**
+ * value + gain, stopping at cap (DESIGN.md 2.8). A value already at or above the cap is left as is.
+ * Exported for stateAt and forecastPass, which interpolate energy regeneration.
+ */
+export function capped(value: number, gain: number, cap: number): number {
+  return value >= cap ? value : Math.min(value + gain, cap);
+}
+
 function isEcho(card: CardDef): boolean {
   return card.effect.some((o) => o.op === 'repeatPrevious');
 }
@@ -192,6 +200,9 @@ export function runEngine(
 ): EngineOutput {
   const rules = content.rules;
   const unit = rules.energyUnitsPerEnergy;
+  // DESIGN.md 2.8: Block, Poison, Might, Thorns and Chain stop at statCap; energy at statCap points.
+  const cap = rules.statCap;
+  const energyCap = rules.statCap * unit;
   const a = makeSide('a', aSetup, rules);
   const b = makeSide('b', bSetup, rules);
   const sides: [Side, Side] = [a, b];
@@ -207,7 +218,8 @@ export function runEngine(
   const emit = (side: Side, e: Distribute<BattleEvent>): void => {
     events.push({ t, side: side.id, ...e, after: snap(side) } as BattleEvent);
   };
-  const setChain = (s: Side, value: number, reason: 'link' | 'linkFailed' | 'fizzle' | 'reload'): void => {
+  const setChain = (s: Side, target: number, reason: 'link' | 'linkFailed' | 'fizzle' | 'reload'): void => {
+    const value = Math.min(target, cap);
     if (s.chain === value) return;
     s.chain = value;
     emit(s, { kind: 'chain', chain: value, reason });
@@ -231,7 +243,7 @@ export function runEngine(
       break;
     }
     for (const s of sides) {
-      s.energy += (t - s.energyAt) * rules.energyRegenPerMs;
+      s.energy = capped(s.energy, (t - s.energyAt) * rules.energyRegenPerMs, energyCap);
       s.energyAt = t;
     }
 
@@ -369,27 +381,27 @@ export function runEngine(
       for (const op of p.ops) {
         switch (op.op) {
           case 'block': {
-            const amount = evalValue(op.amount, s, p.enemy, spent);
-            s.block += amount;
-            emit(s, { kind: 'gainBlock', amount, cardId });
+            const before = s.block;
+            s.block = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
+            emit(s, { kind: 'gainBlock', amount: s.block - before, cardId });
             break;
           }
           case 'energy': {
-            const amount = evalValue(op.amount, s, p.enemy, spent) * unit;
-            s.energy += amount;
-            emit(s, { kind: 'gainEnergy', amount, cardId });
+            const before = s.energy;
+            s.energy = capped(before, evalValue(op.amount, s, p.enemy, spent) * unit, energyCap);
+            emit(s, { kind: 'gainEnergy', amount: s.energy - before, cardId });
             break;
           }
           case 'might': {
-            const amount = evalValue(op.amount, s, p.enemy, spent);
-            s.might += amount;
-            emit(s, { kind: 'gainMight', amount, cardId });
+            const before = s.might;
+            s.might = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
+            emit(s, { kind: 'gainMight', amount: s.might - before, cardId });
             break;
           }
           case 'thorns': {
-            const amount = evalValue(op.amount, s, p.enemy, spent);
-            s.thorns += amount;
-            emit(s, { kind: 'gainThorns', amount, cardId });
+            const before = s.thorns;
+            s.thorns = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
+            emit(s, { kind: 'gainThorns', amount: s.thorns - before, cardId });
             break;
           }
           case 'heal': {
@@ -424,9 +436,9 @@ export function runEngine(
       for (const op of p.ops) {
         switch (op.op) {
           case 'poison': {
-            const amount = evalValue(op.amount, s, e, spent);
-            e.poison += amount;
-            emit(e, { kind: 'poisoned', amount, source: s.id, cardId });
+            const before = e.poison;
+            e.poison = capped(before, evalValue(op.amount, s, e, spent), cap);
+            emit(e, { kind: 'poisoned', amount: e.poison - before, source: s.id, cardId });
             break;
           }
           case 'drainEnergy': {
@@ -510,7 +522,7 @@ export function runEngine(
   if (winner === null) {
     // Sync energy to the stop time so callers can read final state.
     for (const s of sides) {
-      s.energy += (t - s.energyAt) * rules.energyRegenPerMs;
+      s.energy = capped(s.energy, (t - s.energyAt) * rules.energyRegenPerMs, energyCap);
       s.energyAt = t;
     }
     endMs = opts.stopMs;

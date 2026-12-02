@@ -5,6 +5,7 @@ import type { App } from '../app';
 import { fullCard, tile } from '../cards';
 import { h } from '../dom';
 import { formatSeconds } from '../format';
+import { createPickGuard } from '../pickGuard';
 
 /** Deck-so-far tiles: 100px per second, as in the mockup, never narrower than this. */
 const DRAFT_PX_PER_MS = 0.1;
@@ -16,6 +17,8 @@ export function renderDraft(root: HTMLElement, app: App): void {
   const offers = draftOffers(run.seed, run.characterId);
   const total = offers.length;
   const picks: string[] = [];
+  // A new offer renders where the last one was: ignore picks briefly so a double-click takes one card.
+  const guard = createPickGuard(() => performance.now());
 
   const count = h('div', { class: 'pickcount', attrs: { 'aria-hidden': 'true' } });
   const live = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
@@ -62,6 +65,7 @@ export function renderDraft(root: HTMLElement, app: App): void {
   };
 
   const take = (id: string): void => {
+    if (!guard.ready()) return;
     picks.push(id);
     if (picks.length >= total) {
       run.deck = picks.slice();
@@ -69,10 +73,12 @@ export function renderDraft(root: HTMLElement, app: App): void {
       return;
     }
     render();
+    guard.arm();
     live.textContent = `Took ${getCard(id).name}. Pick ${picks.length + 1} of ${total}.`;
     offerWrap.querySelector<HTMLButtonElement>('button')?.focus();
   };
 
   render();
+  guard.arm();
   live.textContent = `Pick 1 of ${total}.`;
 }

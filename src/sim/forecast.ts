@@ -1,7 +1,7 @@
 // forecastPass: the player's own first pass with no enemy interference (deck ordering screen).
 
 import { defaultContent, validateDeck } from './content';
-import { runEngine } from './engine';
+import { capped, runEngine } from './engine';
 import type { Content, EchoInfo } from './types';
 
 export interface ForecastCard {
@@ -71,10 +71,21 @@ export function forecastPass(deck: readonly string[], content: Content = default
     return e;
   };
 
+  const regen = content.rules.energyRegenPerMs;
+  const energyCap = content.rules.statCap * content.rules.energyUnitsPerEnergy;
   const curve: EnergyPoint[] = [{ t: 0, energy: content.rules.startingEnergy }];
+  // Regeneration up to point t; if it reaches the cap on the way, add the corner where it levels off.
+  const regenTo = (t: number, energy: number): void => {
+    const last = curve[curve.length - 1]!;
+    if (regen > 0 && last.energy < energyCap && last.energy + (t - last.t) * regen > energyCap) {
+      const tCap = last.t + Math.floor((energyCap - last.energy + regen - 1) / regen);
+      if (tCap < t) curve.push({ t: tCap, energy: energyCap });
+    }
+    curve.push({ t, energy });
+  };
   const fcCards: ForecastCard[] = out.plays.a.map((p) => {
     const after = energyAfterAt(p.startMs, p.energyBefore - p.energySpent);
-    if (p.startMs !== 0 || curve[0]!.energy !== p.energyBefore) curve.push({ t: p.startMs, energy: p.energyBefore });
+    if (p.startMs !== 0 || curve[0]!.energy !== p.energyBefore) regenTo(p.startMs, p.energyBefore);
     curve.push({ t: p.startMs, energy: after });
     return {
       slot: p.slot,
@@ -89,10 +100,9 @@ export function forecastPass(deck: readonly string[], content: Content = default
     };
   });
   const last = curve[curve.length - 1]!;
-  const regen = content.rules.energyRegenPerMs;
-  curve.push({ t: reloadStartMs, energy: last.energy + (reloadStartMs - last.t) * regen });
-  const energyAtNextPass = last.energy + (passLengthMs - last.t) * regen;
-  curve.push({ t: passLengthMs, energy: energyAtNextPass });
+  regenTo(reloadStartMs, capped(last.energy, (reloadStartMs - last.t) * regen, energyCap));
+  const energyAtNextPass = capped(last.energy, (passLengthMs - last.t) * regen, energyCap);
+  regenTo(passLengthMs, energyAtNextPass);
 
   return {
     passLengthMs,

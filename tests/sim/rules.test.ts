@@ -1,6 +1,6 @@
 // DESIGN.md section 2: combat rules.
 import { describe, expect, it } from 'vitest';
-import { defaultContent, loadContent, stateAt } from '../../src/sim';
+import { defaultContent, forecastPass, loadContent, stateAt, type BattleResult, type SideSnapshot } from '../../src/sim';
 import { after, evs, fight, hitsOn, IDLE, plays } from './helpers';
 
 describe('2.2 decks: trigger at start, durations, reload', () => {
@@ -342,14 +342,9 @@ describe('2.8 determinism', () => {
     expect(JSON.stringify(r2)).toBe(JSON.stringify(r1));
   });
 
-  it('all times and quantities in the log are integers', () => {
-    const r = fight(['lunge', 'quick-jab', 'flourish', 'crescendo', 'echo', 'overload'], ['miasma', 'catalyst']);
-    const walk = (v: unknown): void => {
-      if (typeof v === 'number') expect(Number.isInteger(v)).toBe(true);
-      else if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') Object.values(v).forEach(walk);
-    };
-    walk(r);
+  it('all times and quantities in the log are safe 32-bit integers', () => {
+    expectInt32Only(fight(['lunge', 'quick-jab', 'flourish', 'crescendo', 'echo', 'overload'], ['miasma', 'catalyst']));
+    expectInt32Only(fight(RUNAWAY_BULWARK, IDLE));
   });
 
   it('rejects invalid input', () => {
@@ -358,5 +353,158 @@ describe('2.8 determinism', () => {
     expect(() => fight(IDLE, IDLE, { aHealth: 0 })).toThrow();
     expect(() => fight(IDLE, IDLE, { aHealth: 70, aMax: 60 })).toThrow();
     expect(() => fight(IDLE, IDLE, { seed: -1 })).toThrow();
+  });
+});
+
+// Bulwark ("Double your Block") repeated by 70 Echoes: without the cap Block passes 2^53.
+const RUNAWAY_BULWARK = [
+  'charge-up',
+  ...Array<string>(20).fill('echo'),
+  'shield-wall',
+  'bulwark',
+  ...Array<string>(70).fill('echo'),
+  'shield-bash',
+];
+
+/** Every number anywhere in the result is a safe integer that fits a signed 32-bit integer. */
+function expectInt32Only(r: BattleResult): void {
+  const bad: string[] = [];
+  const walk = (v: unknown, path: string): void => {
+    if (typeof v === 'number') {
+      if (!Number.isSafeInteger(v) || Math.abs(v) > 0x7fffffff) bad.push(`${path} = ${v}`);
+    } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+  };
+  walk(r, 'result');
+  expect(bad.slice(0, 5)).toEqual([]);
+}
+
+describe('2.8 stat cap', () => {
+  const CAP = defaultContent.rules.statCap;
+  const UNIT = defaultContent.rules.energyUnitsPerEnergy;
+  /** The same content with a tiny cap, so every quantity reaches it in a few cards. */
+  const small = loadContent({
+    cards: defaultContent.cards,
+    characters: defaultContent.characters,
+    enemies: defaultContent.enemies,
+    rules: { ...defaultContent.rules, statCap: 3 },
+  });
+
+  it('is 9,999 in the rules', () => {
+    expect(CAP).toBe(9999);
+  });
+
+  it('runaway doubling stops at the cap and the fight ends normally', () => {
+    const r = fight(RUNAWAY_BULWARK, IDLE);
+    expectInt32Only(r);
+    expect(r).toMatchObject({ winner: 'a', endReason: 'knockout' });
+    const blocks = r.events.filter((e) => e.side === 'a').map((e) => e.after.block);
+    expect(Math.max(...blocks)).toBe(CAP);
+    // Each gain reports what was actually gained: 0 once at the cap.
+    let block = 0;
+    for (const e of r.events) {
+      if (e.side !== 'a') continue;
+      if (e.kind === 'gainBlock') expect(e.amount).toBe(e.after.block - block);
+      block = e.after.block;
+    }
+    expect(evs(r, 'gainBlock', 'a').some((e) => e.amount === 0)).toBe(true);
+  });
+
+  /** Walk side `side`'s snapshots; check `key` never passes `cap`, reaches it, and gain events match. */
+  const checkCapped = (
+    r: BattleResult,
+    side: 'a' | 'b',
+    key: keyof SideSnapshot,
+    gainKind: string,
+    cap: number,
+  ): number[] => {
+    let prev = r.initial[side][key] as number;
+    const gains: number[] = [];
+    let max = prev;
+    for (const e of r.events) {
+      if (e.side !== side) continue;
+      const now = e.after[key] as number;
+      expect(now).toBeLessThanOrEqual(cap);
+      if (e.kind === gainKind) {
+        const amount = (e as { amount: number }).amount;
+        expect(amount).toBe(now - prev);
+        gains.push(amount);
+      }
+      max = Math.max(max, now);
+      prev = now;
+    }
+    expect(max).toBe(cap);
+    return gains;
+  };
+
+  it('Block stops at the cap', () => {
+    const r = fight(['shield-wall'], IDLE, { content: small });
+    expect(checkCapped(r, 'a', 'block', 'gainBlock', 3)[0]).toBe(3); // 8 Block, capped at 3
+  });
+
+  it('Poison stops at the cap', () => {
+    const r = fight(['envenom'], IDLE, { content: small });
+    expect(checkCapped(r, 'b', 'poison', 'poisoned', 3)[0]).toBe(3);
+  });
+
+  it('Might stops at the cap', () => {
+    const r = fight(['whetstone'], IDLE, { content: small });
+    expect(checkCapped(r, 'a', 'might', 'gainMight', 3).slice(0, 4)).toEqual([1, 1, 1, 0]);
+  });
+
+  it('Thorns stops at the cap', () => {
+    const r = fight(['spiked-plate'], IDLE, { content: small });
+    expect(checkCapped(r, 'a', 'thorns', 'gainThorns', 3).slice(0, 3)).toEqual([2, 1, 0]);
+  });
+
+  it('Chain stops at the cap', () => {
+    const r = fight(['jab', 'quick-jab', 'quick-jab', 'quick-jab', 'quick-jab', 'quick-jab'], IDLE, { content: small });
+    const chain = evs(r, 'chain', 'a').filter((e) => e.reason === 'link').map((e) => e.chain);
+    expect(chain.slice(0, 3)).toEqual([1, 2, 3]);
+    expect(Math.max(...r.events.filter((e) => e.side === 'a').map((e) => e.after.chain))).toBe(3);
+    // Links after reaching the cap still trigger, but Chain stays at 3.
+    expect(plays(r, 'a').slice(0, 6).filter((p) => p.conditionMet === true).length).toBeGreaterThan(3);
+  });
+
+  it('energy gains stop at the cap (in points)', () => {
+    const r = fight(['charge-up'], IDLE, { content: small });
+    expect(checkCapped(r, 'a', 'energy', 'gainEnergy', 3 * UNIT)[0]).toBe(1000); // 2 + 3, capped at 3
+  });
+
+  it('energy regeneration stops at the cap and stateAt agrees', () => {
+    const r = fight(['jab'], ['jab'], { content: small });
+    for (const e of r.events) expect(e.after.energy).toBeLessThanOrEqual(3 * UNIT);
+    expect(stateAt(r, 500, small).a.energy).toBe(2500);
+    expect(stateAt(r, 1000, small).a.energy).toBe(3000);
+    expect(stateAt(r, 1500, small).a.energy).toBe(3000);
+    for (let t = 0; t <= r.endMs; t += 250) {
+      const v = stateAt(r, t, small);
+      expect(v.a.energy).toBeLessThanOrEqual(3 * UNIT);
+      expect(v.b.energy).toBeLessThanOrEqual(3 * UNIT);
+    }
+  });
+
+  it('forecastPass levels the energy curve off at the cap', () => {
+    const f = forecastPass(['strike'], small);
+    expect(f.energyCurve).toEqual([
+      { t: 0, energy: 2000 },
+      { t: 0, energy: 1000 },
+      { t: 1000, energy: 2000 },
+      { t: 2000, energy: 3000 },
+      { t: 4000, energy: 3000 },
+    ]);
+    expect(f.energyAtNextPass).toBe(3000);
+  });
+
+  it('rules.statCap is validated', () => {
+    const withCap = (statCap: unknown) => ({
+      cards: defaultContent.cards,
+      characters: defaultContent.characters,
+      enemies: defaultContent.enemies,
+      rules: { ...defaultContent.rules, statCap },
+    });
+    expect(() => loadContent(withCap(0))).toThrow(/rules.statCap/);
+    expect(() => loadContent(withCap(2.5))).toThrow(/rules.statCap/);
+    expect(() => loadContent(withCap(10_000_000))).toThrow(/rules.statCap/);
   });
 });

@@ -10,6 +10,7 @@ re-implements a rule. Import everything from `src/sim` (the `index.ts`).
 - **Energy** is integer **units**: 1000 units = 1 energy. Show `Math.floor(energy / 1000)` or
   `(energy / 1000).toFixed(1)`. Card `cost` is in whole energy (or `"all"`).
 - **Passes** are 1-based; **slots** (position in the deck) are 0-based.
+- **Cap**: Block, Poison, Might, Thorns and Chain stop at `rules.statCap` (9,999), energy at 9,999 points; gain events report the amount actually gained.
 - Card `type` and `rarity` are lowercase in data (`attack`, `guard`, `skill`); the design colours
   are Attack orange, Guard blue, Skill green.
 

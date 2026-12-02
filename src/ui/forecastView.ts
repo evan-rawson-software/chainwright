@@ -33,10 +33,14 @@ export function forecastNotes(deck: readonly CardDef[], f: PassForecast): SlotNo
     if (card.effect.some((op) => op.op === 'repeatPrevious')) {
       note.echo = fc.echo ? `Echoes ${getCard(fc.echo.cardId).name}` : 'Echoes nothing';
       if (!fc.echo) {
-        note.why =
-          slot === 0
-            ? 'It is first in the pass, so there is nothing before it to repeat.'
-            : `The card before it, ${deck[slot - 1]!.name}, fizzles, so there is nothing to repeat.`;
+        // Echo copies the previous card's resolved effect: none if it is first, the previous card
+        // fizzled, or the previous card is an Echo that itself repeated nothing.
+        const prev = slot > 0 ? deck[slot - 1]! : null;
+        note.why = !prev
+          ? 'It is first in the pass, so there is nothing before it to repeat.'
+          : f.cards[slot - 1]?.fizzles
+            ? `The card before it, ${prev.name}, fizzles, so there is nothing to repeat.`
+            : `The card before it, ${prev.name}, repeats nothing itself, so there is nothing to repeat.`;
       }
       return note;
     }

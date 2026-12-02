@@ -111,6 +111,11 @@ export interface Rules {
   safetyStopMs: number;
   minDurationMs: number;
   durationStepMs: number;
+  /**
+   * Cap on Block, Poison, Might, Thorns and Chain, and on energy in whole points (DESIGN.md 2.8).
+   * A gain that would pass it stops at it.
+   */
+  statCap: number;
   draft: DraftRules;
 }
 

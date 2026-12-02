@@ -9,6 +9,7 @@
   "safetyStopMs": 120000,
   "minDurationMs": 100,
   "durationStepMs": 100,
+  "statCap": 9999,
   "draft": {
     "offerSize": 3,
     "openingPicks": 6,

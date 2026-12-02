@@ -1,7 +1,7 @@
 // Public battle API: simulateBattle and stateAt.
 
 import { defaultContent, validateDeck } from './content';
-import { runEngine } from './engine';
+import { capped, runEngine } from './engine';
 import type {
   BattleEvent,
   BattleInput,
@@ -180,12 +180,13 @@ export function stateAt(result: BattleResult, timeMs: number, content: Content =
     if (e.kind === 'defeated') defeated[e.side] = true;
   }
   const regen = content.rules.energyRegenPerMs;
+  const energyCap = content.rules.statCap * content.rules.energyUnitsPerEnergy;
   const view = (id: SideId): SideView => {
     const { snap, at } = latest[id];
     const schedule = result.schedule[id];
     return {
       ...snap,
-      energy: snap.energy + (t - at) * regen,
+      energy: capped(snap.energy, (t - at) * regen, energyCap),
       maxHealth: result.input[id].maxHealth,
       defeated: defeated[id],
       position: positionAt(schedule, t),
