@@ -390,6 +390,7 @@ function checkRules(r: unknown, errors: string[]): r is Rules {
     ['reloadMs', isNonNegInt],
     ['pulseMs', isPosInt],
     ['blockDecay', isNonNegInt],
+    ['poisonDecay', isPosInt],
     ['overtimeStartMs', isNonNegInt],
     ['safetyStopMs', isPosInt],
     ['minDurationMs', isPosInt],

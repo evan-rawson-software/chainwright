@@ -248,16 +248,16 @@ describe('Effect wording (3.4)', () => {
 
   it('"Double the enemy\'s Poison" adds the current Poison', () => {
     const r = fight(['charge-up', 'miasma', 'plague-bloom'], IDLE);
-    // Miasma @1500 → 10; pulses 2000 (10→5), 3000 (5→2), 4000 (2→1); Plague Bloom @4500 → +1
+    // Miasma @1500 → 10; pulses 2000 (10→9), 3000 (9→8), 4000 (8→7); Plague Bloom @4500 → +7
     const pb = evs(r, 'poisoned', 'b', 4500)[0]!;
-    expect(pb.amount).toBe(1);
-    expect(pb.after.poison).toBe(2);
+    expect(pb.amount).toBe(7);
+    expect(pb.after.poison).toBe(14);
   });
 
   it('Catalyst deals three times the enemy’s Poison (plus Might)', () => {
     const r = fight(['envenom', 'catalyst'], IDLE);
-    // 4 poison @0, tick at 1000 → 2; Catalyst @1000 (after pulse) → 6
-    expect(hitsOn(r, 'b', 1000)).toEqual([6]);
+    // 4 poison @0, tick at 1000 → 3; Catalyst @1000 (after pulse) → 9
+    expect(hitsOn(r, 'b', 1000)).toEqual([9]);
   });
 
   it('healing cannot exceed maximum health', () => {

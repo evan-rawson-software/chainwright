@@ -10,6 +10,9 @@ re-implements a rule. Import everything from `src/sim` (the `index.ts`).
 - **Energy** is integer **units**: 1000 units = 1 energy. Show `Math.floor(energy / 1000)` or
   `(energy / 1000).toFixed(1)`. Card `cost` is in whole energy (or `"all"`).
 - **Passes** are 1-based; **slots** (position in the deck) are 0-based.
+- **Pulses** (every `rules.pulseMs`, DESIGN.md 2.4): Block decays by `rules.blockDecay` (2); Poison deals
+  its value ignoring Block, then drops by `rules.poisonDecay` (1), so N Poison deals N + (N-1) + … + 1
+  in total if nothing adds to it; then Overtime.
 - **Cap**: Block, Poison, Might, Thorns and Chain stop at `rules.statCap` (9,999), energy at 9,999 points; gain events report the amount actually gained.
 - Cost `"all"` spends every whole point, up to the card's `spendLimit` when it has one (Overload: 6).
 - Card `type` and `rarity` are lowercase in data (`attack`, `guard`, `skill`); the design colours
@@ -223,7 +226,7 @@ side's full `SideSnapshot` right after it), so a log line or a floating number n
 |---|---|---|
 | `play` | `playIndex, cardId, pass, slot, fizzled, conditionMet, energySpent, echo` | a card started (paid or fizzled) |
 | `reload` | `pass, endMs` | the deck started reloading |
-| `blockDecay`, `poisonTick`, `overtime` | `amount` / `damage, poisonBefore` / `damage` | pulse effects |
+| `blockDecay`, `poisonTick`, `overtime` | `amount` / `damage, poisonBefore` / `damage` | pulse effects (`poisonTick`: `damage` = `poisonBefore`, ignoring Block; Poison then drops by `rules.poisonDecay`, 1, not below 0) |
 | `chain` | `chain, reason` | Chain changed (`link`, `linkFailed`, `fizzle`, `reload`) |
 | `gainBlock`, `gainEnergy`, `gainMight`, `gainThorns`, `heal`, `loseHealth` | `amount, cardId` | self effects (`gainEnergy` in units) |
 | `primed` | `primed, cardId` | gained (`true`) or used up (`false`) |
@@ -247,6 +250,6 @@ resolution order.
 - `ContentError` (thrown by `loadContent`/`getCard` with an `errors: string[]` list).
 - `bonusErrors(bonus, path)`: validation messages for a starting bonus (empty when valid).
 
-All tunable numbers (starting energy, regen, reload, Block decay, Overtime, safety stop, draft
+All tunable numbers (starting energy, regen, reload, Block decay, Poison decay, Overtime, safety stop, draft
 weights, and the run's numbers under `run`, used by `src/run`) are in `content/rules.json`. Run `npm test` after changing rules or cards; the golden test
 (`tests/sim/__golden__/battle.json`) shows exactly what changed (`npx vitest -u` to accept).

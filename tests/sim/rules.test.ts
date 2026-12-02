@@ -135,17 +135,34 @@ describe('2.4 pulses', () => {
     expect(evs(r, 'blockDecay', 'a', 0)).toEqual([]);
   });
 
-  it('Poison deals its value ignoring Block, then halves rounding down', () => {
+  it('Poison deals its value ignoring Block, then drops by rules.poisonDecay (1)', () => {
     const r = fight(['envenom'], ['guard'], { bHealth: 60 });
     // b: 4 poison and 6 block at 0
-    const ticks = evs(r, 'poisonTick', 'b').slice(0, 3);
+    const ticks = evs(r, 'poisonTick', 'b').slice(0, 5);
     expect(ticks.map((e) => [e.t, e.damage, e.after.poison])).toEqual([
-      [1000, 4, 2],
-      [2000, 2, 1],
-      [3000, 1, 0],
+      [1000, 4, 3],
+      [2000, 3, 2],
+      [3000, 2, 1],
+      [4000, 1, 0],
+      [5000, 4, 3], // Envenom again at 4000, after that millisecond's pulse
     ]);
     expect(ticks[0]!.after.health).toBe(56);
     expect(ticks[0]!.after.block).toBe(4); // Block decayed first, and did not absorb Poison
+  });
+
+  it('the Poison drop is the tunable rules.poisonDecay', () => {
+    const content = loadContent({
+      cards: defaultContent.cards,
+      characters: defaultContent.characters,
+      enemies: defaultContent.enemies,
+      rules: { ...defaultContent.rules, poisonDecay: 3 },
+    });
+    const r = fight(['envenom'], ['guard'], { content });
+    expect(evs(r, 'poisonTick', 'b').slice(0, 2).map((e) => [e.t, e.damage, e.after.poison])).toEqual([
+      [1000, 4, 1],
+      [2000, 1, 0],
+    ]);
+    expect(() => loadContent({ ...content, rules: { ...defaultContent.rules, poisonDecay: 0 } })).toThrow(/poisonDecay/);
   });
 
   it('pulse order: Block decay, then Poison, then Overtime', () => {

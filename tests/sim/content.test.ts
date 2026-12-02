@@ -318,6 +318,7 @@ describe('characters and enemies', () => {
       reloadMs: 3000,
       pulseMs: 1000,
       blockDecay: 2,
+      poisonDecay: 1,
       overtimeStartMs: 40000,
       safetyStopMs: 120000,
       draft: {
