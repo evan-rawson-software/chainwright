@@ -157,7 +157,8 @@ export function renderShop(root: HTMLElement, app: App): void {
           h(
             'div',
             { class: `price${v.removal.canBuy ? '' : ' price--off'}` },
-            h('span', { class: 'price__amt' }, h('strong', { text: String(v.removal.price) }), ' gold'),
+            // Once bought, the run's price is already the next visit's: show only that it was bought.
+            v.removal.bought ? null : h('span', { class: 'price__amt' }, h('strong', { text: String(v.removal.price) }), ' gold'),
             removal.tag ? h('span', { class: `tag tag--${removal.tone}`, text: removal.tag }) : null,
           ),
         ),
