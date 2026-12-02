@@ -253,7 +253,7 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
           : n.echo
             ? 'Nothing to repeat on the first pass'
             : n.value
-              ? `${n.value.label} on the first pass`
+              ? n.value.label
               : 'On the first pass';
       noteBox.replaceChildren(h('h3', { class: 'notebox__title', text: title }), h('p', { text: n.why }));
     } else if (n.condition?.met || (n.echo && !n.why) || n.value?.ok) {
@@ -263,7 +263,7 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
         ? [`${n.condition.label} on the first pass`, 'Its conditional line will trigger.']
         : n.echo
           ? [n.echo, 'It will repeat that card’s effect.']
-          : [`${n.value!.label} on the first pass`, n.value!.detail];
+          : [n.value!.label, n.value!.detail];
       noteBox.replaceChildren(
         h('h3', { class: 'notebox__title', text: title }),
         h('p', { text }),
