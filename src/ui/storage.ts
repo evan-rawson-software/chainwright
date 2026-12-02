@@ -16,16 +16,30 @@ export const RUN_STORAGE_KEY = 'chainwright.run';
 
 export type LoadResult =
   | { kind: 'none' }
-  | { kind: 'ok'; state: RunState }
-  /** The save could not be read (it has been removed when possible). */
-  | { kind: 'corrupt'; error: string }
+  | { kind: 'ok'; state: RunState; text: string }
+  /** The save could not be read (removed when possible; `text` is what is still stored). */
+  | { kind: 'corrupt'; error: string; text: string | null }
   /** Storage is not available at all. */
   | { kind: 'unavailable'; error: string };
 
+/** The save text stored now (null: none), or ok: false when storage cannot be read. */
+export type StoredText = { ok: true; text: string | null } | { ok: false };
+
+export type SaveResult =
+  | { ok: true; text: string }
+  /**
+   * The write failed (storage full, blocked or missing). `removed`: the older save was deleted (or
+   * there was none), so a reload cannot go back to it.
+   */
+  | { ok: false; removed: boolean };
+
 export interface RunStore {
-  load(): LoadResult;
-  /** Whether the save worked. */
-  save(state: RunState): boolean;
+  /** Read and check the save. A save that cannot be read is removed unless `keepUnreadable`. */
+  load(opts?: { keepUnreadable?: boolean }): LoadResult;
+  /** The raw save text stored now, to compare with what this tab last saw. */
+  read(): StoredText;
+  /** Write the run. On failure, removes the older save so it cannot come back on a reload. */
+  save(state: RunState): SaveResult;
   /** Delete the save. Whether that worked (true when there was nothing to delete). */
   clear(): boolean;
 }
@@ -57,8 +71,16 @@ export function createRunStore(
     }
   };
 
+  const read = (s: KeyValueStore): StoredText => {
+    try {
+      return { ok: true, text: s.getItem(key) };
+    } catch {
+      return { ok: false };
+    }
+  };
+
   return {
-    load() {
+    load(opts = {}) {
       const s = storage();
       if (!s) return { kind: 'unavailable', error: 'This browser is not letting the game save.' };
       let text: string | null;
@@ -75,18 +97,24 @@ export function createRunStore(
         // deserializeRun never throws; stay safe if that ever changes.
         loaded = { ok: false, error: `Saved run is corrupt (${message(e)}).` };
       }
-      if (loaded.ok) return { kind: 'ok', state: loaded.state };
-      remove(s);
-      return { kind: 'corrupt', error: loaded.error };
+      if (loaded.ok) return { kind: 'ok', state: loaded.state, text };
+      const removed = !opts.keepUnreadable && remove(s);
+      return { kind: 'corrupt', error: loaded.error, text: removed ? null : text };
+    },
+    read() {
+      const s = storage();
+      return s ? read(s) : { ok: false };
     },
     save(state) {
       const s = storage();
-      if (!s) return false;
+      if (!s) return { ok: false, removed: true };
+      const text = serializeRun(state);
       try {
-        s.setItem(key, serializeRun(state));
-        return true;
+        s.setItem(key, text);
+        return { ok: true, text };
       } catch {
-        return false;
+        // Leaving the older save would let a reload go back to it (e.g. to before a fight started).
+        return { ok: false, removed: remove(s) };
       }
     },
     clear() {

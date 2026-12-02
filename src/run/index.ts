@@ -30,5 +30,13 @@ export {
   tierForRow,
   tryApplyAction,
 } from './run';
-export { RUN_SAVE_FORMAT, RUN_SAVE_VERSION, deserializeRun, serializeRun, type RunSave } from './save';
+export {
+  MAX_SAVE_ACTIONS,
+  MAX_SAVE_LENGTH,
+  RUN_SAVE_FORMAT,
+  RUN_SAVE_VERSION,
+  deserializeRun,
+  serializeRun,
+  type RunSave,
+} from './save';
 export { RUN_STREAM } from './streams';

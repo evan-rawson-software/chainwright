@@ -1,5 +1,7 @@
 // The app shell: one run, driven by RunState and applyAction. It keeps the current state, saves it
 // after every action, and shows the screen for the run's phase. No rule lives here.
+// Several tabs may share the save: before every write the tab checks the save has not moved on
+// since it last read or wrote it (sync.ts), and it catches up when storage changes elsewhere.
 
 import { createRun, tryApplyAction, type RunAction, type RunState } from '../run';
 import type { CharacterId, Content } from '../sim';
@@ -7,6 +9,7 @@ import { confirmDialog } from './confirm';
 import { h } from './dom';
 import { parseSeedParam, randomSeed, seedHref } from './seed';
 import type { RunStore } from './storage';
+import { beforeWrite, onStorageChange, seenAfterSave, type Seen } from './sync';
 import { renderAfterFight } from './screens/afterFight';
 import { renderArrange } from './screens/arrange';
 import { renderCombat } from './screens/combat';
@@ -34,7 +37,7 @@ export interface App {
   readonly content: Content;
   /** The current (or saved) run, or null. */
   readonly run: RunState | null;
-  /** Load the saved run (if any) and show the first screen. */
+  /** Load the saved run (if any), show the first screen, and start following changes made in other tabs. */
   start(): void;
   /** Apply an action to the run and save it. False (with a notice) if the run refused it. */
   act(action: RunAction): boolean;
@@ -65,6 +68,8 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
   let run: RunState | null = null;
   let pendingNotice: string | null = null;
   let warnedSave = false;
+  /** The save text this tab last read or wrote (see sync.ts). */
+  let seen: Seen = null;
 
   const noticeText = h('p', { class: 'notice__text' });
   const notice = h(
@@ -113,12 +118,63 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     seedLine.append(`Seed ${run.seed} · `, h('a', { text: 'link to play this seed', attrs: { href: seedHref(run.seed) } }));
   };
 
-  const save = (): void => {
-    if (!run) return;
-    if (!store.save(run) && !warnedSave) {
-      warnedSave = true;
-      app.notify('This browser is not saving the run, so it will be lost if you leave the page.');
+  const warnSaveFailed = (): void => {
+    if (warnedSave) return;
+    warnedSave = true;
+    app.notify('Progress cannot be saved in this browser right now, so this run will be lost if you leave or reload the page.');
+  };
+
+  /** Make `next` the run and store it (null: delete the save). */
+  const commit = (next: RunState | null): void => {
+    run = next;
+    if (next) {
+      const result = store.save(next);
+      seen = seenAfterSave(seen, result);
+      if (!result.ok) warnSaveFailed();
+    } else if (store.clear()) {
+      seen = null;
     }
+  };
+
+  /**
+   * Whether this tab may write now. When the save moved on in another tab, reload it into this tab
+   * (with a brief notice), show its screen, and return false: the caller must not apply or write.
+   */
+  const mayWrite = (): boolean => {
+    if (beforeWrite(seen, store.read()) === 'write') return true;
+    resync();
+    return false;
+  };
+
+  /** Replace this tab's run with the stored one and show it. */
+  const resync = (): void => {
+    const loaded = store.load({ keepUnreadable: true });
+    switch (loaded.kind) {
+      case 'ok':
+        run = loaded.state;
+        seen = loaded.text;
+        app.notify('This run was continued in another tab, so this tab has caught up with it.');
+        app.go();
+        return;
+      case 'none':
+        run = null;
+        seen = null;
+        app.notify('This run was ended in another tab.');
+        app.showSelect();
+        return;
+      case 'corrupt':
+        run = null;
+        seen = loaded.text;
+        app.notify(`The run was changed in another tab, and this tab cannot read it. (${loaded.error})`);
+        app.showSelect();
+        return;
+      case 'unavailable':
+        return;
+    }
+  };
+
+  const onExternalChange = (): void => {
+    if (onStorageChange(seen, store.read()) === 'resync') resync();
   };
 
   const app: App = {
@@ -127,13 +183,19 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       return run;
     },
     start() {
+      window.addEventListener('storage', onExternalChange);
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted) onExternalChange();
+      });
       const loaded = store.load();
       switch (loaded.kind) {
         case 'ok':
           run = loaded.state;
+          seen = loaded.text;
           app.showTitle();
           return;
         case 'corrupt':
+          seen = loaded.text;
           pendingNotice = `Your saved run could not be loaded, so a new run starts. (${loaded.error})`;
           break;
         case 'unavailable':
@@ -146,14 +208,13 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       app.showSelect();
     },
     act(action) {
-      if (!run) return false;
+      if (!run || !mayWrite()) return false;
       const r = tryApplyAction(run, action, content);
       if (!r.ok) {
         app.notify(`That did not work: ${r.error}`);
         return false;
       }
-      run = r.state;
-      save();
+      commit(r.state);
       return true;
     },
     go() {
@@ -197,14 +258,15 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       show((el) => renderSelect(el, app), 'Choose a character', false);
     },
     newRun(characterId) {
+      if (!mayWrite()) return;
       const seed = urlSeed ?? randomSeed();
       urlSeed = null;
-      run = createRun(seed, characterId, content);
-      save();
+      commit(createRun(seed, characterId, content));
       app.go();
     },
     async abandon() {
-      if (!run) return;
+      const asked = run;
+      if (!asked) return;
       const ok = await confirmDialog({
         title: 'Abandon this run?',
         text: 'The run ends here and its save is deleted. This cannot be undone.',
@@ -212,9 +274,9 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
         cancel: 'Keep playing',
         danger: true,
       });
-      if (!ok) return;
-      store.clear();
-      run = null;
+      // The run may have been reloaded from another tab while the dialog was open.
+      if (!ok || run !== asked || !mayWrite()) return;
+      commit(null);
       app.showSelect();
     },
     showDeck() {

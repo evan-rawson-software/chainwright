@@ -119,6 +119,7 @@ export function createRun(seed: number, characterId: CharacterId, content: Conte
     history: [],
     reward: null,
     outcome: null,
+    actions: [],
   };
 }
 
@@ -254,8 +255,8 @@ function simulateFight(
   );
 }
 
-/** Run a fight and record it. Exported for save validation. */
-export function recordFight(state: RunState, node: MapNode, previousEnemyId: string | null, content: Content): { record: FightRecord; result: BattleResult } {
+/** Run a fight and record it. */
+function recordFight(state: RunState, node: MapNode, previousEnemyId: string | null, content: Content): { record: FightRecord; result: BattleResult } {
   const enemy = chooseEnemy(state.seed, node, state.bossId, previousEnemyId, content);
   const battleSeed = battleSeedFor(state.seed, node);
   const result = simulateFight(state.deck, state.health, state.maxHealth, enemy, battleSeed, content);
@@ -294,8 +295,37 @@ function needIndex(action: RunAction, index: unknown, length: number, what: stri
 /**
  * Apply one player action and return the new state. Pure: `state` is never modified, and the same
  * state and action always give a deeply equal result. Throws RunError on an illegal action.
+ * The new state's `actions` ends with a copy of the action (a reorderDeck right after another
+ * reorderDeck replaces it).
  */
 export function applyAction(state: RunState, action: RunAction, content: Content = defaultContent): RunState {
+  const next = transition(state, action, content);
+  const logged = copyAction(action);
+  const last = state.actions[state.actions.length - 1];
+  const actions =
+    logged.type === 'reorderDeck' && last?.type === 'reorderDeck'
+      ? [...state.actions.slice(0, -1), logged]
+      : [...state.actions, logged];
+  return { ...next, actions };
+}
+
+/** A plain copy of a (legal) action with only its own fields. */
+function copyAction(a: RunAction): RunAction {
+  switch (a.type) {
+    case 'draftPick':
+    case 'takeReward':
+    case 'restRemove':
+      return { type: a.type, index: a.index };
+    case 'chooseNode':
+      return { type: a.type, nodeId: a.nodeId };
+    case 'reorderDeck':
+      return { type: a.type, deck: [...a.deck] };
+    default:
+      return { type: a.type };
+  }
+}
+
+function transition(state: RunState, action: RunAction, content: Content): RunState {
   switch (action.type) {
     case 'draftPick': {
       need(state, action, 'draft');

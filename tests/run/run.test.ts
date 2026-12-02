@@ -517,6 +517,35 @@ describe('victory and full runs', () => {
   });
 });
 
+describe('the action log', () => {
+  it('records a copy of every applied action, in order; rejected actions are not recorded', () => {
+    const { state, actions } = playRun(8, 'nettle', WEAK, { path: restFirst });
+    expect(state.actions).toEqual(actions);
+    expect(createRun(8, 'nettle').actions).toEqual([]);
+    const s = createRun(8, 'kessa');
+    const a = { type: 'draftPick', index: 1, extra: 'x' } as RunAction;
+    const next = applyAction(s, a);
+    (a as { index: number }).index = 2;
+    expect(next.actions).toEqual([{ type: 'draftPick', index: 1 }]);
+    expect(tryApplyAction(next, { type: 'startFight' }).ok).toBe(false);
+  });
+
+  it('collapses consecutive reorders into the last one', () => {
+    let s = draftDone(5);
+    const before = s.actions.length;
+    const first = moveCard(s.deck, 0, 3);
+    s = applyAction(s, { type: 'reorderDeck', deck: first });
+    const second = moveCard(s.deck, 5, 1);
+    s = applyAction(s, { type: 'reorderDeck', deck: second });
+    s = applyAction(s, { type: 'reorderDeck', deck: moveCard(s.deck, 2, 2) });
+    expect(s.actions.length).toBe(before + 1);
+    expect(s.actions.at(-1)).toEqual({ type: 'reorderDeck', deck: second });
+    s = applyAction(s, { type: 'chooseNode', nodeId: selectableNodes(s)[0]! });
+    s = applyAction(s, { type: 'reorderDeck', deck: first });
+    expect(s.actions.length).toBe(before + 3);
+  });
+});
+
 describe('purity and determinism', () => {
   it('the same seed and actions give deeply equal states', () => {
     const one = playRun(55, 'orrin', defaultContent, { path: restFirst });

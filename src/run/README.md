@@ -20,6 +20,10 @@ illegal action throws a `RunError` whose message says why (`"chooseNode: node \"
 selectable now (selectable: r1l0, r1l2)"`). `tryApplyAction` returns `{ ok: true, state }` or
 `{ ok: false, error }` instead. Treat states as immutable values; keep the latest one.
 
+`run.actions` lists every action applied since `createRun`, in order (`applyAction` appends a plain
+copy; a `reorderDeck` right after another `reorderDeck` replaces it, so dragging cards does not grow
+the list). It is what a save stores.
+
 ## Phases and actions
 
 | `run.phase` | What the player does | Actions |
@@ -84,15 +88,24 @@ The enemy always has its starting bonus in the battle (`result.initial.b` shows 
 ## Saving
 
 ```ts
-localStorage.setItem(KEY, serializeRun(run));            // { format: 'chainwright-run', version: 1, run }
+localStorage.setItem(KEY, serializeRun(run));
 const loaded = deserializeRun(localStorage.getItem(KEY) ?? '');
 if (loaded.ok) run = loaded.state;
-else { showMessage(loaded.error); localStorage.removeItem(KEY); } // e.g. "Saved run is version 2; this game reads version 1."
+else { showMessage(loaded.error); localStorage.removeItem(KEY); } // e.g. "Saved run is version 1; this game reads version 2."
 ```
 
-`deserializeRun` never throws. It rejects anything that is not a current-version save of a state the
-rules could reach: everything derived from the seed (map, boss, draft offers, enemies, reward
-offers, fight outcomes) is regenerated and must match. Abandoning a run is just deleting the save.
+A save is an action log:
+`{ format: 'chainwright-run', version: 2, seed, characterId, actions, check }`, where `actions` is
+`run.actions` and `check` is a short hash of the state those actions lead to. `deserializeRun`
+replays the actions through `applyAction` from `createRun(seed, characterId)`, so a loaded state is
+one the rules can reach by construction (no edited health, no cards that were never offered, no
+re-rolled fight). It never throws, and rejects with a clear message: anything not valid JSON, another
+format or version (version 1 saves are not read), unknown or mistyped fields (in the save or in an
+action), more than `MAX_SAVE_ACTIONS` actions or more than `MAX_SAVE_LENGTH` characters of text,
+any action the rules refuse at its point in the replay (`"Saved action 9 is not allowed
+(startFight: …)"`), and a replay that does not end at the saved `check` (a save made with other game
+content). A whole run loads in a few milliseconds (at most a dozen fights are re-simulated).
+Abandoning a run is just deleting the save.
 
 ## A whole run
 
@@ -134,6 +147,7 @@ run.outcome; // 'victory' | 'defeat'
 
 - Types: `RunState`, `RunPhase`, `RunAction`, `RunMap`, `MapNode`, `NodeType`, `FightRecord`,
   `RewardOffer`, `RunOutcome`, `RunSave`.
+- Save limits: `MAX_SAVE_ACTIONS`, `MAX_SAVE_LENGTH`.
 - Seeded choices, each a pure function of the seed and the node (useful for tests and the balance
   work): `generateMap(seed)`, `chooseBoss(seed)`, `chooseEnemy(seed, node, bossId, previousEnemyId)`,
   `rewardOfferFor(seed, characterId, node)`, `battleSeedFor(seed, node)`, `tierForRow(row)`,

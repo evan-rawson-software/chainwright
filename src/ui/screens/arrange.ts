@@ -47,10 +47,14 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
     attrs: { type: 'button' },
     on: { click: () => app.go() },
   });
-  /** Save the order shown to the run. False (and the run's own order shown again) if it refused. */
+  /**
+   * Save the order shown to the run. False (and the run's own order shown again) if it refused; when
+   * the run was reloaded from another tab instead, the app already shows its screen.
+   */
   const commitOrder = (): boolean => {
+    const before = app.run;
     if (app.act({ type: 'reorderDeck', deck: items.map((i) => i.card.id) })) return true;
-    app.showDeck();
+    if (app.run === before) app.showDeck();
     return false;
   };
   const live = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });

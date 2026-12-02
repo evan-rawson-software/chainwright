@@ -37,11 +37,12 @@ describe('createRunStore', () => {
     const mem = new MemoryStore();
     const store = createRunStore(() => mem, defaultContent);
     expect(store.load()).toEqual({ kind: 'none' });
-    expect(store.save(run)).toBe(true);
+    expect(store.read()).toEqual({ ok: true, text: null });
+    expect(store.save(run)).toEqual({ ok: true, text: serializeRun(run) });
     expect(mem.getItem(RUN_STORAGE_KEY)).toBe(serializeRun(run));
+    expect(store.read()).toEqual({ ok: true, text: serializeRun(run) });
     const loaded = store.load();
-    expect(loaded.kind).toBe('ok');
-    if (loaded.kind === 'ok') expect(loaded.state).toEqual(run);
+    expect(loaded).toEqual({ kind: 'ok', state: run, text: serializeRun(run) });
     expect(store.clear()).toBe(true);
     expect(store.load()).toEqual({ kind: 'none' });
   });
@@ -56,15 +57,25 @@ describe('createRunStore', () => {
   it.each([
     ['not JSON', '{oops'],
     ['another format', JSON.stringify({ format: 'something', version: 1, run: {} })],
-    ['a newer version', serializeRun(run).replace('"version":1', '"version":2')],
-    ['an edited state', serializeRun({ ...run, health: 59 }).replace('"health":59', '"health":61')],
+    ['a newer version', serializeRun(run).replace('"version":2', '"version":3')],
+    ['an older version', JSON.stringify({ format: 'chainwright-run', version: 1, run })],
+    ['an edited save', serializeRun(run).replace('"index":0', '"index":7')],
   ])('reports %s as corrupt and removes it', (_, text) => {
     const mem = new MemoryStore();
     mem.setItem(RUN_STORAGE_KEY, text);
     const loaded = createRunStore(() => mem, defaultContent).load();
     expect(loaded.kind).toBe('corrupt');
     if (loaded.kind === 'corrupt') expect(loaded.error.length).toBeGreaterThan(0);
+    expect(loaded).toMatchObject({ text: null });
     expect(mem.getItem(RUN_STORAGE_KEY)).toBeNull();
+  });
+
+  it('keeps an unreadable save when asked (it may belong to another tab running a newer version)', () => {
+    const mem = new MemoryStore();
+    mem.setItem(RUN_STORAGE_KEY, 'from the future');
+    const loaded = createRunStore(() => mem, defaultContent).load({ keepUnreadable: true });
+    expect(loaded).toMatchObject({ kind: 'corrupt', text: 'from the future' });
+    expect(mem.getItem(RUN_STORAGE_KEY)).toBe('from the future');
   });
 
   it('rejects a save made with other content', () => {
@@ -79,19 +90,38 @@ describe('createRunStore', () => {
     for (const get of [() => null, () => undefined, () => { throw new Error('no storage'); }]) {
       const store = createRunStore(get, defaultContent);
       expect(store.load().kind).toBe('unavailable');
-      expect(store.save(run)).toBe(false);
+      expect(store.read()).toEqual({ ok: false });
+      expect(store.save(run)).toEqual({ ok: false, removed: true });
       expect(store.clear()).toBe(true);
     }
     const all = createRunStore(() => throwing('all'), defaultContent);
     expect(all.load().kind).toBe('unavailable');
-    expect(all.save(run)).toBe(false);
+    expect(all.read()).toEqual({ ok: false });
+    expect(all.save(run)).toEqual({ ok: false, removed: false });
     expect(all.clear()).toBe(false);
   });
 
-  it('survives a failing write (e.g. storage full) and a failing delete', () => {
-    expect(createRunStore(() => throwing('set'), defaultContent).save(run)).toBe(false);
+  it('a failed write (e.g. storage full) removes the older save, so a reload cannot go back to it', () => {
+    const mem = new MemoryStore();
+    const store = createRunStore(() => mem, defaultContent);
+    const before = advanceTo(run, 'encounter');
+    store.save(before);
+    mem.setItem = () => {
+      throw new DOMException('quota', 'QuotaExceededError');
+    };
+    expect(store.save(applyAction(before, { type: 'startFight' }))).toEqual({ ok: false, removed: true });
+    expect(mem.getItem(RUN_STORAGE_KEY)).toBeNull();
+    expect(store.load()).toEqual({ kind: 'none' });
+  });
+
+  it('survives a failing write and a failing delete together, and a failing delete on load', () => {
+    const both = throwing('set');
+    both.removeItem = () => {
+      throw new Error('denied');
+    };
+    expect(createRunStore(() => both, defaultContent).save(run)).toEqual({ ok: false, removed: false });
     const s = throwing('remove');
     s.setItem(RUN_STORAGE_KEY, 'garbage');
-    expect(createRunStore(() => s, defaultContent).load().kind).toBe('corrupt');
+    expect(createRunStore(() => s, defaultContent).load()).toMatchObject({ kind: 'corrupt', text: 'garbage' });
   });
 });

@@ -86,6 +86,11 @@ export interface RunState {
   reward: RewardOffer | null;
   /** Set in the "over" phase only. */
   outcome: RunOutcome | null;
+  /**
+   * Every action applied since createRun, in order (applyAction appends a copy; consecutive
+   * reorderDeck actions are collapsed into the last one). The save is this list: loading replays it.
+   */
+  actions: RunAction[];
 }
 
 export type RunAction =
