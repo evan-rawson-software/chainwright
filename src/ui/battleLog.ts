@@ -1,7 +1,7 @@
 // Pure: turn the simulation's event log into readable sentences and brief floating feedback.
 // Nothing here knows a rule; it only describes events the simulation already resolved.
 
-import { getCard, type BattleEvent, type PlayRecord, type SideId } from '../sim';
+import { getCard, type BattleEvent, type Content, type PlayRecord, type SideId } from '../sim';
 import { conditionName, energyAmount, formatEnergy } from './format';
 
 export type LogTone = 'normal' | 'fizzle' | 'pulse' | 'end';
@@ -24,6 +24,8 @@ export interface LogContext {
   names: Record<SideId, string>;
   /** Each side's plays (schedule[side].plays), used for the energy a fizzled card had. */
   plays: Record<SideId, readonly PlayRecord[]>;
+  /** The content the fight was simulated with (default: the bundled content). */
+  content?: Content;
 }
 
 const other = (s: SideId): SideId => (s === 'a' ? 'b' : 'a');
@@ -57,9 +59,9 @@ function belongsToPlay(e: BattleEvent, side: SideId): boolean {
   }
 }
 
-function cardName(id: string): string {
+function cardName(id: string, content?: Content): string {
   try {
-    return getCard(id).name;
+    return getCard(id, content).name;
   } catch {
     return id;
   }
@@ -72,7 +74,7 @@ export function describePlay(
   ctx: LogContext,
 ): { text: string; tone: LogTone } {
   const side = play.side;
-  const card = getCard(play.cardId);
+  const card = getCard(play.cardId, ctx.content);
   if (play.fizzled) {
     const record = ctx.plays[side][play.playIndex];
     const need = card.cost === 'all' ? 1 : card.cost;
@@ -83,7 +85,7 @@ export function describePlay(
   let label = card.name;
   const tags: string[] = [];
   if (play.echo) {
-    const copied = getCard(play.echo.cardId);
+    const copied = getCard(play.echo.cardId, ctx.content);
     const cond = play.echo.conditionMet && copied.conditional ? `, ${conditionName(copied.conditional.condition)}` : '';
     label = `${card.name} (repeats ${copied.name}${cond})`;
   } else if (card.effect.some((op) => op.op === 'repeatPrevious')) {

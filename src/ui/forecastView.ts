@@ -1,7 +1,7 @@
 // Pure: turn forecastPass output into the markers and sentences of the arrange-deck screen.
 // The forecast itself (who fizzles, which conditions hold) comes from the simulation.
 
-import type { CardDef, PassForecast } from '../sim';
+import type { CardDef, Content, PassForecast } from '../sim';
 import { getCard } from '../sim';
 import { conditionOffLabel, conditionOnLabel, costUnits, formatEnergy, formatSeconds, typeLabel } from './format';
 
@@ -19,7 +19,7 @@ export interface SlotNote {
 
 const article = (word: string): string => (/^[AEIOU]/i.test(word) ? `an ${word}` : `a ${word}`);
 
-export function forecastNotes(deck: readonly CardDef[], f: PassForecast): SlotNote[] {
+export function forecastNotes(deck: readonly CardDef[], f: PassForecast, content?: Content): SlotNote[] {
   return deck.map((card, slot) => {
     const fc = f.cards[slot];
     const note: SlotNote = { slot, fizzle: null, condition: null, echo: null, why: null };
@@ -31,7 +31,7 @@ export function forecastNotes(deck: readonly CardDef[], f: PassForecast): SlotNo
       return note;
     }
     if (card.effect.some((op) => op.op === 'repeatPrevious')) {
-      note.echo = fc.echo ? `Echoes ${getCard(fc.echo.cardId).name}` : 'Echoes nothing';
+      note.echo = fc.echo ? `Echoes ${getCard(fc.echo.cardId, content).name}` : 'Echoes nothing';
       if (!fc.echo) {
         // Echo copies the previous card's resolved effect: none if it is first, the previous card
         // fizzled, or the previous card is an Echo that itself repeated nothing.
