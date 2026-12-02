@@ -55,7 +55,7 @@ describe('for each Reload', () => {
     };
     expect(second(['hold-ground'], 'gainBlock')).toBe(8 + 2);
     expect(second(['slow-brew'], 'poisoned', 'b')).toBe(2 + 1);
-    expect(second(['battle-trance'], 'gainMight')).toBe(1 + 1);
+    expect(second(['battle-trance'], 'gainMight')).toBe(2 + 1);
     expect(second(['briar-crown'], 'gainThorns')).toBe(2 + 2);
     expect(second(['bloodroot-tonic'], 'gainEnergy')).toBe((2 + 1) * 1000);
     expect(second(['field-dressing'], 'heal')).toBe(3 + 1);
@@ -115,7 +115,7 @@ describe('for each card before this one', () => {
     expect(evs(fight(['jab', 'jab', 'jab', 'cumulative-dose'], IDLE), 'poisoned', 'b', 3000)[0]!.amount).toBe(1 + 1);
     // floor(5 / 2) = 2, plus 1
     expect(evs(fight(['jab', 'jab', 'jab', 'jab', 'jab', 'procession'], IDLE), 'gainEnergy', 'a', 5000)[0]!.amount).toBe(3000);
-    expect(evs(fight(['jab', 'jab', 'jab', 'last-bastion'], IDLE), 'gainBlock', 'a', 3000)[0]!.amount).toBe(12);
+    expect(evs(fight(['jab', 'jab', 'jab', 'last-bastion'], IDLE), 'gainBlock', 'a', 3000)[0]!.amount).toBe(9);
     expect(hitsOn(fight(['jab', 'jab', 'jab', 'jab', 'unbroken-line'], IDLE), 'b', 4000)).toEqual([12]);
     expect(hitsOn(fight(['unbroken-line'], IDLE), 'b', 0)).toEqual([0]);
   });
@@ -175,7 +175,7 @@ describe('your Thorns', () => {
 
   it('Briarwall turns Thorns into Block', () => {
     const r = solo(['briarwall'], { bonus: { thorns: 2 } });
-    expect(evs(r, 'gainBlock', 'a', 0)[0]!.amount).toBe(4 + 8);
+    expect(evs(r, 'gainBlock', 'a', 0)[0]!.amount).toBe(4 + 6);
   });
 
   it('Thorns gained earlier in the same millisecond count (self effects resolve before damage)', () => {

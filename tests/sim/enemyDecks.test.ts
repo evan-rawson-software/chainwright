@@ -55,6 +55,79 @@ describe('enemy decks (content)', () => {
   }
 });
 
+// The floors of the run (DESIGN.md 5.2, Part B): each enemy's plan names only cards its deck
+// plays, floors 2 and 3 have their own rosters built from the whole card pool (upgraded cards and
+// the value sources of the larger pool included), and every elite and boss has a starting bonus.
+describe('enemy rosters by floor', () => {
+  const floorOf = (e: EnemyDef) => e.floor ?? 1;
+  const names = [...defaultContent.cards].map((c) => c.name).sort((x, y) => y.length - x.length);
+
+  /** Card names quoted in a plan line, longest first so that "Rear Guard" is not also "Guard". */
+  const namedIn = (plan: string): string[] => {
+    const taken: boolean[] = Array.from({ length: plan.length }, () => false);
+    const found: string[] = [];
+    for (const name of names) {
+      const re = new RegExp(`\\b${name.replace(/[-]/g, '\\-')}\\b`, 'g');
+      for (const m of plan.matchAll(re)) {
+        const at = m.index!;
+        if (taken.slice(at, at + name.length).some(Boolean)) continue;
+        for (let i = at; i < at + name.length; i++) taken[i] = true;
+        found.push(name);
+      }
+    }
+    return found;
+  };
+
+  for (const enemy of defaultContent.enemies) {
+    it(`${enemy.name}: every card its plan names is in its deck, and it plays at least four cards`, () => {
+      const inDeck = new Set(enemy.deck.map((e) => resolveCard(e).name.replace(/\+$/, '')));
+      const named = namedIn(enemy.plan);
+      expect(named.length, enemy.plan).toBeGreaterThan(0);
+      for (const n of named) expect(inDeck, `${enemy.id}: plan names ${n}`).toContain(n);
+      expect(enemy.deck.length).toBeGreaterThanOrEqual(4);
+    });
+  }
+
+  it('floors 2 and 3 each have 2 normal enemies per tier, 3 elites and 2 bosses of their own', () => {
+    for (const f of [2, 3]) {
+      const on = defaultContent.enemies.filter((e) => floorOf(e) === f);
+      for (const t of ['early', 'middle', 'late']) expect(on.filter((e) => e.kind === 'normal' && e.tier === t), `floor ${f} ${t}`).toHaveLength(2);
+      expect(on.filter((e) => e.kind === 'elite'), `floor ${f}`).toHaveLength(3);
+      expect(on.filter((e) => e.kind === 'boss'), `floor ${f}`).toHaveLength(2);
+    }
+    const ids = defaultContent.enemies.map((e) => e.id);
+    const named = defaultContent.enemies.map((e) => e.name);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(named).size).toBe(named.length);
+  });
+
+  it('every elite and boss has a starting bonus', () => {
+    for (const e of defaultContent.enemies.filter((x) => x.kind !== 'normal')) expect(e.bonus, e.id).toBeDefined();
+  });
+
+  it('floors 2 and 3 use upgraded cards, and the larger pool’s value sources (Reload, cards before, next card’s cost, Thorns)', () => {
+    const refsOf = (entry: (typeof defaultContent.enemies)[number]['deck'][number]): string[] =>
+      JSON.stringify(resolveCard(entry)).match(/"ref":"\w+"/g)?.map((x) => x.slice(7, -1)) ?? [];
+    for (const f of [2, 3]) {
+      const decks = defaultContent.enemies.filter((e) => floorOf(e) === f).flatMap((e) => e.deck);
+      expect(decks.filter((d) => typeof d !== 'string' && d.upgraded).length, `floor ${f}`).toBeGreaterThanOrEqual(5);
+    }
+    const later = defaultContent.enemies.filter((e) => floorOf(e) >= 2).flatMap((e) => e.deck.flatMap(refsOf));
+    for (const ref of ['reloads', 'cardsBefore', 'nextCost', 'thorns']) expect(later, ref).toContain(ref);
+  });
+
+  it('each later floor is tougher than the one before: more health on average for each kind of enemy', () => {
+    const avgHealth = (f: number, kind: string) => {
+      const es = defaultContent.enemies.filter((e) => floorOf(e) === f && e.kind === kind);
+      return es.reduce((t, e) => t + e.health, 0) / es.length;
+    };
+    for (const kind of ['normal', 'elite', 'boss']) {
+      expect(avgHealth(2, kind), kind).toBeGreaterThan(avgHealth(1, kind));
+      expect(avgHealth(3, kind), kind).toBeGreaterThan(avgHealth(2, kind));
+    }
+  });
+});
+
 // DESIGN.md 5.1: from Part B an enemy's deck may contain upgraded cards (card instances).
 describe('enemy decks with card instances', () => {
   const raw = () => JSON.parse(JSON.stringify({ ...defaultContent, cardById: undefined, characterById: undefined, enemyById: undefined }));

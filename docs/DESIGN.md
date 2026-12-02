@@ -209,26 +209,26 @@ Fast cards and Links. Builds Chain and Might, then cashes them in. Burns energy 
 | Quick Jab | Common | Attack | 1 | 0.5 | Deal 4 damage. Link (after Attack): deal 3 more. |
 | Lunge | Common | Attack | 1 | 0.8 | Deal 5 damage. Opener: deal 9 instead. |
 | Riposte | Common | Attack | 1 | 0.5 | Deal 4 damage. Link (after Guard): deal 11 instead. |
-| Parry | Common | Guard | 1 | 0.5 | Gain 8 Block. |
+| Parry | Common | Guard | 1 | 0.5 | Gain 10 Block. |
 | Flourish | Common | Skill | 1 | 0.6 | Gain 1 Might. Link (after Attack): gain 2 Might instead. |
-| Flurry | Uncommon | Attack | 2 | 1.0 | Deal 4 damage three times. |
-| War Cry | Uncommon | Skill | 1 | 1.0 | Gain 2 Might. |
-| Crescendo | Uncommon | Attack | 2 | 1.2 | Deal 6 damage, plus 3 for each Chain. |
+| Flurry | Uncommon | Attack | 2 | 1.0 | Deal 5 damage three times. |
+| War Cry | Uncommon | Skill | 1 | 1.0 | Gain 3 Might. |
+| Crescendo | Uncommon | Attack | 2 | 1.2 | Deal 8 damage, plus 3 for each Chain. |
 | Thousand Cuts | Rare | Attack | 2 | 1.5 | Deal 2 damage six times. |
-| Bladesong | Rare | Skill | 2 | 1.0 | Gain 1 Might for each Chain. |
+| Bladesong | Rare | Skill | 1 | 1.0 | Gain 1 Might for each Chain. |
 | Feint | Common | Skill | 1 | 0.5 | Gain 3 Block. Link (after Attack): your next Attack deals double damage instead. |
 | Measured Step | Common | Skill | 0 | 0.8 | Gain 1 energy. Link (after Attack): gain 2 energy instead. |
-| Disengage | Common | Guard | 0 | 0.4 | Gain 2 Block. Link (after Attack): gain 4 Block instead. |
-| Measured Cut | Common | Attack | 1 | 1.2 | Deal 6 damage. Link (after Skill): deal 12 instead. |
-| Long Thrust | Common | Attack | 2 | 1.6 | Deal 9 damage. Link (after Attack): deal 15 instead. |
+| Disengage | Common | Guard | 0 | 0.4 | Gain 3 Block. Link (after Attack): gain 6 Block instead. |
+| Measured Cut | Common | Attack | 1 | 1.2 | Deal 7 damage. Link (after Skill): deal 13 instead. |
+| Long Thrust | Common | Attack | 2 | 1.6 | Deal 10 damage. Link (after Attack): deal 17 instead. |
 | Tempo Cut | Common | Attack | 1 | 0.5 | Deal 3 damage, plus 1 for each card before this one. |
 | Flicker | Uncommon | Attack | 1 | 0.4 | Deal 2 damage twice. Opener: deal 4 damage twice instead. |
-| Battle Trance | Uncommon | Skill | 2 | 1.5 | Gain 1 Might, plus 1 for each Reload. |
+| Battle Trance | Uncommon | Skill | 1 | 1.5 | Gain 2 Might, plus 1 for each Reload. |
 | Overhand Cut | Uncommon | Attack | 3 | 2.2 | Deal 14 damage. Link (after Skill): deal 22 instead. |
-| Crossguard | Uncommon | Guard | 1 | 0.8 | Gain 3 Block, plus 2 for each Chain. |
+| Crossguard | Uncommon | Guard | 1 | 0.8 | Gain 5 Block, plus 2 for each Chain. |
 | Coiled Stance | Uncommon | Guard | 0 | 0.6 | Gain 2 Block, plus twice the next card's cost. |
 | Unbroken Line | Rare | Attack | 2 | 1.0 | Deal 3 damage for each card before this one. |
-| Masterstroke | Rare | Attack | 3 | 2.0 | Deal 12 damage. Link (after Attack): deal 12 damage twice instead. |
+| Masterstroke | Rare | Attack | 2 | 2.0 | Deal 12 damage. Link (after Attack): deal 12 damage twice instead. |
 | Killing Intent | Rare | Skill | 2 | 1.0 | Your next Attack deals double damage. Link (after Attack): gain 1 Might. |
 
 ### 4.2 Orrin, the Warden
@@ -242,7 +242,7 @@ Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.
 | Shield Bash | Common | Attack | 1 | 1.0 | Deal damage equal to half your Block. Link (after Guard): deal damage equal to all of your Block instead. |
 | Hammer Swing | Common | Attack | 2 | 2.0 | Deal 12 damage and gain 5 Block. |
 | Spiked Plate | Common | Skill | 1 | 1.5 | Gain 2 Thorns. |
-| Fortify | Uncommon | Guard | 2 | 2.0 | Gain 18 Block. |
+| Fortify | Uncommon | Guard | 2 | 2.0 | Gain 16 Block. |
 | Counterweight | Uncommon | Attack | 1 | 1.5 | Deal 8 damage. If you have Block: deal 14 instead. |
 | Stand Fast | Uncommon | Guard | 1 | 1.0 | Gain 5 Block. Closer: gain 12 Block instead. |
 | Avalanche | Rare | Attack | 3 | 3.0 | Deal 22 damage. |
@@ -253,14 +253,14 @@ Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.
 | Set Feet | Common | Guard | 0 | 0.6 | Gain Block equal to five times the next card's cost. |
 | Thornhide | Common | Skill | 1 | 1.0 | Gain 1 Thorns. Opener: gain 3 Thorns instead. |
 | Shoulder Check | Common | Attack | 1 | 1.0 | Deal 6 damage. If you have Block: gain 4 Block. |
-| Spined Bulwark | Uncommon | Skill | 0 | 1.0 | Gain 1 Thorns for each 4 Block you have. |
+| Spined Bulwark | Uncommon | Skill | 0 | 1.0 | Gain 1 Thorns for each 5 Block you have. |
 | Long Siege | Uncommon | Attack | 2 | 2.0 | Deal 10 damage, plus 4 for each Reload. |
 | Rampart | Uncommon | Guard | 2 | 1.8 | Gain 12 Block. Closer: gain 20 Block instead. |
 | Bristle | Uncommon | Skill | 0 | 0.8 | Gain 1 Thorns. If you have Block: gain 2 Thorns instead. |
 | Briar Maul | Uncommon | Attack | 2 | 2.0 | Deal 10 damage, plus three times your Thorns. |
-| Last Bastion | Rare | Guard | 1 | 1.0 | Gain 4 Block for each card before this one. |
+| Last Bastion | Rare | Guard | 1 | 1.0 | Gain 3 Block for each card before this one. |
 | Briar Crown | Rare | Skill | 2 | 2.0 | Gain 2 Thorns, plus 2 for each Reload. |
-| Briarwall | Rare | Guard | 1 | 1.5 | Gain 4 Block, plus four times your Thorns. |
+| Briarwall | Rare | Guard | 1 | 1.5 | Gain 4 Block, plus three times your Thorns. |
 
 ### 4.3 Nettle, the Apothecary
 
@@ -268,20 +268,20 @@ Poison. Stacks it, then cashes it in or lets it work while she hides behind smok
 
 | Card | Rarity | Type | Cost | Duration | Effect |
 |---|---|---|---|---|---|
-| Toxic Dart | Common | Attack | 1 | 0.5 | Deal 2 damage and apply 2 Poison. |
+| Toxic Dart | Common | Attack | 1 | 0.5 | Deal 3 damage and apply 2 Poison. |
 | Envenom | Common | Skill | 1 | 1.0 | Apply 2 Poison. |
 | Fester | Common | Skill | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 3 Poison instead. |
-| Smoke Veil | Common | Guard | 1 | 1.0 | Gain 5 Block and apply 1 Poison. |
+| Smoke Veil | Common | Guard | 1 | 1.0 | Gain 6 Block and apply 1 Poison. |
 | Lancet | Common | Attack | 1 | 0.8 | Deal 4 damage. If the enemy is Poisoned: deal 7 instead. |
 | Catalyst | Uncommon | Attack | 1 | 1.0 | Deal damage equal to four times the enemy's Poison. |
 | Miasma | Uncommon | Skill | 2 | 3.0 | Apply 4 Poison. |
 | Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 4 instead. |
 | Plague Bloom | Rare | Skill | 1 | 1.0 | Double the enemy's Poison. |
-| Black Draught | Rare | Skill | 0 | 1.0 | Lose 3 health. Gain 4 energy. |
+| Black Draught | Rare | Skill | 0 | 1.0 | Lose 2 health. Gain 4 energy. |
 | Needle Spray | Common | Attack | 1 | 0.6 | Deal 1 damage three times and apply 2 Poison. |
 | Tincture | Common | Skill | 1 | 1.0 | Apply 1 Poison, plus the next card's cost. |
 | Slow Brew | Common | Skill | 1 | 1.5 | Apply 2 Poison, plus 1 for each Reload. |
-| Bitter Smoke | Common | Guard | 1 | 1.2 | Gain 5 Block. If the enemy is Poisoned: gain 8 Block instead. |
+| Bitter Smoke | Common | Guard | 1 | 1.2 | Gain 6 Block. If the enemy is Poisoned: gain 9 Block instead. |
 | Thornapple Dart | Common | Attack | 0 | 0.5 | Deal 2 damage. If the enemy is Poisoned: apply 1 Poison. |
 | Distill | Common | Skill | 0 | 0.8 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
 | Seeping Wound | Uncommon | Attack | 1 | 1.0 | Deal 5 damage. Link (after Skill): apply 2 Poison. |
@@ -350,33 +350,33 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Quick Jab+ | 1 | 0.5 | Deal 5 damage. Link (after Attack): deal 4 more. |
 | Lunge+ | 1 | 0.8 | Deal 6 damage. Opener: deal 13 instead. |
 | Riposte+ | 1 | 0.5 | Deal 4 damage. Link (after Guard): deal 15 instead. |
-| Parry+ | 1 | 0.5 | Gain 11 Block. |
+| Parry+ | 1 | 0.5 | Gain 13 Block. |
 | Flourish+ | 1 | 0.6 | Gain 1 Might. Link (after Attack): gain 3 Might instead. |
-| Flurry+ | 2 | 1.0 | Deal 4 damage four times. |
-| War Cry+ | 1 | 1.0 | Gain 3 Might. |
-| Crescendo+ | 2 | 1.2 | Deal 6 damage, plus 4 for each Chain. |
+| Flurry+ | 2 | 1.0 | Deal 5 damage four times. |
+| War Cry+ | 1 | 1.0 | Gain 4 Might. |
+| Crescendo+ | 2 | 1.2 | Deal 8 damage, plus 4 for each Chain. |
 | Thousand Cuts+ | 1 | 1.5 | Deal 2 damage six times. |
-| Bladesong+ | 1 | 1.0 | Gain 1 Might for each Chain. |
+| Bladesong+ | 1 | 0.6 | Gain 1 Might for each Chain. |
 | Brace+ | 0 | 0.5 | Gain 4 Block. |
 | Shield Wall+ | 1 | 1.2 | Gain 11 Block. |
 | Shield Bash+ | 1 | 1.0 | Deal damage equal to half your Block. Link (after Guard): deal damage equal to all of your Block plus 5 instead. |
 | Hammer Swing+ | 2 | 2.0 | Deal 15 damage and gain 7 Block. |
 | Spiked Plate+ | 1 | 1.5 | Gain 3 Thorns. |
-| Fortify+ | 2 | 2.0 | Gain 24 Block. |
+| Fortify+ | 2 | 2.0 | Gain 22 Block. |
 | Counterweight+ | 1 | 1.5 | Deal 8 damage. If you have Block: deal 18 instead. |
 | Stand Fast+ | 1 | 1.0 | Gain 7 Block. Closer: gain 16 Block instead. |
 | Avalanche+ | 2 | 3.0 | Deal 22 damage. |
 | Bulwark+ | 2 | 1.0 | Double your Block. |
-| Toxic Dart+ | 1 | 0.5 | Deal 2 damage and apply 3 Poison. |
+| Toxic Dart+ | 1 | 0.5 | Deal 3 damage and apply 3 Poison. |
 | Envenom+ | 1 | 1.0 | Apply 3 Poison. |
 | Fester+ | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 5 Poison instead. |
-| Smoke Veil+ | 1 | 1.0 | Gain 7 Block and apply 2 Poison. |
+| Smoke Veil+ | 1 | 1.0 | Gain 8 Block and apply 2 Poison. |
 | Lancet+ | 1 | 0.8 | Deal 5 damage. If the enemy is Poisoned: deal 10 instead. |
 | Catalyst+ | 1 | 1.0 | Deal damage equal to five times the enemy's Poison. |
 | Miasma+ | 2 | 2.0 | Apply 4 Poison. |
 | Leech Vial+ | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 6 instead. |
 | Plague Bloom+ | 1 | 0.5 | Double the enemy's Poison. |
-| Black Draught+ | 0 | 1.0 | Lose 3 health. Gain 5 energy. |
+| Black Draught+ | 0 | 1.0 | Lose 2 health. Gain 5 energy. |
 | Jab+ | 0 | 1.0 | Deal 4 damage. |
 | Strike+ | 1 | 1.0 | Deal 8 damage. |
 | Guard+ | 1 | 1.0 | Gain 8 Block. |
@@ -403,17 +403,17 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Grand Finale+ | 2 | 1.5 | Deal 8 damage. Closer: deal 26 instead. |
 | Feint+ | 1 | 0.5 | Gain 5 Block. Link (after Attack): your next Attack deals double damage instead. |
 | Measured Step+ | 0 | 0.5 | Gain 1 energy. Link (after Attack): gain 2 energy instead. |
-| Disengage+ | 0 | 0.4 | Gain 3 Block. Link (after Attack): gain 6 Block instead. |
-| Measured Cut+ | 1 | 1.2 | Deal 7 damage. Link (after Skill): deal 15 instead. |
-| Long Thrust+ | 2 | 1.6 | Deal 11 damage. Link (after Attack): deal 19 instead. |
+| Disengage+ | 0 | 0.4 | Gain 4 Block. Link (after Attack): gain 8 Block instead. |
+| Measured Cut+ | 1 | 1.2 | Deal 8 damage. Link (after Skill): deal 16 instead. |
+| Long Thrust+ | 2 | 1.6 | Deal 12 damage. Link (after Attack): deal 21 instead. |
 | Tempo Cut+ | 1 | 0.5 | Deal 4 damage, plus 1 for each card before this one. |
 | Flicker+ | 1 | 0.4 | Deal 2 damage twice. Opener: deal 5 damage twice instead. |
-| Battle Trance+ | 1 | 1.5 | Gain 1 Might, plus 1 for each Reload. |
+| Battle Trance+ | 1 | 1.0 | Gain 2 Might, plus 1 for each Reload. |
 | Overhand Cut+ | 2 | 2.2 | Deal 14 damage. Link (after Skill): deal 22 instead. |
-| Crossguard+ | 1 | 0.8 | Gain 3 Block, plus 3 for each Chain. |
+| Crossguard+ | 1 | 0.8 | Gain 5 Block, plus 3 for each Chain. |
 | Coiled Stance+ | 0 | 0.6 | Gain 2 Block, plus three times the next card's cost. |
 | Unbroken Line+ | 2 | 1.0 | Deal 4 damage for each card before this one. |
-| Masterstroke+ | 2 | 2.0 | Deal 12 damage. Link (after Attack): deal 12 damage twice instead. |
+| Masterstroke+ | 2 | 1.5 | Deal 12 damage. Link (after Attack): deal 12 damage twice instead. |
 | Killing Intent+ | 1 | 1.0 | Your next Attack deals double damage. Link (after Attack): gain 1 Might. |
 | Bramble Guard+ | 1 | 1.2 | Gain 9 Block and 1 Thorns. |
 | Barbed Retort+ | 1 | 1.0 | Deal 5 damage, plus three times your Thorns. |
@@ -421,18 +421,18 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Set Feet+ | 0 | 0.6 | Gain Block equal to six times the next card's cost. |
 | Thornhide+ | 1 | 0.6 | Gain 1 Thorns. Opener: gain 3 Thorns instead. |
 | Shoulder Check+ | 1 | 1.0 | Deal 8 damage. If you have Block: gain 6 Block. |
-| Spined Bulwark+ | 0 | 1.0 | Gain 1 Thorns for each 3 Block you have. |
+| Spined Bulwark+ | 0 | 1.0 | Gain 1 Thorns for each 4 Block you have. |
 | Long Siege+ | 2 | 2.0 | Deal 12 damage, plus 5 for each Reload. |
 | Rampart+ | 2 | 1.8 | Gain 14 Block. Closer: gain 24 Block instead. |
 | Bristle+ | 0 | 0.5 | Gain 1 Thorns. If you have Block: gain 2 Thorns instead. |
 | Briar Maul+ | 2 | 2.0 | Deal 10 damage, plus four times your Thorns. |
-| Last Bastion+ | 1 | 1.0 | Gain 5 Block for each card before this one. |
+| Last Bastion+ | 1 | 1.0 | Gain 4 Block for each card before this one. |
 | Briar Crown+ | 1 | 2.0 | Gain 2 Thorns, plus 2 for each Reload. |
-| Briarwall+ | 1 | 1.5 | Gain 4 Block, plus five times your Thorns. |
+| Briarwall+ | 1 | 1.5 | Gain 4 Block, plus four times your Thorns. |
 | Needle Spray+ | 1 | 0.6 | Deal 1 damage three times and apply 3 Poison. |
 | Tincture+ | 1 | 1.0 | Apply 2 Poison, plus the next card's cost. |
 | Slow Brew+ | 1 | 1.5 | Apply 3 Poison, plus 1 for each Reload. |
-| Bitter Smoke+ | 1 | 1.2 | Gain 6 Block. If the enemy is Poisoned: gain 10 Block instead. |
+| Bitter Smoke+ | 1 | 1.2 | Gain 7 Block. If the enemy is Poisoned: gain 11 Block instead. |
 | Thornapple Dart+ | 0 | 0.5 | Deal 3 damage. If the enemy is Poisoned: apply 1 Poison. |
 | Distill+ | 0 | 0.5 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
 | Seeping Wound+ | 1 | 1.0 | Deal 6 damage. Link (after Skill): apply 3 Poison. |
