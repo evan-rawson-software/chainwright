@@ -1,6 +1,6 @@
 // Public battle API: simulateBattle and stateAt.
 
-import { defaultContent, validateDeck } from './content';
+import { bonusErrors, defaultContent, validateDeck } from './content';
 import { capped, runEngine } from './engine';
 import type {
   BattleEvent,
@@ -9,6 +9,7 @@ import type {
   CardDef,
   Combatant,
   Content,
+  EnemyDef,
   PlayRecord,
   ReloadWindow,
   SideId,
@@ -25,8 +26,23 @@ function checkCombatant(c: Combatant, label: string, content: Content): CardDef[
   if (!Number.isInteger(c.health) || c.health <= 0 || c.health > c.maxHealth) {
     errors.push(`${label}.health: must be an integer in 1..maxHealth`);
   }
+  if (c.bonus !== undefined) errors.push(...bonusErrors(c.bonus, `${label}.bonus`));
   if (errors.length || !deck.ok) throw new Error(`Invalid battle input:\n  ${errors.join('\n  ')}`);
   return deck.value;
+}
+
+/** A plain copy; bonus only when the input had one (so results without bonuses are unchanged). */
+function copyCombatant(c: Combatant): Combatant {
+  const out: Combatant = { deck: [...c.deck], health: c.health, maxHealth: c.maxHealth };
+  if (c.bonus !== undefined) out.bonus = { ...c.bonus };
+  return out;
+}
+
+/** The Combatant for an enemy at full health, with its starting bonus if it has one. */
+export function enemyCombatant(enemy: EnemyDef): Combatant {
+  const out: Combatant = { deck: [...enemy.deck], health: enemy.health, maxHealth: enemy.health };
+  if (enemy.bonus !== undefined) out.bonus = { ...enemy.bonus };
+  return out;
 }
 
 /**
@@ -40,8 +56,8 @@ export function simulateBattle(input: BattleInput, content: Content = defaultCon
     throw new Error('Invalid battle input: seed must be an unsigned 32-bit integer');
   }
   const out = runEngine(
-    { cards: aCards, health: input.a.health, maxHealth: input.a.maxHealth },
-    { cards: bCards, health: input.b.health, maxHealth: input.b.maxHealth },
+    { cards: aCards, health: input.a.health, maxHealth: input.a.maxHealth, bonus: input.a.bonus },
+    { cards: bCards, health: input.b.health, maxHealth: input.b.maxHealth, bonus: input.b.bonus },
     content,
     { stopMs: content.rules.safetyStopMs, safetyStop: true },
   );
@@ -52,10 +68,7 @@ export function simulateBattle(input: BattleInput, content: Content = defaultCon
     endReason: out.endReason === 'knockout' ? 'knockout' : 'safetyStop',
     endMs: out.endMs,
     seed: input.seed,
-    input: {
-      a: { deck: [...input.a.deck], health: input.a.health, maxHealth: input.a.maxHealth },
-      b: { deck: [...input.b.deck], health: input.b.health, maxHealth: input.b.maxHealth },
-    },
+    input: { a: copyCombatant(input.a), b: copyCombatant(input.b) },
     initial: out.initial,
     events: out.events,
     schedule: {

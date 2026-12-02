@@ -170,7 +170,7 @@
     "text": "Repeat the effect of the card before this one.",
     "effect": [{ "op": "repeatPrevious" }] },
   { "id": "overload", "name": "Overload", "owner": "neutral", "rarity": "rare", "type": "attack", "cost": "all", "durationMs": 1000,
-    "text": "Spend all your energy. Deal 4 damage for each energy spent.",
+    "text": "Spend all your energy, up to 6. Deal 4 damage for each energy spent.", "spendLimit": 6,
     "effect": [{ "op": "damage", "amount": { "ref": "energySpent", "mul": 4 } }] },
   { "id": "arc-lance", "name": "Arc Lance", "owner": "neutral", "rarity": "rare", "type": "attack", "cost": 3, "durationMs": 2000,
     "text": "Deal 18 damage. Link (after Skill): gain 2 energy.",

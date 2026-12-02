@@ -11,6 +11,7 @@ re-implements a rule. Import everything from `src/sim` (the `index.ts`).
   `(energy / 1000).toFixed(1)`. Card `cost` is in whole energy (or `"all"`).
 - **Passes** are 1-based; **slots** (position in the deck) are 0-based.
 - **Cap**: Block, Poison, Might, Thorns and Chain stop at `rules.statCap` (9,999), energy at 9,999 points; gain events report the amount actually gained.
+- Cost `"all"` spends every whole point, up to the card's `spendLimit` when it has one (Overload: 6).
 - Card `type` and `rarity` are lowercase in data (`attack`, `guard`, `skill`); the design colours
   are Attack orange, Guard blue, Skill green.
 
@@ -42,7 +43,7 @@ import { draftOffers, generateOffer, pickEnemy, createRng } from './sim';
 const offers = draftOffers(runSeed, 'kessa'); // string[6][3]: card ids, 3 distinct per offer
 // offers do not depend on picks (unlimited pool), so precompute them and let the player pick one per offer.
 
-const enemy = pickEnemy(runSeed);             // { id, name, health, plan, deck }
+const enemy = pickEnemy(runSeed);             // a normal enemy: { id, name, kind, tier, health, plan, deck, bonus? }
 
 // Later drafts (after battles): keep one generator in your run state ({ state: number } is plain data).
 const rng = createRng(runSeed, 3);
@@ -50,7 +51,18 @@ const nextOffer = generateOffer(rng, 'kessa'); // advances rng
 ```
 
 `createRng`, `nextU32`, `nextInt`, `pickWeighted` and `shuffled` are exported for any other seeded
-choice. Never use `Math.random` for anything that affects play.
+choice. Never use `Math.random` for anything that affects play. `generateOfferWith(rng, character,
+rarityWeights)` is `generateOffer` with other rarity odds (rewards after a fight).
+
+`pickEnemy` is Stage 1's single battle. A run (`src/run`) chooses its own enemies by tier and row.
+
+**Enemies** (`content/enemies.json`): `kind` is `normal` (with a `tier`: `early`, `middle` or
+`late`), `elite` or `boss`. An enemy may have a starting `bonus` (below). Fight one with
+`enemyCombatant(enemy)`, which carries its bonus:
+
+```ts
+simulateBattle({ seed, a: { deck, health, maxHealth: 60 }, b: enemyCombatant(getEnemy('iron-matron')) });
+```
 
 ## Deck ordering: `forecastPass`
 
@@ -87,7 +99,12 @@ result.schedule.a; // { plays: PlayRecord[], reloads: ReloadWindow[], passLength
 result.events;     // BattleEvent[] in resolution order
 ```
 
-Throws on invalid input (unknown ids, empty deck, health outside 1..maxHealth).
+Throws on invalid input (unknown ids, empty deck, health outside 1..maxHealth, malformed bonus).
+
+**Starting bonus** (DESIGN.md 2.9): a combatant may have `bonus: { block?, might?, thorns?, energy? }`
+(non-negative integers; `energy` is whole extra energy on top of the usual starting energy). It is
+in place at time 0: `result.initial`, `stateAt(result, 0)` and every event's `after` include it, and
+`result.input[side].bonus` echoes it. There is no event for it. Absent means none.
 
 **Rows.** `schedule[side].plays` has one entry per card start, in time order:
 `{ index, cardId, pass, slot, startMs, endMs, fizzled, conditionMet, energyBefore, energySpent, echo }`.
@@ -133,7 +150,8 @@ resolution order.
   `PlayRecord`, `ReloadWindow`, `SideSnapshot`, `BattleView`, `SideView`, `PassForecast`, …
 - `opsFor(card, conditionMet)`: the ops a card applies (for tooltips that want structured data).
 - `ContentError` (thrown by `loadContent`/`getCard` with an `errors: string[]` list).
+- `bonusErrors(bonus, path)`: validation messages for a starting bonus (empty when valid).
 
 All tunable numbers (starting energy, regen, reload, Block decay, Overtime, safety stop, draft
-weights) are in `content/rules.json`. Run `npm test` after changing rules or cards; the golden test
+weights, and the run's numbers under `run`, used by `src/run`) are in `content/rules.json`. Run `npm test` after changing rules or cards; the golden test
 (`tests/sim/__golden__/battle.json`) shows exactly what changed (`npx vitest -u` to accept).

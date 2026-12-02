@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/sim/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/sim/tsconfig.json && tsc --noEmit -p src/run/tsconfig.json",
     "balance": "tsx scripts/balance.ts"
   },
   "devDependencies": {

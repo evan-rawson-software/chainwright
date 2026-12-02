@@ -12,6 +12,7 @@ import type {
   EnemyDef,
   Rules,
 } from './types';
+import type { RarityWeights, RowRange } from './types';
 
 export class ContentError extends Error {
   readonly errors: string[];
@@ -33,6 +34,9 @@ const OWNERS = ['kessa', 'orrin', 'nettle', 'neutral'] as const;
 const CHARACTER_IDS = ['kessa', 'orrin', 'nettle'] as const;
 const RARITIES = ['common', 'uncommon', 'rare'] as const;
 const CARD_TYPES = ['attack', 'guard', 'skill'] as const;
+const ENEMY_KINDS = ['normal', 'elite', 'boss'] as const;
+const ENEMY_TIERS = ['early', 'middle', 'late'] as const;
+const BONUS_KEYS = ['block', 'might', 'thorns', 'energy'] as const;
 const VALUE_REFS = ['chain', 'block', 'enemyPoison', 'energySpent'] as const;
 const AMOUNT_OPS = [
   'damage',
@@ -136,7 +140,7 @@ function checkCard(c: unknown, i: number, rules: Rules | null, errors: string[])
     return;
   }
   const p = isStr(c.id) ? `card "${c.id}"` : path;
-  checkKeys(c, ['id', 'name', 'owner', 'rarity', 'type', 'cost', 'durationMs', 'text', 'effect', 'conditional'], p, errors);
+  checkKeys(c, ['id', 'name', 'owner', 'rarity', 'type', 'cost', 'durationMs', 'text', 'spendLimit', 'effect', 'conditional'], p, errors);
   if (!isStr(c.id) || !ID_RE.test(c.id)) errors.push(`${p}.id: must be kebab-case`);
   if (!isStr(c.name)) errors.push(`${p}.name: required`);
   if (!isOneOf(OWNERS, c.owner)) errors.push(`${p}.owner: must be one of ${OWNERS.join(', ')}`);
@@ -149,6 +153,10 @@ function checkCard(c: unknown, i: number, rules: Rules | null, errors: string[])
     errors.push(`${p}.durationMs: must be an integer >= ${minD} in steps of ${stepD}`);
   }
   if (!isStr(c.text)) errors.push(`${p}.text: required`);
+  if (c.spendLimit !== undefined) {
+    if (!isPosInt(c.spendLimit)) errors.push(`${p}.spendLimit: must be a positive integer`);
+    if (c.cost !== 'all') errors.push(`${p}.spendLimit: only allowed with cost "all"`);
+  }
   checkOps(c.effect, `${p}.effect`, errors);
   if (c.conditional !== undefined) {
     const cond = c.conditional;
@@ -179,6 +187,105 @@ function checkCard(c: unknown, i: number, rules: Rules | null, errors: string[])
   }
 }
 
+/** Problems with a starting bonus (DESIGN.md 2.9); empty when it is valid. Never throws. */
+export function bonusErrors(b: unknown, path: string): string[] {
+  const errors: string[] = [];
+  if (!isRec(b)) return [`${path}: expected an object`];
+  checkKeys(b, BONUS_KEYS, path, errors);
+  for (const k of BONUS_KEYS) {
+    if (b[k] !== undefined && !isNonNegInt(b[k])) errors.push(`${path}.${k}: must be a non-negative integer`);
+  }
+  return errors;
+}
+
+function checkRarityWeights(w: unknown, path: string, errors: string[]): w is RarityWeights {
+  if (
+    !isRec(w) ||
+    !isNonNegInt(w.common) ||
+    !isNonNegInt(w.uncommon) ||
+    !isNonNegInt(w.rare) ||
+    w.common + w.uncommon + w.rare <= 0
+  ) {
+    errors.push(`${path}: invalid (non-negative integers common, uncommon, rare; at least one positive)`);
+    return false;
+  }
+  checkKeys(w, ['common', 'uncommon', 'rare'], path, errors);
+  return true;
+}
+
+function checkRowRange(v: unknown, path: string, rows: number, errors: string[]): v is RowRange {
+  if (!isRec(v) || !isPosInt(v.from) || !isPosInt(v.to) || v.from > v.to || v.to > rows) {
+    errors.push(`${path}: expected {from, to} with 1 <= from <= to <= rows`);
+    return false;
+  }
+  checkKeys(v, ['from', 'to'], path, errors);
+  return true;
+}
+
+/** rules.run (DESIGN.md 5.1). */
+function checkRunRules(r: unknown, errors: string[]): void {
+  const p = 'rules.run';
+  if (!isRec(r)) {
+    errors.push(`${p}: expected an object`);
+    return;
+  }
+  checkKeys(
+    r,
+    ['rows', 'lanes', 'minNodesPerRow', 'maxNodesPerRow', 'nodeWeights', 'eliteRows', 'restRows', 'minElites', 'minRests', 'tierRows', 'restHealPercent', 'rewardRarityWeights'],
+    p,
+    errors,
+  );
+  const rows = isInt(r.rows) && r.rows >= 4 && r.rows <= 100 ? r.rows : 0;
+  if (!rows) errors.push(`${p}.rows: must be an integer 4..100`);
+  if (!isPosInt(r.lanes) || r.lanes > 100) errors.push(`${p}.lanes: must be an integer 1..100`);
+  if (!isPosInt(r.minNodesPerRow)) errors.push(`${p}.minNodesPerRow: must be a positive integer`);
+  if (!isPosInt(r.maxNodesPerRow)) errors.push(`${p}.maxNodesPerRow: must be a positive integer`);
+  if (isPosInt(r.minNodesPerRow) && isPosInt(r.maxNodesPerRow) && isPosInt(r.lanes)) {
+    if (r.minNodesPerRow > r.maxNodesPerRow || r.maxNodesPerRow > r.lanes) {
+      errors.push(`${p}: need minNodesPerRow <= maxNodesPerRow <= lanes`);
+    }
+  }
+  const nw = r.nodeWeights;
+  if (!isRec(nw) || !isNonNegInt(nw.combat) || !isNonNegInt(nw.elite) || !isNonNegInt(nw.rest) || nw.combat <= 0) {
+    errors.push(`${p}.nodeWeights: need non-negative integers combat (positive), elite, rest`);
+  } else checkKeys(nw, ['combat', 'elite', 'rest'], `${p}.nodeWeights`, errors);
+  if (rows) {
+    // The first row is all combat and the last all rest sites, so elites and rests live in between.
+    if (checkRowRange(r.eliteRows, `${p}.eliteRows`, rows - 1, errors) && r.eliteRows.from < 2) {
+      errors.push(`${p}.eliteRows: must be within rows 2..rows-1`);
+    }
+    // A rest site next to the last row (all rest sites) would connect two rest sites.
+    if (checkRowRange(r.restRows, `${p}.restRows`, rows - 2, errors) && r.restRows.from < 2) {
+      errors.push(`${p}.restRows: must be within rows 2..rows-2`);
+    }
+    const tr = r.tierRows;
+    if (!isRec(tr)) errors.push(`${p}.tierRows: expected an object`);
+    else {
+      checkKeys(tr, ENEMY_TIERS, `${p}.tierRows`, errors);
+      const covered: number[] = [];
+      for (const t of ENEMY_TIERS) {
+        if (checkRowRange(tr[t], `${p}.tierRows.${t}`, rows, errors)) {
+          for (let row = tr[t].from; row <= tr[t].to; row++) covered.push(row);
+        }
+      }
+      for (let row = 1; row < rows; row++) {
+        if (covered.filter((x) => x === row).length !== 1) errors.push(`${p}.tierRows: row ${row} must be in exactly one tier`);
+      }
+    }
+  }
+  if (!isNonNegInt(r.minElites)) errors.push(`${p}.minElites: must be a non-negative integer`);
+  if (!isNonNegInt(r.minRests)) errors.push(`${p}.minRests: must be a non-negative integer`);
+  if (!isInt(r.restHealPercent) || r.restHealPercent < 0 || r.restHealPercent > 100) {
+    errors.push(`${p}.restHealPercent: must be an integer 0..100`);
+  }
+  const rw = r.rewardRarityWeights;
+  if (!isRec(rw)) errors.push(`${p}.rewardRarityWeights: expected an object`);
+  else {
+    checkKeys(rw, ['combat', 'elite', 'boss'], `${p}.rewardRarityWeights`, errors);
+    for (const k of ['combat', 'elite', 'boss']) checkRarityWeights(rw[k], `${p}.rewardRarityWeights.${k}`, errors);
+  }
+}
+
 function checkRules(r: unknown, errors: string[]): r is Rules {
   const before = errors.length;
   if (!isRec(r)) {
@@ -198,7 +305,8 @@ function checkRules(r: unknown, errors: string[]): r is Rules {
     ['durationStepMs', isPosInt],
     ['statCap', isPosInt],
   ];
-  checkKeys(r, [...ints.map(([k]) => k), 'draft'], 'rules', errors);
+  checkKeys(r, [...ints.map(([k]) => k), 'draft', 'run'], 'rules', errors);
+  checkRunRules(r.run, errors);
   for (const [k, pred] of ints) if (!pred(r[k])) errors.push(`rules.${k}: invalid`);
   // Capped energy (statCap points in units) must fit a signed 32-bit integer (DESIGN.md 2.8).
   if (isPosInt(r.statCap) && isPosInt(r.energyUnitsPerEnergy) && r.statCap * r.energyUnitsPerEnergy > 0x7fffffff) {
@@ -214,16 +322,7 @@ function checkRules(r: unknown, errors: string[]): r is Rules {
     if (!isRec(pw) || !isNonNegInt(pw.character) || !isNonNegInt(pw.neutral) || pw.character + pw.neutral <= 0) {
       errors.push('rules.draft.poolWeights: invalid');
     }
-    const rw = d.rarityWeights;
-    if (
-      !isRec(rw) ||
-      !isNonNegInt(rw.common) ||
-      !isNonNegInt(rw.uncommon) ||
-      !isNonNegInt(rw.rare) ||
-      rw.common + rw.uncommon + rw.rare <= 0
-    ) {
-      errors.push('rules.draft.rarityWeights: invalid');
-    }
+    checkRarityWeights(d.rarityWeights, 'rules.draft.rarityWeights', errors);
   }
   return errors.length === before;
 }
@@ -275,7 +374,12 @@ export function validateContent(raw: RawContent): ValidationResult<Content> {
       errors.push(`${p}: expected an object`);
       return;
     }
-    checkKeys(e, ['id', 'name', 'health', 'plan', 'deck'], p, errors);
+    checkKeys(e, ['id', 'name', 'kind', 'tier', 'health', 'plan', 'deck', 'bonus'], p, errors);
+    if (!isOneOf(ENEMY_KINDS, e.kind)) errors.push(`${p}.kind: must be one of ${ENEMY_KINDS.join(', ')}`);
+    else if (e.kind === 'normal' && !isOneOf(ENEMY_TIERS, e.tier)) {
+      errors.push(`${p}.tier: a normal enemy needs a tier (${ENEMY_TIERS.join(', ')})`);
+    } else if (e.kind !== 'normal' && e.tier !== undefined) errors.push(`${p}.tier: only normal enemies have a tier`);
+    if (e.bonus !== undefined) errors.push(...bonusErrors(e.bonus, `${p}.bonus`));
     if (!isStr(e.id) || !ID_RE.test(e.id)) errors.push(`${p}.id: must be kebab-case`);
     else if (enemyIds.has(e.id)) errors.push(`${p}.id: duplicate`);
     else enemyIds.add(e.id);
@@ -290,6 +394,14 @@ export function validateContent(raw: RawContent): ValidationResult<Content> {
       });
     }
   });
+
+  // A run needs two enemies per tier and two elites (never the same enemy twice in a row) and a boss.
+  const countOf = (pred: (e: Rec) => boolean): number => enemies.filter((e: unknown) => isRec(e) && pred(e)).length;
+  for (const t of ENEMY_TIERS) {
+    if (countOf((e) => e.kind === 'normal' && e.tier === t) < 2) errors.push(`enemies: need at least 2 normal enemies in tier "${t}"`);
+  }
+  if (countOf((e) => e.kind === 'elite') < 2) errors.push('enemies: need at least 2 elites');
+  if (countOf((e) => e.kind === 'boss') < 1) errors.push('enemies: need at least 1 boss');
 
   if (errors.length > 0) return { ok: false, errors };
 

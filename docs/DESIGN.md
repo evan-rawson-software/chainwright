@@ -259,7 +259,7 @@ Available to every character. They carry the shared grammar: basics, energy and 
 | Follow Through | Uncommon | Attack | 1 | 0.8 | Deal 4 damage. Link (after Attack): gain 1 energy. |
 | Bide | Uncommon | Guard | 1 | 2.0 | Gain 7 Block. If you have 4 or more energy: gain 12 Block instead. |
 | Echo | Rare | Skill | 1 | 0.5 | Repeat the effect of the card before this one. |
-| Overload | Rare | Attack | all | 1.0 | Spend all your energy. Deal 4 damage for each energy spent. |
+| Overload | Rare | Attack | all | 1.0 | Spend all your energy, up to 6. Deal 4 damage for each energy spent. |
 | Arc Lance | Rare | Attack | 3 | 2.0 | Deal 18 damage. Link (after Skill): gain 2 energy. |
 | Grand Finale | Rare | Attack | 2 | 1.5 | Deal 8 damage. Closer: deal 20 instead. |
 

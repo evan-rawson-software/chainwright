@@ -9,6 +9,7 @@ import {
   createRng,
   defaultContent,
   draftOffers,
+  enemyCombatant,
   forecastPass,
   getCard,
   shuffled,
@@ -102,7 +103,7 @@ for (const character of CHARACTERS) {
         const r = simulateBattle({
           seed,
           a: { deck, health, maxHealth: health },
-          b: { deck: enemy.deck, health: enemy.health, maxHealth: enemy.health },
+          b: enemyCombatant(enemy), // includes an elite's or boss's starting bonus
         });
         const won = r.winner === 'a';
         const safe = r.endReason === 'safetyStop';
@@ -118,12 +119,13 @@ for (const character of CHARACTERS) {
 const pct = (t: Tally | undefined): string => (t ? `${((100 * t.wins) / t.fights).toFixed(1)}%` : '-');
 const secs = (t: Tally | undefined): string => (t ? `${(t.totalMs / t.fights / 1000).toFixed(1)}s` : '-');
 const pad = (s: string, n: number): string => s.padEnd(n);
+const LABEL = 30;
 const padL = (s: string, n: number): string => s.padStart(n);
 
 console.log(`Chainwright balance: ${DECKS_PER_CHARACTER} seeded drafts x ${CHARACTERS.length} characters x ${enemies.length} enemies per column`);
 console.log('Win rate of the player (draws count as losses); avg = average fight length.\n');
 const header =
-  pad('enemy', 16) +
+  pad('enemy', LABEL) +
   padL('hp', 4) +
   combos.map(([p, o]) => padL(key(p, o), 17)).join('') +
   padL('avg (first/rnd)', 17) +
@@ -135,14 +137,14 @@ const rowFor = (label: string, hp: string, id: string): string => {
   const sumMs = all.reduce((s, t) => s + t.totalMs, 0);
   const sumN = all.reduce((s, t) => s + t.fights, 0);
   return (
-    pad(label, 16) +
+    pad(label, LABEL) +
     padL(hp, 4) +
     all.map((t) => padL(pct(t), 17)).join('') +
     padL(secs(all[0]), 17) +
     padL(`${(sumMs / sumN / 1000).toFixed(1)}s`, 11)
   );
 };
-for (const e of enemies) console.log(rowFor(e.name, String(e.health), e.id));
+for (const e of enemies) console.log(rowFor(`${e.name} (${e.tier ?? e.kind})`, String(e.health), e.id));
 console.log('-'.repeat(header.length));
 console.log(rowFor('OVERALL', '', '*'));
 console.log('');
