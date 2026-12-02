@@ -61,6 +61,22 @@ export interface Conditional {
   effect: Op[];
 }
 
+/**
+ * The upgraded version of a card (DESIGN.md 2.10, 4.5), stored in content/cards.json alongside the
+ * card. It holds only what changes, plus the full upgraded text. Type, owner and keyword never
+ * change. Each field present replaces the base card's field whole (effect and conditional are full
+ * replacements, not patches).
+ */
+export interface CardUpgrade {
+  cost?: Cost;
+  durationMs?: number;
+  spendLimit?: number;
+  /** The full upgraded text (the same as the base text when only cost or duration change). */
+  text: string;
+  effect?: Op[];
+  conditional?: Conditional;
+}
+
 export interface CardDef {
   id: string;
   name: string;
@@ -78,6 +94,56 @@ export interface CardDef {
   spendLimit?: number;
   effect: Op[];
   conditional?: Conditional;
+  /** The card's one upgrade. Present on every card of validated content. */
+  upgrade?: CardUpgrade;
+}
+
+// ---------------------------------------------------------------------------
+// Card instances (DESIGN.md 2.10)
+// ---------------------------------------------------------------------------
+
+/**
+ * A card in a deck: the card, whether it is upgraded, and an optional permanent duration change.
+ * Plain data. `{ cardId }` with no upgrade and no duration change behaves exactly like the plain id.
+ */
+export interface CardInstance {
+  cardId: string;
+  /** Absent or false: not upgraded. An instance can be upgraded once. */
+  upgraded?: boolean;
+  /**
+   * Permanent change to the card's duration in ms (negative = shorter), a multiple of
+   * rules.durationStepMs. Absent or 0: none. The effective duration is never below
+   * rules.minDurationMs, whatever this says.
+   */
+  durationDeltaMs?: number;
+}
+
+/** One deck slot: a plain card id (not upgraded, no duration change) or an instance. */
+export type DeckEntry = string | CardInstance;
+
+/**
+ * A deck entry resolved to its effective card (resolveCard): the base card with the upgrade applied
+ * (name with a plus sign, upgraded cost, duration, spend limit, text, effect and conditional) and the
+ * duration change applied and clamped. `id` is the base card's id. Never carries `upgrade`.
+ * Assignable to CardDef, so anything that renders a CardDef renders it.
+ */
+export interface ResolvedCard extends CardDef {
+  upgraded: boolean;
+  /** The instance's duration change as stored (durationMs already includes it, clamped). */
+  durationDeltaMs: number;
+  /** The entry in its normalised form (normalizeInstance): the plain id when trivial. */
+  entry: DeckEntry;
+}
+
+/**
+ * Carried by play records, play events, forecast cards, Echo info and every effect event that
+ * names a card: `cardId` is the base card id; `instance` is present only when the card played was
+ * upgraded or had a duration change (normalised). `playedEntry(x)` (= `x.instance ?? x.cardId`) is
+ * the entry to hand to resolveCard for the right name, text and width.
+ */
+export interface CardRef {
+  cardId: string;
+  instance?: CardInstance;
 }
 
 export interface CharacterDef {
@@ -114,6 +180,8 @@ export interface EnemyDef {
   plan: string;
   deck: string[];
   bonus?: StartingBonus;
+  /** The floor whose pools this enemy belongs to (DESIGN.md 5.2). Absent means 1. */
+  floor?: number;
 }
 
 export interface DraftRules {
@@ -135,8 +203,37 @@ export interface RowRange {
   to: number;
 }
 
-/** Tunable numbers of the one-floor run (DESIGN.md 5.1), used by src/run. */
+/** An inclusive range of whole numbers (gold amounts). */
+export interface IntRange {
+  min: number;
+  max: number;
+}
+
+/** The node types a map draws with weights (rows 2..rows-1). */
+export interface NodeWeights {
+  combat: number;
+  event: number;
+  elite: number;
+  rest: number;
+  shop: number;
+}
+
+/** Shop tuning (DESIGN.md 5.2, "Shops"). */
+export interface ShopRules {
+  /** Cards from the run's character's pool, then from the neutral pool. */
+  characterCards: number;
+  neutralCards: number;
+  rarityWeights: RarityWeights;
+  prices: { common: number; uncommon: number; rare: number };
+  /** Card removal: the first costs removalPrice, each later one removalPriceStep more. */
+  removalPrice: number;
+  removalPriceStep: number;
+}
+
+/** Tunable numbers of the run (DESIGN.md 5.1 and 5.2), used by src/run. */
 export interface RunRules {
+  /** Floors in a run; each has its own map, enemies and boss. */
+  floors: number;
   /** Rows of ordinary nodes; the boss sits above the last one. The first row is all normal combat, the last all rest sites. */
   rows: number;
   /** Lanes (columns) per row. */
@@ -144,18 +241,27 @@ export interface RunRules {
   minNodesPerRow: number;
   maxNodesPerRow: number;
   /** Weights for the type of a node in rows 2..rows-1, subject to the placement rules. */
-  nodeWeights: { combat: number; elite: number; rest: number };
+  nodeWeights: NodeWeights;
   eliteRows: RowRange;
   restRows: RowRange;
-  /** Minimum elites and rest sites, not counting the last row. */
+  shopRows: RowRange;
+  eventRows: RowRange;
+  /** Minimum elites, rest sites (not counting the last row), events and shops per floor. */
   minElites: number;
   minRests: number;
+  minEvents: number;
+  minShops: number;
   /** Which rows draw normal enemies from which tier. Must cover every combat row. */
   tierRows: Record<EnemyTier, RowRange>;
   /** Rest site heal, percent of maximum health, rounded down. */
   restHealPercent: number;
   /** Reward rarity odds by node type. */
   rewardRarityWeights: { combat: RarityWeights; elite: RarityWeights; boss: RarityWeights };
+  /** Gold a run starts with. */
+  startingGold: number;
+  /** Gold a won fight pays, by kind; the amount is fixed by the seed and the node. */
+  gold: { combat: IntRange; elite: IntRange; boss: IntRange };
+  shop: ShopRules;
 }
 
 /** Every tunable constant lives here (loaded from content/rules.json). */
@@ -167,10 +273,14 @@ export interface Rules {
   reloadMs: number;
   pulseMs: number;
   blockDecay: number;
+  /** Poison lost at each pulse, after it deals its damage (DESIGN.md 2.4). */
+  poisonDecay: number;
   overtimeStartMs: number;
   safetyStopMs: number;
   minDurationMs: number;
   durationStepMs: number;
+  /** The shortest reload a combatant may have (DESIGN.md 2.10). */
+  minReloadMs: number;
   /**
    * Cap on Block, Poison, Might, Thorns and Chain, and on energy in whole points (DESIGN.md 2.8).
    * A gain that would pass it stops at it.
@@ -194,13 +304,25 @@ export interface Content {
 // Battle input / output
 // ---------------------------------------------------------------------------
 
-export interface Combatant {
-  /** Card ids in play order. At least one. */
-  deck: readonly string[];
-  health: number;
-  maxHealth: number;
+/**
+ * The extras a combatant may carry besides its deck and health: the same object shape for
+ * simulateBattle (inside Combatant), forecastPass and passLengthMs.
+ */
+export interface CombatantExtras {
   /** Block, Might, Thorns or extra energy in place at time 0 (DESIGN.md 2.9). Absent means none. */
   bonus?: StartingBonus;
+  /**
+   * This combatant's reload in ms (DESIGN.md 2.10). Absent means rules.reloadMs. An integer, at
+   * least rules.minReloadMs.
+   */
+  reloadMs?: number;
+}
+
+export interface Combatant extends CombatantExtras {
+  /** Cards in play order: plain ids or instances. At least one. */
+  deck: readonly DeckEntry[];
+  health: number;
+  maxHealth: number;
 }
 
 export interface BattleInput {
@@ -224,13 +346,13 @@ export interface SideSnapshot {
   chain: number;
 }
 
-export interface EchoInfo {
-  /** The card whose effect was repeated. */
+export interface EchoInfo extends CardRef {
+  /** The card whose effect was repeated (cardId, plus instance when it was upgraded or changed). */
   cardId: string;
   conditionMet: boolean | null;
 }
 
-export interface PlayRecord {
+export interface PlayRecord extends CardRef {
   /** Index in this side's plays array. */
   index: number;
   cardId: string;
@@ -239,6 +361,7 @@ export interface PlayRecord {
   /** 0-based position in the deck. */
   slot: number;
   startMs: number;
+  /** startMs + the card's effective duration: endMs - startMs is the card's width in the row. */
   endMs: number;
   fizzled: boolean;
   /** null if the card has no conditional line or it fizzled. */
@@ -261,7 +384,7 @@ export interface ReloadWindow {
 export interface SideSchedule {
   plays: PlayRecord[];
   reloads: ReloadWindow[];
-  /** Sum of card durations plus the reload. */
+  /** Sum of effective card durations plus this side's reload. */
   passLengthMs: number;
 }
 
@@ -274,7 +397,8 @@ interface EventBase {
 }
 
 export type BattleEvent =
-  | (EventBase & {
+  | (EventBase &
+      CardRef & {
       kind: 'play';
       playIndex: number;
       cardId: string;
@@ -290,20 +414,20 @@ export type BattleEvent =
   | (EventBase & { kind: 'poisonTick'; damage: number; poisonBefore: number })
   | (EventBase & { kind: 'overtime'; damage: number })
   | (EventBase & { kind: 'chain'; chain: number; reason: 'link' | 'linkFailed' | 'fizzle' | 'reload' })
-  | (EventBase & { kind: 'gainBlock'; amount: number; cardId: string })
-  | (EventBase & { kind: 'gainEnergy'; amount: number; cardId: string })
-  | (EventBase & { kind: 'gainMight'; amount: number; cardId: string })
-  | (EventBase & { kind: 'gainThorns'; amount: number; cardId: string })
-  | (EventBase & { kind: 'heal'; amount: number; cardId: string })
-  | (EventBase & { kind: 'loseHealth'; amount: number; cardId: string })
-  | (EventBase & { kind: 'primed'; primed: boolean; cardId: string })
-  | (EventBase & { kind: 'poisoned'; amount: number; source: SideId; cardId: string })
-  | (EventBase & { kind: 'energyDrained'; amount: number; source: SideId; cardId: string })
-  | (EventBase & { kind: 'blockRemoved'; amount: number; source: SideId; cardId: string })
-  | (EventBase & {
+  | (EventBase & CardRef & { kind: 'gainBlock'; amount: number })
+  | (EventBase & CardRef & { kind: 'gainEnergy'; amount: number })
+  | (EventBase & CardRef & { kind: 'gainMight'; amount: number })
+  | (EventBase & CardRef & { kind: 'gainThorns'; amount: number })
+  | (EventBase & CardRef & { kind: 'heal'; amount: number })
+  | (EventBase & CardRef & { kind: 'loseHealth'; amount: number })
+  | (EventBase & CardRef & { kind: 'primed'; primed: boolean })
+  | (EventBase & CardRef & { kind: 'poisoned'; amount: number; source: SideId })
+  | (EventBase & CardRef & { kind: 'energyDrained'; amount: number; source: SideId })
+  | (EventBase & CardRef & { kind: 'blockRemoved'; amount: number; source: SideId })
+  | (EventBase &
+      CardRef & {
       kind: 'hit';
       source: SideId;
-      cardId: string;
       hitIndex: number;
       amount: number;
       blocked: number;

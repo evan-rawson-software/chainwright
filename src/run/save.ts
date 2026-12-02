@@ -11,7 +11,7 @@ import type { RunAction, RunActionType, RunState } from './types';
 
 export const RUN_SAVE_FORMAT = 'chainwright-run';
 /** Bump when the save changes shape; older saves are then rejected (or migrated here). */
-export const RUN_SAVE_VERSION = 2;
+export const RUN_SAVE_VERSION = 3;
 /** The most actions a save may hold (a whole run takes about a hundred). */
 export const MAX_SAVE_ACTIONS = 2000;
 /** The longest save text read (a whole run is a few kilobytes). */
@@ -30,8 +30,9 @@ export interface RunSave {
 /** FNV-1a hash of everything in the state but the action log, as 8 hex digits. */
 function stateCheck(s: RunState): string {
   const text = JSON.stringify([
-    s.seed, s.characterId, s.maxHealth, s.health, s.deck, s.phase, s.map, s.bossId,
-    s.draftOffers, s.path, s.history, s.reward, s.outcome,
+    s.seed, s.characterId, s.maxHealth, s.health, s.gold, s.bonus, s.reloadMs, s.deck, s.phase, s.floor, s.map,
+    s.bossId, s.bossIds, s.draftOffers, s.path, s.history, s.reward, s.shop, s.event, s.seenEvents,
+    s.removalsBought, s.outcome,
   ]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
@@ -54,7 +55,24 @@ export function serializeRun(state: RunState): string {
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
-const isStrArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+/** A deck entry as JSON: a string, or a plain object with only instance fields (checked fully on replay). */
+const isEntryShape = (v: unknown): boolean =>
+  typeof v === 'string' ||
+  (isRec(v) &&
+    Object.keys(v).every((k) => k === 'cardId' || k === 'upgraded' || k === 'durationDeltaMs') &&
+    typeof v.cardId === 'string' &&
+    (v.upgraded === undefined || typeof v.upgraded === 'boolean') &&
+    (v.durationDeltaMs === undefined || isInt(v.durationDeltaMs)));
+const isDeck = (v: unknown): boolean => Array.isArray(v) && v.every(isEntryShape);
+/** A fresh copy of a deck entry (no inherited or extra fields). */
+const copyEntry = (v: unknown): unknown => {
+  if (typeof v === 'string') return v;
+  const r = v as Rec;
+  const out: Rec = { cardId: r.cardId };
+  if (r.upgraded !== undefined) out.upgraded = r.upgraded;
+  if (r.durationDeltaMs !== undefined) out.durationDeltaMs = r.durationDeltaMs;
+  return out;
+};
 
 class Corrupt extends Error {}
 function check(cond: boolean, message: string): asserts cond {
@@ -72,8 +90,16 @@ const ACTION_FIELDS: Record<RunActionType, Record<string, (v: unknown) => boolea
   takeReward: { index: isInt },
   skipReward: {},
   restHeal: {},
-  restRemove: { index: isInt },
-  reorderDeck: { deck: isStrArray },
+  restUpgrade: { index: isInt },
+  buyCard: { index: isInt },
+  buyRemoval: { index: isInt },
+  leaveShop: {},
+  chooseEventOption: { index: isInt },
+  pickEventCard: { index: isInt },
+  takeEventCard: { index: isInt },
+  leaveEvent: {},
+  nextFloor: {},
+  reorderDeck: { deck: isDeck },
 };
 
 /** A saved action as a fresh, well-formed RunAction (not yet checked against the rules). */
@@ -89,7 +115,7 @@ function readAction(a: unknown, n: number): RunAction {
   }
   for (const [k, ok] of Object.entries(fields)) {
     check(ok(a[k]), `Saved action ${n} (${type}) has an invalid "${k}".`);
-    out[k] = Array.isArray(a[k]) ? [...(a[k] as unknown[])] : a[k];
+    out[k] = Array.isArray(a[k]) ? (a[k] as unknown[]).map(copyEntry) : a[k];
   }
   return out as unknown as RunAction;
 }

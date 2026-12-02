@@ -1,11 +1,13 @@
-// Rest site: heal, or remove one card from the deck (never below one card).
+// Rest site (DESIGN.md 5.2, 8): heal, or upgrade one card that is not yet upgraded, choosing it from
+// the deck with the card shown before and after (upgradePreview, through pickerView). The heal
+// amount and which cards can be upgraded come from the run module.
 
-import { canRemoveCard, currentNode, restHealAmount } from '../../run';
-import { getCard } from '../../sim';
+import { currentNode, restHealAmount, upgradeableSlots } from '../../run';
 import type { App } from '../app';
-import { cardLabel, costBadge } from '../cards';
+import { deckPicker } from '../deckPicker';
 import { h } from '../dom';
-import { formatSeconds, typeLabel } from '../format';
+import { createPickGuard } from '../pickGuard';
+import { upgradeRows } from '../pickerView';
 import { runBar } from '../runBar';
 import { healthLine } from '../runView';
 
@@ -15,81 +17,54 @@ export function renderRest(root: HTMLElement, app: App): void {
   root.classList.add('screen--rest');
   const node = currentNode(run)!;
   const heal = restHealAmount(run, content);
-  const canRemove = canRemoveCard(run);
-  let busy = false;
+  const slots = upgradeableSlots(run);
+  const canUpgrade = slots.length > 0;
+  const guard = createPickGuard(() => performance.now());
 
   const doHeal = (): void => {
-    if (busy) return;
     if (app.act({ type: 'restHeal' })) app.go();
   };
 
-  const list = h('ol', { class: 'removelist', attrs: { 'aria-label': 'Your deck: choose a card to remove' } });
-  list.hidden = true;
-  const removeToggle = h('button', {
+  const picker = canUpgrade
+    ? deckPicker({
+        app,
+        rows: upgradeRows(run.deck, slots, content),
+        label: 'Your deck: choose a card to upgrade',
+        guard,
+        emptyText: 'Choose a card to see it before and after the upgrade.',
+        actionLabel: (r) => `Upgrade to ${r.after?.name ?? 'its upgrade'}`,
+        onPick: (r) => {
+          if (app.act({ type: 'restUpgrade', index: r.slot })) app.go();
+        },
+      })
+    : null;
+  const panel = picker ? h('section', { class: 'panel rest__picker', attrs: { 'aria-label': 'Choose a card to upgrade' } }, picker) : null;
+  if (panel) panel.hidden = true;
+  const toggle = h('button', {
     class: 'btn btn--big',
-    text: 'Choose a card to remove',
-    attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'removelist', disabled: !canRemove },
+    text: 'Choose a card to upgrade',
+    attrs: { type: 'button', 'aria-expanded': 'false', disabled: !canUpgrade },
     on: {
       click: () => {
-        list.hidden = !list.hidden;
-        removeToggle.setAttribute('aria-expanded', String(!list.hidden));
-        removeToggle.textContent = list.hidden ? 'Choose a card to remove' : 'Hide the deck';
-        if (!list.hidden) list.querySelector<HTMLButtonElement>('button')?.focus();
+        if (!panel) return;
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute('aria-expanded', String(!panel.hidden));
+        toggle.textContent = panel.hidden ? 'Choose a card to upgrade' : 'Hide the deck';
+        if (!panel.hidden) {
+          guard.arm();
+          panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+        }
       },
     },
   });
-  list.id = 'removelist';
-
-  const remove = async (slot: number): Promise<void> => {
-    if (busy) return;
-    const card = getCard(run.deck[slot]!, content);
-    busy = true;
-    const ok = await app.confirm({
-      title: `Remove ${card.name}?`,
-      text: `${card.name} (position ${slot + 1}) leaves your deck for the rest of the run. Your deck goes from ${run.deck.length} cards to ${run.deck.length - 1}, and you do not heal.`,
-      confirm: `Remove ${card.name}`,
-      cancel: 'Keep it',
-      danger: true,
-    });
-    busy = false;
-    if (!ok) return;
-    if (app.act({ type: 'restRemove', index: slot })) app.go();
-  };
-
-  list.append(
-    ...run.deck.map((id, slot) => {
-      const card = getCard(id, content);
-      return h(
-        'li',
-        null,
-        h(
-          'button',
-          {
-            class: `removecard type-${card.type}`,
-            attrs: { type: 'button', 'aria-label': `Remove position ${slot + 1}: ${cardLabel(card)}` },
-            on: { click: () => void remove(slot) },
-          },
-          h('span', { class: 'removecard__pos', text: String(slot + 1) }),
-          h(
-            'span',
-            { class: 'removecard__main' },
-            h('span', { class: 'removecard__name', text: card.name }),
-            h('span', { class: 'removecard__meta', text: `${typeLabel(card.type)} · ${formatSeconds(card.durationMs)}` }),
-            h('span', { class: 'removecard__text', text: card.text }),
-          ),
-          costBadge(card.cost, 'md'),
-        ),
-      );
-    }),
-  );
 
   root.append(
-    app.header(`Floor 1 · Rest site, row ${node.row}`),
+    app.header(`Floor ${run.floor} · Rest site, row ${node.row}`),
     runBar(app),
     h(
       'p',
       { class: 'lede', attrs: { 'data-autofocus': '', tabindex: '-1' } },
-      'A quiet place to stop. Choose one: rest to heal, or take a card out of your deck.',
+      'A quiet place to stop. Choose one: rest to heal, or upgrade a card.',
     ),
     h(
       'div',
@@ -98,11 +73,7 @@ export function renderRest(root: HTMLElement, app: App): void {
         'section',
         { class: 'panel restchoice', attrs: { 'aria-labelledby': 'rest-heal' } },
         h('h2', { class: 'section-title', text: 'Rest', attrs: { id: 'rest-heal' } }),
-        h(
-          'p',
-          { class: 'restchoice__big' },
-          heal > 0 ? `Heal ${heal} health` : 'Nothing to heal',
-        ),
+        h('p', { class: 'restchoice__big' }, heal > 0 ? `Heal ${heal} health` : 'Nothing to heal'),
         h(
           'p',
           { class: 'muted' },
@@ -119,19 +90,19 @@ export function renderRest(root: HTMLElement, app: App): void {
       ),
       h(
         'section',
-        { class: 'panel restchoice', attrs: { 'aria-labelledby': 'rest-remove' } },
-        h('h2', { class: 'section-title', text: 'Remove a card', attrs: { id: 'rest-remove' } }),
-        h('p', { class: 'restchoice__big' }, canRemove ? `${run.deck.length} cards now` : 'Only one card left'),
+        { class: 'panel restchoice', attrs: { 'aria-labelledby': 'rest-upgrade' } },
+        h('h2', { class: 'section-title', text: 'Upgrade a card', attrs: { id: 'rest-upgrade' } }),
+        h('p', { class: 'restchoice__big' }, canUpgrade ? `${slots.length} card${slots.length === 1 ? '' : 's'} can be upgraded` : 'Nothing to upgrade'),
         h(
           'p',
           { class: 'muted' },
-          canRemove
-            ? 'A shorter deck comes back around to its best cards sooner. The card is gone for the rest of the run.'
-            : 'Your deck has only one card, and a deck can never be empty, so you cannot remove one.',
+          canUpgrade
+            ? 'An upgraded card keeps its place in your order and is better for the rest of the run. A card can be upgraded once. You do not heal.'
+            : 'Every card in your deck is already upgraded.',
         ),
-        removeToggle,
-        list,
+        toggle,
       ),
     ),
+    panel ?? '',
   );
 }

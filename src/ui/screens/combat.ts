@@ -1,12 +1,14 @@
 // Combat: run the battle once, then replay it with a requestAnimationFrame clock and stateAt.
 
-import { currentBattle, currentEnemy } from '../../run';
+import { battleOf } from '../../run';
 import {
-  getCard,
   getCharacter,
+  getEnemy,
+  playedEntry,
+  reloadMsOf,
+  resolveCard,
   stateAt,
   type BattleResult,
-  type CardDef,
   type Content,
   type PlayRecord,
   type SideId,
@@ -14,6 +16,8 @@ import {
 } from '../../sim';
 import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
+import { cardView, type CardView } from '../cardView';
+import { bonusWords, shownFight } from '../runView';
 import { buildLog, floatsFor, visibleLog, type FloatLabel, type LogEntry } from '../battleLog';
 import { h, prefersReducedMotion, setText } from '../dom';
 import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
@@ -42,10 +46,10 @@ function makeLane(
   onPoint: (p: Pick | null, pin: boolean) => void,
   content: Content,
 ): Lane {
-  const deck: CardDef[] = result.input[side].deck.map((id) => getCard(id, content));
+  const deck: CardView[] = result.input[side].deck.map((entry) => cardView(entry, content));
   const schedule = result.schedule[side];
   const byPass = playsByPass(schedule.plays);
-  const reloadMs = content.rules.reloadMs;
+  const reloadMs = reloadMsOf(result.input[side], content);
   const tiles: Tile[] = deck.map((c) => tile(c));
   const states: string[] = deck.map(() => '');
   const reloadEl = reloadSegment(reloadMs);
@@ -112,7 +116,8 @@ function makeLane(
           t.setHeader(typeLabel(t.card.type));
         }
         const status = state === 'up' ? 'upcoming' : state === 'fz' ? 'fizzled' : 'triggered';
-        t.el.setAttribute('aria-label', `${t.card.name}, ${typeLabel(t.card.type)}, ${status}`);
+        const marks = t.card.marks?.label ? `. ${t.card.marks.label}` : '';
+        t.el.setAttribute('aria-label', `${t.card.name}, ${typeLabel(t.card.type)}, ${status}${marks}`);
       });
       const inReload = v.position.phase === 'reload';
       if (inReload !== reloadActive) {
@@ -159,7 +164,7 @@ interface StatusBar {
   update(v: SideView): void;
 }
 
-function makeStatus(side: SideId, name: string, sub: (v: SideView) => string): StatusBar {
+function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, start: string | null): StatusBar {
   const subEl = h('div', { class: 'status__sub' });
   const fill = h('div', { class: 'hbar__fill' });
   const hnum = h('span', { class: 'status__num' });
@@ -170,7 +175,13 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string): S
   const root = h(
     'section',
     { class: `status status--${side}`, attrs: { 'aria-label': side === 'a' ? 'You' : `Enemy: ${name}` } },
-    h('div', { class: 'status__who' }, h('h2', { class: 'status__name', text: name }), subEl),
+    h(
+      'div',
+      { class: 'status__who' },
+      h('h2', { class: 'status__name', text: name }),
+      subEl,
+      start ? h('div', { class: 'status__start', text: start }) : null,
+    ),
     h(
       'div',
       { class: 'status__health' },
@@ -217,8 +228,11 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   const content = app.content;
   root.classList.add('screen--combat');
   const character = getCharacter(run.characterId, content);
-  const enemy = currentEnemy(run, content)!;
-  const result = currentBattle(run, content)!;
+  // The live fight is the run's current one; a replay may also be an event's fight the run has
+  // already moved on from (shownFight).
+  const record = shownFight(run)!;
+  const enemy = getEnemy(record.enemyId, content);
+  const result = battleOf(record, content);
   const events = result.events;
   const names = { a: 'You', b: enemy.name } as const;
   const log: LogEntry[] = buildLog(events, { names, plays: { a: result.schedule.a.plays, b: result.schedule.b.plays }, content });
@@ -264,11 +278,20 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   const laneA = makeLane('a', result, 'Your deck', onPoint, content);
   const lanes = { a: laneA, b: laneB };
   const passMs = (s: SideId): number => result.schedule[s].passLengthMs;
-  const statusB = makeStatus('b', enemy.name, (v) => `Enemy · pass ${v.position.pass}`);
+  const startLine = (s: SideId): string | null => {
+    const parts: string[] = [];
+    const bonus = bonusWords(result.input[s].bonus);
+    if (bonus) parts.push(`Started with ${bonus}`);
+    const reload = reloadMsOf(result.input[s], content);
+    if (reload !== content.rules.reloadMs) parts.push(`reload ${formatSeconds(reload)}`);
+    return parts.length ? parts.join(' · ') : null;
+  };
+  const statusB = makeStatus('b', enemy.name, (v) => `Enemy · pass ${v.position.pass}`, startLine('b'));
   const statusA = makeStatus(
     'a',
     'You',
     (v) => `${result.input.a.deck.length} cards · ${formatSeconds(passMs('a'))} per pass · pass ${v.position.pass}`,
+    startLine('a'),
   );
 
   const logList = h('ol', { class: 'log', attrs: { 'aria-label': 'What just happened, newest first' } });
@@ -309,14 +332,13 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     const where = `${whose}, position ${p.slot + 1}`;
     if (!play || play.index >= sv.playsTriggered) return `${where}. Upcoming this pass.`;
     const at = formatSeconds(play.startMs);
+    const card = resolveCard(playedEntry(play), content);
     if (play.fizzled) {
-      const card = getCard(play.cardId, content);
       const need = card.cost === 'all' ? 1 : card.cost;
       return `${where}. Fizzled at ${at}: needed ${need} energy, had ${formatEnergy(play.energyBefore)}.`;
     }
-    const card = getCard(play.cardId, content);
     let extra = '';
-    if (play.echo) extra = ` Repeated ${getCard(play.echo.cardId, content).name}.`;
+    if (play.echo) extra = ` Repeated ${resolveCard(playedEntry(play.echo), content).name}.`;
     else if (card.conditional && play.conditionMet !== null) {
       extra = ` ${conditionName(card.conditional.condition)} ${play.conditionMet ? 'triggered' : 'did not trigger'}.`;
     }
@@ -326,7 +348,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   const renderDetail = (v: ReturnType<typeof stateAt>): void => {
     let p = hover ?? pinned;
     if (!p) p = { side: 'a', slot: v.a.position.slot };
-    const card = getCard(result.input[p.side].deck[p.slot]!, content);
+    const card = cardView(result.input[p.side].deck[p.slot]!, content);
     const key = `${p.side}:${p.slot}`;
     if (key !== detailKey) {
       detailKey = key;

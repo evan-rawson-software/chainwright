@@ -8,52 +8,86 @@
 //
 // - "sensible": a player who knows the game's rules and the enemy pools but not which enemy a node
 //   holds.
-//   * Practice fights: a deck order is judged by simulated fights at full health against a panel
-//     of opponents: the three normal enemies of the tier ahead plus the floor's boss (the map shows
-//     the boss's name; which enemy a node holds is never used). A practice fight scores health
-//     kept, the opponent's health removed, and winning.
-//   * Picks (opening draft and rewards): tries each offered card in several positions of the
-//     current order (all of them for short decks), skipping positions that forecastPass says add
-//     a fizzle, and, after a fight, also skipping the card; takes whatever scores best.
+//   * Practice fights: a deck order is judged by simulated fights at full health, with the player's
+//     real starting bonus and reload, against a panel of opponents: the floor's three normal
+//     enemies of the tier ahead plus the floor's boss, counted twice (the map shows the boss's name;
+//     which enemy a node holds is never used); at the last row, the boss alone. A practice fight
+//     scores health kept, the opponent's health removed, and winning.
+//   * Picks (opening draft, rewards, event card offers): tries each offered card in several
+//     positions of the current order (all of them for short decks), skipping positions that
+//     forecastPass says add a fizzle, and, after a fight, also skipping the card; takes whatever
+//     scores best.
 //   * Card order: after each pick, improves the order by trying moves (take one card, put it
 //     elsewhere) and keeping a move when the practice score goes up.
-//   * Rest sites: heals when below 70% health (or when the heal would restore at least 15);
-//     otherwise removes the card whose removal most improves the practice score, if any does.
+//   * Valuation (shops, rest sites, events) in one currency, "health now" (see the Valuation
+//     section): health 1 per point (more when low); a deck change or permanent bonus is its
+//     practice-score gain times the fights it will still help in; gold 0.08 per gold while a shop
+//     is still reachable, else nothing; a fight is simulated against the tier's enemies at the
+//     current health, and each loss in it costs 120.
+//   * Rest sites: heals or upgrades the best card, whichever is worth more.
+//   * Shops: repeatedly buys the card (at its best position) or the removal that is worth most net
+//     of the gold's value, while one gains practice score by a margin; then leaves.
+//   * Events: values each available choice's effects (gold, health, maximum health, cards,
+//     upgrades, removals, duplicates, transforms, duration changes, permanent bonuses and reload by
+//     practice fights, odds-weighted gambles, simulated event fights) and takes the best; on a tie,
+//     the choice that does nothing. Card choices inside an event are judged by practice fights.
 //   * Path: looks ahead over every route to the boss with rough health estimates (combat -10,
-//     elite -18, rest +18) and picks the route with the most card rewards while arriving at the
-//     boss healthy. It only enters an elite at 70% health or more.
+//     elite -18, rest +18, event -3) and projected gold (about 20 a fight, 40 an elite), and picks
+//     the route with the most card rewards, upgrades, events and shops it can buy in while
+//     arriving at the boss healthy. It only enters an elite at 70% health or more.
 // - "naive": takes the first offered card every time (and every reward), keeps the deck in pick
-//   order, chooses a random reachable node, and always heals at rest sites.
+//   order, chooses a random reachable node, always heals at rest sites, never buys anything in a
+//   shop, takes the first available event choice and the first eligible card of every event step.
 // - "ordered" (diagnostic, not run by default): the naive bot, except that after every pick it
 //   reorders the deck by forecastPass alone (forecastOrder). The gap between it and the naive bot
-//   is what card order is worth; the gap to the sensible bot is picks, path and rests.
+//   is what card order is worth; the gap to the sensible bot is picks, path, rests, shops and events.
 
 import {
   applyAction,
   bossOf,
-  canRemoveCard,
-  createRun,
+  currentEvent,
+  enemiesOnFloor,
   getNode,
+  pendingCardChoice,
+  pendingCardOffer,
+  playerExtras,
   restHealAmount,
   selectableNodes,
+  shopView,
   tierForRow,
+  upgradeableSlots,
+  createRun,
+  addBonus,
+  drawCard,
+  eligibleSlots,
+  type CardOp,
+  type EventEffect,
   type MapNode,
   type RunAction,
   type RunState,
 } from '../../src/run';
 import {
+  changeInstanceDuration,
   createRng,
   defaultContent,
   enemyCombatant,
   forecastPass,
+  getCard,
+  instanceCardId,
+  instanceKey,
+  isUpgraded,
   nextInt,
   shuffled,
   simulateBattle,
+  upgradeInstance,
   type BattleResult,
   type CharacterId,
+  type CombatantExtras,
   type Content,
+  type DeckEntry,
   type EnemyDef,
   type Rng,
+  type StartingBonus,
 } from '../../src/sim';
 
 export type BotName = 'sensible' | 'naive' | 'ordered';
@@ -67,8 +101,8 @@ export const CHARACTERS: CharacterId[] = ['kessa', 'orrin', 'nettle'];
 // ---------------------------------------------------------------------------
 
 /** A first-pass quality score from forecastPass: fizzles are bad, met conditions are good. */
-export function orderScore(deck: readonly string[], content: Content = defaultContent): number {
-  const f = forecastPass(deck, content);
+export function orderScore(deck: readonly DeckEntry[], content: Content = defaultContent, extras: CombatantExtras = {}): number {
+  const f = forecastPass(deck, extras, content);
   let s = 0;
   for (const c of f.cards) {
     if (c.fizzles) s -= 10;
@@ -79,7 +113,7 @@ export function orderScore(deck: readonly string[], content: Content = defaultCo
 }
 
 /** The best of `tries` seeded shuffles (and the given order) by orderScore. */
-export function forecastOrder(deck: readonly string[], rng: Rng, tries = 40, content: Content = defaultContent): string[] {
+export function forecastOrder<T extends DeckEntry>(deck: readonly T[], rng: Rng, tries = 40, content: Content = defaultContent): T[] {
   let best = [...deck];
   let bestScore = orderScore(deck, content);
   for (let i = 0; i < tries; i++) {
@@ -113,11 +147,11 @@ const PRACTICE_SEED = 7;
 const PRACTICE_HEALTH = 60;
 
 /** How well a deck order does against a panel of opponents at full health (higher is better). */
-function practiceScore(deck: readonly string[], panel: readonly EnemyDef[], content: Content): number {
+function practiceScore(deck: readonly DeckEntry[], panel: readonly EnemyDef[], content: Content, extras: CombatantExtras = {}): number {
   let s = 0;
   for (const enemy of panel) {
     const r = simulateBattle(
-      { seed: PRACTICE_SEED, a: { deck: [...deck], health: PRACTICE_HEALTH, maxHealth: PRACTICE_HEALTH }, b: enemyCombatant(enemy) },
+      { seed: PRACTICE_SEED, a: { deck: [...deck], health: PRACTICE_HEALTH, maxHealth: PRACTICE_HEALTH, ...extras }, b: enemyCombatant(enemy) },
       content,
     );
     const h = finalHealth(r);
@@ -127,13 +161,17 @@ function practiceScore(deck: readonly string[], panel: readonly EnemyDef[], cont
   return s / panel.length;
 }
 
-/** The practice panel for the next fights: the tier ahead's normal enemies plus the boss. */
+/** The practice panel for the next fights: the floor's tier-ahead normal enemies plus its boss. */
 function panelFor(state: RunState, content: Content): EnemyDef[] {
+  // At the last row only the boss is left to fight.
+  if ((lastRow(state) ?? 0) >= content.rules.run.rows) return [bossOf(state, content)];
   const row = Math.min(Math.max(1, (lastRow(state) ?? 0) + 1), content.rules.run.rows);
   const nextRow = Math.min(row, content.rules.run.tierRows.late.to);
   const tier = tierForRow(nextRow, content);
-  const normals = content.enemies.filter((e) => e.kind === 'normal' && e.tier === tier);
-  return [...normals, bossOf(state, content)];
+  const normals = enemiesOnFloor(state.floor, content).filter((e) => e.kind === 'normal' && e.tier === tier);
+  // The boss is the run's biggest test, so it counts twice.
+  const boss = bossOf(state, content);
+  return [...normals, boss, boss];
 }
 
 function lastRow(state: RunState): number | null {
@@ -141,26 +179,27 @@ function lastRow(state: RunState): number | null {
   return id === undefined ? null : getNode(state, id).row;
 }
 
+const keyOf = (deck: readonly DeckEntry[]): string => deck.map(instanceKey).join(',');
+
 /** Hill-climb a deck order by moving single cards, scored by practice fights. */
 function improveOrder(
-  deck: readonly string[],
+  ctx: Ctx,
+  deck: readonly DeckEntry[],
   panel: readonly EnemyDef[],
-  rng: Rng,
   moves: number,
-  content: Content,
   startScore?: number,
-): { deck: string[]; score: number } {
+): { deck: DeckEntry[]; score: number } {
   let best = [...deck];
-  let bestScore = startScore ?? practiceScore(best, panel, content);
+  let bestScore = startScore ?? practiceScore(best, panel, ctx.content, ctx.extras);
   if (best.length < 2) return { deck: best, score: bestScore };
   for (let i = 0; i < moves; i++) {
-    const from = nextInt(rng, best.length);
-    let to = nextInt(rng, best.length - 1);
+    const from = nextInt(ctx.rng, best.length);
+    let to = nextInt(ctx.rng, best.length - 1);
     if (to >= from) to++;
     const cand = [...best];
     const [card] = cand.splice(from, 1);
     cand.splice(to, 0, card!);
-    const s = practiceScore(cand, panel, content);
+    const s = practiceScore(cand, panel, ctx.content, ctx.extras);
     if (s > bestScore) {
       best = cand;
       bestScore = s;
@@ -170,21 +209,17 @@ function improveOrder(
 }
 
 /** The best deck with `card` inserted somewhere in `deck` (all positions, or a sample of them). */
-function bestInsertion(
-  deck: readonly string[],
-  card: string,
-  panel: readonly EnemyDef[],
-  rng: Rng,
-  content: Content,
-): { deck: string[]; score: number } {
+function bestInsertion(ctx: Ctx, deck: readonly DeckEntry[], card: DeckEntry, panel: readonly EnemyDef[]): { deck: DeckEntry[]; score: number } {
+  const { content, extras } = ctx;
   let positions = Array.from({ length: deck.length + 1 }, (_, i) => i);
-  if (positions.length > 6) positions = [0, deck.length, ...shuffled(rng, positions.slice(1, -1)).slice(0, 4)];
-  let best: string[] = [];
+  if (positions.length > 6) positions = [0, deck.length, ...shuffled(ctx.rng, positions.slice(1, -1)).slice(0, 4)];
+  let best: DeckEntry[] = [];
   let bestScore = -Infinity;
+  const endScore = orderScore([...deck, card], content, extras);
   for (const p of positions) {
     const cand = [...deck.slice(0, p), card, ...deck.slice(p)];
-    if (orderScore(cand, content) < orderScore([...deck, card], content) - 10) continue; // a new fizzle
-    const s = practiceScore(cand, panel, content);
+    if (orderScore(cand, content, extras) < endScore - 10) continue; // a new fizzle
+    const s = practiceScore(cand, panel, content, extras);
     if (s > bestScore) {
       best = cand;
       bestScore = s;
@@ -192,7 +227,7 @@ function bestInsertion(
   }
   if (best.length === 0) {
     best = [...deck, card];
-    bestScore = practiceScore(best, panel, content);
+    bestScore = practiceScore(best, panel, content, extras);
   }
   return { deck: best, score: bestScore };
 }
@@ -201,34 +236,54 @@ function bestInsertion(
 // Path planning (sensible)
 // ---------------------------------------------------------------------------
 
-const EST = { combat: 10, elite: 18, rest: 18 } as const;
+const EST = { combat: 10, elite: 18, rest: 18, event: 3 } as const;
 const ELITE_MIN = 0.7;
 
-/** Value of continuing from `node` with estimated health h (the node not yet entered). */
-function routeValue(state: RunState, node: MapNode, h: number, memo: Map<string, number>): number {
-  const key = `${node.id}:${h}`;
+/**
+ * Value of continuing from `node` with estimated health h and gold g (the node not yet entered).
+ * Gold is projected (a fight pays about 20, an elite 40), so a shop is worth visiting once the
+ * route has earned enough to buy something there.
+ */
+function routeValue(state: RunState, node: MapNode, h: number, g: number, memo: Map<string, number>): number {
+  const key = `${node.id}:${h}:${Math.min(g, 200)}`;
   const hit = memo.get(key);
   if (hit !== undefined) return hit;
   const max = state.maxHealth;
   let v: number;
   let after = h;
+  let gold = g;
   if (node.type === 'boss') {
     v = h / 6; // arriving at the boss healthy matters most
   } else {
     let gain = 0;
-    if (node.type === 'combat') {
-      after = h - EST.combat;
-      gain = 1;
-    } else if (node.type === 'elite') {
-      after = h - EST.elite;
-      gain = h >= max * ELITE_MIN ? 2.5 : -100;
-    } else {
-      after = Math.min(max, h + EST.rest);
-      gain = h >= max - 10 ? 0.5 : 0; // a full-health rest is a card removal
+    switch (node.type) {
+      case 'combat':
+        after = h - EST.combat;
+        gold += 20;
+        gain = 1;
+        break;
+      case 'elite':
+        after = h - EST.elite;
+        gold += 40;
+        gain = h >= max * ELITE_MIN ? 2.5 : -100;
+        break;
+      case 'rest':
+        after = Math.min(max, h + EST.rest);
+        gain = h >= max - 10 ? 1 : 0; // a full-health rest is an upgrade
+        break;
+      case 'event':
+        after = h - EST.event;
+        gain = 0.8;
+        break;
+      case 'shop':
+        // About one purchase per 60 gold, worth about a card reward each.
+        gain = g >= 35 ? Math.min(3, g / 40) : 0;
+        gold = g >= 35 ? g % 50 : g;
+        break;
     }
     if (after <= 5) gain -= 100;
     let next = -Infinity;
-    for (const id of node.next) next = Math.max(next, routeValue(state, getNode(state, id), after, memo));
+    for (const id of node.next) next = Math.max(next, routeValue(state, getNode(state, id), after, gold, memo));
     v = gain + next;
   }
   memo.set(key, v);
@@ -240,7 +295,7 @@ function chooseNodeSensible(state: RunState): string {
   let best = '';
   let bestV = -Infinity;
   for (const id of selectableNodes(state)) {
-    const v = routeValue(state, getNode(state, id), state.health, memo);
+    const v = routeValue(state, getNode(state, id), state.health, state.gold, memo);
     if (v > bestV) {
       best = id;
       bestV = v;
@@ -250,26 +305,301 @@ function chooseNodeSensible(state: RunState): string {
 }
 
 // ---------------------------------------------------------------------------
+// Valuation (sensible): shops, rest sites and events in one currency, "health now"
+// ---------------------------------------------------------------------------
+//
+// - Health: 1 per point, 1.2 below 60% health, 1.5 below 40% (judged at the health after the change).
+// - A deck change (card added, removed, upgraded, duplicated, transformed or retimed) and a permanent
+//   bonus (starting Block/Might/Thorns/energy, reload): its practice-score gain, which is roughly
+//   health kept per fight, times the fights it will still help in (`horizon`: 3 at the start of the
+//   floor, falling to 1 for the boss alone).
+// - Gold: GOLD_VALUE health per gold while a shop is still reachable, else nothing.
+// - Risk: a fight is simulated against the tier's enemies (with the event's enemy bonus) at the
+//   current health; each loss in that panel costs DEATH_COST.
+
+/** Health-equivalent value of one gold while a shop is still reachable. */
+const GOLD_VALUE = 0.08;
+/** Health-equivalent cost of the run ending. */
+const DEATH_COST = 120;
+/** A purchase or deck change must gain at least this much practice score to be worth making. */
+const MIN_GAIN = 0.3;
+
+function hpWeight(state: RunState, healthAfter: number): number {
+  const f = healthAfter / state.maxHealth;
+  return f < 0.4 ? 1.5 : f < 0.6 ? 1.2 : 1;
+}
+
+/** Fights (weighted) a permanent deck change will still help in. */
+function horizon(state: RunState, content: Content): number {
+  const left = content.rules.run.rows - (lastRow(state) ?? 0);
+  return Math.min(3, Math.max(1, 1 + 0.25 * left));
+}
+
+/** Whether a shop can still be reached after the current node. */
+function shopAhead(state: RunState): boolean {
+  const seen = new Set<string>();
+  const cur = state.path[state.path.length - 1];
+  const stack = cur === undefined ? selectableNodes(state) : [...getNode(state, cur).next];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const n = getNode(state, id);
+    if (n.type === 'shop') return true;
+    stack.push(...n.next);
+  }
+  return false;
+}
+
+const goldValue = (state: RunState): number => (shopAhead(state) ? GOLD_VALUE : 0);
+
+type Change = (deck: DeckEntry[], slot: number) => DeckEntry[];
+
+function changeFor(ctx: Ctx, state: RunState, op: CardOp, amountMs: number): Change {
+  const { content } = ctx;
+  return (d, i) => {
+    switch (op) {
+      case 'removeCard':
+        d.splice(i, 1);
+        return d;
+      case 'transformCard': {
+        const c = drawCard(ctx.rng, state.characterId, {}, new Set([instanceCardId(d[i]!)]), content);
+        if (c) d[i] = c;
+        return d;
+      } // a single sample: changeGain averages several for a transform
+      case 'upgradeCard':
+        if (!isUpgraded(d[i]!)) d[i] = upgradeInstance(d[i]!, content);
+        return d;
+      case 'duplicateCard':
+        d.splice(i + 1, 0, d[i]!);
+        return d;
+      case 'changeDuration':
+        d[i] = changeInstanceDuration(d[i]!, amountMs, content);
+        return d;
+    }
+  };
+}
+
+/** Practice gain of the best (or, for random targets, the average) slot for a deck change. */
+function changeGain(ctx: Ctx, state: RunState, slots: readonly number[], change: Change, mode: 'choose' | 'random', transform = false): number {
+  if (slots.length === 0) return 0;
+  const panel = panelFor(state, ctx.content);
+  const base = practiceOfCurrent(ctx, state.deck, panel);
+  const gains: number[] = [];
+  const seen = new Set<string>();
+  for (const slot of slots) {
+    const k = instanceKey(state.deck[slot]!);
+    if (mode === 'choose' && seen.has(k)) continue;
+    seen.add(k);
+    const samples = transform ? 3 : 1;
+    let g = 0;
+    for (let k = 0; k < samples; k++) g += practiceScore(change([...state.deck], slot), panel, ctx.content, ctx.extras) - base;
+    gains.push(g / samples);
+  }
+  return mode === 'choose' ? Math.max(...gains) : gains.reduce((a, b) => a + b, 0) / gains.length;
+}
+
+/** Practice gain of adding a card at its best position. */
+function addGain(ctx: Ctx, state: RunState, card: string): number {
+  const panel = panelFor(state, ctx.content);
+  return bestInsertion(ctx, state.deck, card, panel).score - practiceOfCurrent(ctx, state.deck, panel);
+}
+
+/** Practice gain of the player's permanent extras changing. */
+function extrasGain(ctx: Ctx, state: RunState, extras: CombatantExtras): number {
+  const panel = panelFor(state, ctx.content);
+  return practiceScore(state.deck, panel, ctx.content, extras) - practiceOfCurrent(ctx, state.deck, panel);
+}
+
+/** Expected health lost, and the share of losses, of a fight of `kind` now (simulated against the panel). */
+function fightRisk(ctx: Ctx, state: RunState, kind: 'normal' | 'elite', enemyBonus: StartingBonus | undefined): { lost: number; lossShare: number } {
+  const { content } = ctx;
+  const row = Math.min((lastRow(state) ?? 1), content.rules.run.tierRows.late.to);
+  const pool = enemiesOnFloor(state.floor, content).filter((e) =>
+    kind === 'elite' ? e.kind === 'elite' : e.kind === 'normal' && e.tier === tierForRow(row, content),
+  );
+  let lost = 0;
+  let losses = 0;
+  for (const enemy of pool) {
+    const b = enemyCombatant(enemy);
+    const r = simulateBattle(
+      {
+        seed: PRACTICE_SEED,
+        a: { deck: [...state.deck], health: state.health, maxHealth: state.maxHealth, ...ctx.extras },
+        b: { ...b, bonus: addBonus(b.bonus, enemyBonus, content) },
+      },
+      content,
+    );
+    if (r.winner === 'a') lost += state.health - finalHealth(r).a;
+    else losses++;
+  }
+  const wins = pool.length - losses;
+  return { lost: wins ? lost / wins : state.health, lossShare: losses / pool.length };
+}
+
+/** A rough value of a list of event effects for the player now, in health-equivalent units. */
+function effectsValue(ctx: Ctx, state: RunState, effects: readonly EventEffect[]): number {
+  const { content } = ctx;
+  const h = horizon(state, content);
+  const gv = goldValue(state);
+  let v = 0;
+  let health = state.health;
+  for (let i = 0; i < effects.length; i++) {
+    const e = effects[i]!;
+    switch (e.op) {
+      case 'heal': {
+        const healed = Math.min(e.amount, state.maxHealth - health);
+        v += healed * hpWeight(state, health); // judged at the health before the heal
+        health += healed;
+        break;
+      }
+      case 'loseHealth':
+        health -= e.amount;
+        v -= e.amount * hpWeight(state, health);
+        break;
+      case 'changeMaxHealth':
+        if (e.amount > 0) {
+          v += e.amount * (hpWeight(state, health) + 0.3);
+          health += e.amount;
+        } else {
+          const lost = Math.max(0, health - (state.maxHealth + e.amount));
+          health -= lost;
+          v -= lost * hpWeight(state, health) + -e.amount * 0.4;
+        }
+        break;
+      case 'gainGold':
+        v += e.amount * gv;
+        break;
+      case 'loseGold':
+        v -= e.amount * gv;
+        break;
+      case 'addCard':
+        v += addGain(ctx, state, e.card) * h;
+        break;
+      case 'addRandomCard': {
+        // One sampled offer: the best card of it.
+        const spec = { ...(e.rarity ? { rarity: e.rarity } : {}), ...(e.pool ? { pool: e.pool } : {}), ...(e.type ? { type: e.type } : {}) };
+        const offer = new Set<string>();
+        for (let k = 0; k < (e.choiceOf ?? 1); k++) {
+          const c = drawCard(ctx.rng, state.characterId, spec, offer, content);
+          if (c) offer.add(c);
+        }
+        const best = Math.max(...[...offer].map((c) => addGain(ctx, state, c)));
+        v += (e.count ?? 1) * (offer.size ? best : 0) * h;
+        break;
+      }
+      case 'removeCard':
+      case 'upgradeCard':
+      case 'duplicateCard':
+      case 'transformCard':
+      case 'changeDuration': {
+        if (e.mode === 'same') break; // folded into the effect it follows
+        // Fold the "same" effects that follow into one change of the slot.
+        const changes: Change[] = [changeFor(ctx, state, e.op, e.op === 'changeDuration' ? e.amountMs : 0)];
+        for (let j = i + 1; j < effects.length; j++) {
+          const f = effects[j]!;
+          if (!('mode' in f) || f.mode !== 'same') break;
+          changes.push(changeFor(ctx, state, f.op as CardOp, f.op === 'changeDuration' ? f.amountMs : 0));
+        }
+        const change: Change = (d, slot) => {
+          // Only removal changes the slot's position; the others keep the card at `slot`.
+          for (const c of changes) d = c(d, slot);
+          return d;
+        };
+        const slots = eligibleSlots(state.deck, e.op, e.filter, [], content);
+        const count = 'count' in e ? (e.count ?? 1) : 1;
+        v += changeGain(ctx, state, slots, change, e.mode, e.op === 'transformCard') * Math.min(count, slots.length) * h;
+        break;
+      }
+      case 'startingBonus': {
+        const { op: _op, ...bonus } = e;
+        v += extrasGain(ctx, state, { ...ctx.extras, bonus: addBonus(ctx.extras.bonus, bonus, content) }) * h;
+        break;
+      }
+      case 'changeReload': {
+        const reloadMs = Math.max(content.rules.minReloadMs, (ctx.extras.reloadMs ?? content.rules.reloadMs) + e.amountMs);
+        v += extrasGain(ctx, state, { ...ctx.extras, reloadMs }) * h;
+        break;
+      }
+      case 'chance':
+        v += e.outcomes.reduce((t, o) => t + (o.weight / 100) * effectsValue(ctx, { ...state, health }, o.effects), 0);
+        break;
+      case 'fight': {
+        const { lost, lossShare } = fightRisk(ctx, { ...state, health }, e.kind, e.enemyBonus);
+        const after = { ...state, health: Math.max(1, health - Math.round(lost)) };
+        const rewards =
+          (e.standardRewards ? (e.kind === 'elite' ? 2 : 1) * h + (e.kind === 'elite' ? 40 : 20) * gv : 0) +
+          effectsValue(ctx, after, e.onWin ?? []);
+        v += -lossShare * DEATH_COST + (1 - lossShare) * (rewards - lost * hpWeight(state, after.health));
+        health = after.health;
+        break;
+      }
+    }
+  }
+  return v;
+}
+
+/** The sensible bot's best shop purchase now (card or removal), or null to leave. */
+function shopChoice(ctx: Ctx, state: RunState): { action: RunAction; deck?: DeckEntry[]; score: number; kind: 'card' | 'removal'; price: number } | null {
+  const { content } = ctx;
+  const v = shopView(state, content)!;
+  const panel = panelFor(state, content);
+  const current = practiceOfCurrent(ctx, state.deck, panel);
+  const h = horizon(state, content);
+  const gv = goldValue(state);
+  let best: ReturnType<typeof shopChoice> = null;
+  let bestValue = 0;
+  for (const it of v.items) {
+    if (!it.canBuy) continue;
+    const r = bestInsertion(ctx, state.deck, it.cardId, panel);
+    const gain = r.score - current;
+    const value = gain * h - it.price * gv;
+    if (gain >= MIN_GAIN && value > bestValue) {
+      bestValue = value;
+      best = { action: { type: 'buyCard', index: it.index }, deck: r.deck, score: r.score, kind: 'card', price: it.price };
+    }
+  }
+  if (v.removal.canBuy && state.deck.length >= 2) {
+    const seen = new Set<string>();
+    state.deck.forEach((e, i) => {
+      if (seen.has(instanceKey(e))) return;
+      seen.add(instanceKey(e));
+      const sc = practiceScore(state.deck.filter((_, j) => j !== i), panel, content, ctx.extras);
+      const gain = sc - current;
+      const value = gain * h - v.removal.price * gv;
+      if (gain >= MIN_GAIN && value > bestValue) {
+        bestValue = value;
+        best = { action: { type: 'buyRemoval', index: i }, score: sc, kind: 'removal', price: v.removal.price };
+      }
+    });
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------------------
 // Playing a run
 // ---------------------------------------------------------------------------
 
 export interface PickRecord {
-  /** The cards offered (opening draft or reward). */
+  /** The cards offered (opening draft, reward or event offer). */
   offer: string[];
   /** The card taken, or null for a skip. */
   taken: string | null;
 }
 
 export interface FightSummary {
+  floor: number;
   row: number;
   nodeType: 'combat' | 'elite' | 'boss';
+  /** The event that started the fight, or null for a fight node. */
+  eventId: string | null;
   enemyId: string;
   healthBefore: number;
   healthAfter: number;
   won: boolean;
   endMs: number;
   /** The deck, in order, used in this fight. */
-  deck: string[];
+  deck: DeckEntry[];
 }
 
 export interface RunSummary {
@@ -277,10 +607,25 @@ export interface RunSummary {
   character: CharacterId;
   bot: BotName;
   victory: boolean;
+  /** The floor the run ended on. */
+  floor: number;
   fights: FightSummary[];
   picks: PickRecord[];
-  finalDeck: string[];
-  rests: { healed: number; removed: number };
+  finalDeck: DeckEntry[];
+  /** Gold at the end (a won boss's gold included), and gold unspent when the run reached the boss or died. */
+  gold: number;
+  goldUnspent: number;
+  rests: { healed: number; upgraded: number };
+  shops: { visits: number; cardsBought: number; removals: number; spent: number; bought: string[] };
+  /** Each event seen and the choice taken. */
+  events: { id: string; choice: number }[];
+  /** Card rewards offered after fights (the last boss's excluded) and how many were skipped. */
+  rewards: { offered: number; skipped: number };
+  /** Upgraded cards in the final deck (rest sites, events and duplicates of upgraded cards). */
+  upgradedAtEnd: number;
+  /** The permanent extras at the end. */
+  bonus: StartingBonus;
+  reloadMs: number;
 }
 
 const BOT_STREAM = 9_000_000;
@@ -289,55 +634,84 @@ interface Ctx {
   content: Content;
   rng: Rng;
   bot: BotName;
+  /** The player's extras (starting bonus, reload) for practice fights; refreshed each decision. */
+  extras: CombatantExtras;
   /** Cached practice score of the current deck order (sensible), keyed by the panel. */
   cache: { deck: string; panel: string; score: number } | null;
 }
 
-function practiceOfCurrent(ctx: Ctx, deck: readonly string[], panel: readonly EnemyDef[]): number {
-  const dk = deck.join(',');
+function practiceOfCurrent(ctx: Ctx, deck: readonly DeckEntry[], panel: readonly EnemyDef[]): number {
+  const dk = keyOf(deck) + JSON.stringify(ctx.extras);
   const pk = panel.map((e) => e.id).join(',');
   if (ctx.cache && ctx.cache.deck === dk && ctx.cache.panel === pk) return ctx.cache.score;
-  const score = practiceScore(deck, panel, ctx.content);
+  const score = practiceScore(deck, panel, ctx.content, ctx.extras);
   ctx.cache = { deck: dk, panel: pk, score };
   return score;
 }
 
+function remember(ctx: Ctx, deck: readonly DeckEntry[], panel: readonly EnemyDef[], score: number): void {
+  ctx.cache = { deck: keyOf(deck) + JSON.stringify(ctx.extras), panel: panel.map((e) => e.id).join(','), score };
+}
+
 /** The sensible bot's pick from an offer: { deck } in its chosen order, or null to skip. */
-function sensiblePick(ctx: Ctx, state: RunState, offer: readonly string[], mayskip: boolean): { index: number | null; deck: string[] } {
+function sensiblePick(ctx: Ctx, state: RunState, offer: readonly string[], mayskip: boolean): { index: number | null; deck: DeckEntry[] } {
   const panel = panelFor(state, ctx.content);
   let bestIndex: number | null = null;
-  let bestDeck = state.deck;
+  let bestDeck: DeckEntry[] = state.deck;
   let bestScore = -Infinity;
   if (mayskip && state.deck.length > 0) {
     bestScore = practiceOfCurrent(ctx, state.deck, panel) + 1; // a small bias towards a short deck
   }
   offer.forEach((card, i) => {
     if (offer.indexOf(card) !== i) return;
-    const r = bestInsertion(state.deck, card, panel, ctx.rng, ctx.content);
+    const r = bestInsertion(ctx, state.deck, card, panel);
     if (r.score > bestScore) {
       bestIndex = i;
       bestDeck = r.deck;
       bestScore = r.score;
     }
   });
-  const improved = improveOrder(bestDeck, panel, ctx.rng, 10, ctx.content, bestScore);
-  ctx.cache = { deck: improved.deck.join(','), panel: panel.map((e) => e.id).join(','), score: improved.score };
+  const improved = improveOrder(ctx, bestDeck, panel, 10, bestScore);
+  remember(ctx, improved.deck, panel, improved.score);
   return { index: bestIndex, deck: improved.deck };
 }
 
 /** For the "ordered" bot: follow a pick with a reorder by forecastPass. */
-function withOrder(ctx: Ctx, deckAfter: string[], actions: RunAction[]): RunAction[] {
+function withOrder(ctx: Ctx, deckAfter: DeckEntry[], actions: RunAction[]): RunAction[] {
   if (ctx.bot !== 'ordered') return actions;
   return [...actions, { type: 'reorderDeck', deck: forecastOrder(deckAfter, ctx.rng, 40, ctx.content) }];
 }
 
+/** The best deck slot for a change (by practice score of the changed deck), or the first if none scores. */
+function bestSlot(ctx: Ctx, state: RunState, slots: readonly number[], change: (deck: DeckEntry[], slot: number) => DeckEntry[]): number {
+  const panel = panelFor(state, ctx.content);
+  let best = slots[0]!;
+  let bestScore = -Infinity;
+  const seen = new Set<string>();
+  for (const slot of slots) {
+    const k = instanceKey(state.deck[slot]!);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const s = practiceScore(change([...state.deck], slot), panel, ctx.content, ctx.extras);
+    if (s > bestScore) {
+      best = slot;
+      bestScore = s;
+    }
+  }
+  return best;
+}
+
+type Rec = { picks: PickRecord[]; rests: RunSummary['rests']; shops: RunSummary['shops']; events: RunSummary['events']; goldAtBoss: number | null; rewardsOffered: number; rewardsSkipped: number };
+
 /** The bot's next action(s). Returns the action list to apply in order. */
-function decide(ctx: Ctx, state: RunState, rec: { picks: PickRecord[]; rests: RunSummary['rests'] }): RunAction[] {
+function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
   const { content, bot } = ctx;
+  ctx.extras = playerExtras(state, content);
+  const sensible = bot === 'sensible';
   switch (state.phase) {
     case 'draft': {
       const offer = state.draftOffers[state.deck.length]!;
-      if (bot !== 'sensible') {
+      if (!sensible) {
         rec.picks.push({ offer: [...offer], taken: offer[0]! });
         return withOrder(ctx, [...state.deck, offer[0]!], [{ type: 'draftPick', index: 0 }]);
       }
@@ -348,63 +722,132 @@ function decide(ctx: Ctx, state: RunState, rec: { picks: PickRecord[]; rests: Ru
     }
     case 'map': {
       const options = selectableNodes(state);
-      if (bot !== 'sensible') return [{ type: 'chooseNode', nodeId: options[nextInt(ctx.rng, options.length)]! }];
-      return [{ type: 'chooseNode', nodeId: chooseNodeSensible(state) }];
+      const nodeId = sensible ? chooseNodeSensible(state) : options[nextInt(ctx.rng, options.length)]!;
+      if (getNode(state, nodeId).type === 'shop') rec.shops.visits++;
+      return [{ type: 'chooseNode', nodeId }];
     }
     case 'encounter':
+      if (getNode(state, state.path[state.path.length - 1]!).type === 'boss') rec.goldAtBoss = state.gold;
       return [{ type: 'startFight' }];
     case 'fight':
       return [{ type: 'finishFight' }];
     case 'reward': {
       const offer = state.reward!.offer;
       const atBoss = getNode(state, state.reward!.nodeId).type === 'boss';
-      if (atBoss) {
+      if (atBoss && state.floor >= content.rules.run.floors) {
         rec.picks.push({ offer: [...offer], taken: null });
         return [{ type: 'skipReward' }];
       }
-      if (bot !== 'sensible') {
+      rec.rewardsOffered++;
+      if (!sensible) {
         rec.picks.push({ offer: [...offer], taken: offer[0]! });
         return withOrder(ctx, [...state.deck, offer[0]!], [{ type: 'takeReward', index: 0 }]);
       }
       const { index, deck } = sensiblePick(ctx, state, offer, true);
       rec.picks.push({ offer: [...offer], taken: index === null ? null : offer[index]! });
+      if (index === null) rec.rewardsSkipped++;
       return index === null
         ? [{ type: 'skipReward' }, { type: 'reorderDeck', deck }]
         : [{ type: 'takeReward', index }, { type: 'reorderDeck', deck }];
     }
     case 'rest': {
+      // Heal, or upgrade the card whose upgrade gains most, whichever is worth more (see Valuation).
       const heal = restHealAmount(state, content);
-      if (bot !== 'sensible' || !canRemoveCard(state) || state.health < state.maxHealth * 0.7 || heal >= 15) {
+      const slots = upgradeableSlots(state);
+      let upgrade: { slot: number; value: number } | null = null;
+      if (sensible && slots.length > 0) {
+        const up: Change = (d, i) => ((d[i] = upgradeInstance(d[i]!, content)), d);
+        const slot = bestSlot(ctx, state, slots, up);
+        upgrade = { slot, value: changeGain(ctx, state, [slot], up, 'choose') * horizon(state, content) };
+      }
+      const healValue = heal * hpWeight(state, state.health) * (panelFor(state, content).length === 1 ? 1.3 : 1);
+      if (!upgrade || healValue >= upgrade.value) {
         rec.rests.healed++;
         return [{ type: 'restHeal' }];
       }
-      const panel = panelFor(state, content);
-      const current = practiceOfCurrent(ctx, state.deck, panel);
-      let bestSlot = -1;
-      let bestScore = current + 2; // removing must clearly help
-      let bestDeck: string[] = state.deck;
-      if (state.deck.length >= 5) {
-        const seen = new Set<string>();
-        state.deck.forEach((card, slot) => {
-          if (seen.has(card)) return;
-          seen.add(card);
-          const without = state.deck.filter((_, j) => j !== slot);
-          const s = practiceScore(without, panel, content);
-          if (s > bestScore) {
-            bestSlot = slot;
-            bestScore = s;
-            bestDeck = without;
-          }
-        });
-      }
-      if (bestSlot < 0) {
-        rec.rests.healed++;
-        return [{ type: 'restHeal' }];
-      }
-      rec.rests.removed++;
-      ctx.cache = { deck: bestDeck.join(','), panel: panel.map((e) => e.id).join(','), score: bestScore };
-      return [{ type: 'restRemove', index: bestSlot }];
+      rec.rests.upgraded++;
+      return [{ type: 'restUpgrade', index: upgrade.slot }];
     }
+    case 'shop': {
+      if (!sensible) return [{ type: 'leaveShop' }];
+      const c = shopChoice(ctx, state);
+      if (!c) return [{ type: 'leaveShop' }];
+      const panel = panelFor(state, content);
+      rec.shops.spent += c.price;
+      if (c.kind === 'removal') {
+        rec.shops.removals++;
+        return [c.action];
+      }
+      const v = shopView(state, content)!;
+      const item = v.items[(c.action as { index: number }).index]!;
+      rec.shops.cardsBought++;
+      rec.shops.bought.push(item.cardId);
+      rec.picks.push({ offer: v.items.filter((i) => !i.bought).map((i) => i.cardId), taken: item.cardId });
+      remember(ctx, c.deck!, panel, c.score);
+      return [c.action, { type: 'reorderDeck', deck: c.deck! }];
+    }
+    case 'event': {
+      const ev = currentEvent(state, content)!;
+      if (ev.chosen === null) {
+        const ok = ev.choices.filter((c) => c.available);
+        let pick = ok[0]!.index;
+        if (sensible) {
+          let bestV = -Infinity;
+          for (const c of ok) {
+            const effects = ev.event.choices[c.index]!.effects;
+            // On a tie, prefer the choice that does nothing.
+            const val = effectsValue(ctx, state, effects) + (effects.length === 0 ? 0.01 : 0);
+            if (val > bestV) {
+              bestV = val;
+              pick = c.index;
+            }
+          }
+        }
+        rec.events.push({ id: ev.event.id, choice: pick });
+        return [{ type: 'chooseEventOption', index: pick }];
+      }
+      if (ev.done) return [{ type: 'leaveEvent' }];
+      const step = ev.step!;
+      if (step.kind === 'fight') return [{ type: 'startFight' }];
+      if (step.kind === 'takeCard') {
+        const offer = pendingCardOffer(state)!.offer;
+        if (!sensible) {
+          rec.picks.push({ offer, taken: offer[0]! });
+          return [{ type: 'takeEventCard', index: 0 }];
+        }
+        const { index, deck } = sensiblePick(ctx, state, offer, false);
+        const i = index ?? 0;
+        rec.picks.push({ offer, taken: offer[i]! });
+        // The card goes to the end; reorder afterwards (only when the order kept the same cards).
+        const after = [...state.deck, offer[i]!];
+        const sameCards = keyOf([...after].sort((x, y) => instanceKey(x).localeCompare(instanceKey(y)))) === keyOf([...deck].sort((x, y) => instanceKey(x).localeCompare(instanceKey(y))));
+        return sameCards ? [{ type: 'takeEventCard', index: i }, { type: 'reorderDeck', deck }] : [{ type: 'takeEventCard', index: i }];
+      }
+      const choice = pendingCardChoice(state, content)!;
+      if (!sensible) return [{ type: 'pickEventCard', index: choice.eligible[0]! }];
+      const change = (d: DeckEntry[], i: number): DeckEntry[] => {
+        switch (choice.op) {
+          case 'removeCard':
+          case 'transformCard':
+            d.splice(i, 1);
+            return d;
+          case 'upgradeCard':
+            d[i] = upgradeInstance(d[i]!, content);
+            return d;
+          case 'duplicateCard':
+            d.splice(i + 1, 0, d[i]!);
+            return d;
+          case 'changeDuration':
+            d[i] = changeInstanceDuration(d[i]!, choice.amountMs ?? 0, content);
+            return d;
+        }
+      };
+      // A removal of the last fitting card may leave too few to judge; any eligible slot is legal.
+      const slot = choice.op === 'removeCard' && state.deck.length <= 1 ? choice.eligible[0]! : bestSlot(ctx, state, choice.eligible, change);
+      return [{ type: 'pickEventCard', index: slot }];
+    }
+    case 'floorCleared':
+      return [{ type: 'nextFloor' }];
     case 'over':
       return [];
   }
@@ -412,11 +855,19 @@ function decide(ctx: Ctx, state: RunState, rec: { picks: PickRecord[]; rests: Ru
 
 /** Play one whole run with a bot through the real run module. */
 export function playBotRun(seed: number, character: CharacterId, bot: BotName, content: Content = defaultContent): RunSummary {
-  const ctx: Ctx = { content, rng: createRng(seed, BOT_STREAM + { naive: 1, sensible: 2, ordered: 3 }[bot]), bot, cache: null };
-  const rec = { picks: [] as PickRecord[], rests: { healed: 0, removed: 0 } };
+  const ctx: Ctx = { content, rng: createRng(seed, BOT_STREAM + { naive: 1, sensible: 2, ordered: 3 }[bot]), bot, extras: {}, cache: null };
+  const rec = {
+    picks: [] as PickRecord[],
+    rests: { healed: 0, upgraded: 0 },
+    shops: { visits: 0, cardsBought: 0, removals: 0, spent: 0, bought: [] as string[] },
+    events: [] as RunSummary['events'],
+    goldAtBoss: null as number | null,
+    rewardsOffered: 0,
+    rewardsSkipped: 0,
+  };
   let state = createRun(seed, character, content);
   for (let guard = 0; state.phase !== 'over'; guard++) {
-    if (guard > 1000) throw new Error(`run ${seed}/${character}/${bot} did not end`);
+    if (guard > 3000) throw new Error(`run ${seed}/${character}/${bot} did not end`);
     for (const action of decide(ctx, state, rec)) state = applyAction(state, action, content);
   }
   return {
@@ -424,9 +875,12 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
     character,
     bot,
     victory: state.outcome === 'victory',
+    floor: state.floor,
     fights: state.history.map((f) => ({
+      floor: f.floor,
       row: f.row,
       nodeType: f.nodeType,
+      eventId: f.eventId,
       enemyId: f.enemyId,
       healthBefore: f.healthBefore,
       healthAfter: f.healthAfter,
@@ -436,7 +890,15 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
     })),
     picks: rec.picks,
     finalDeck: [...state.deck],
+    gold: state.gold,
+    goldUnspent: rec.goldAtBoss ?? state.gold,
     rests: rec.rests,
+    shops: rec.shops,
+    events: rec.events,
+    rewards: { offered: rec.rewardsOffered, skipped: rec.rewardsSkipped },
+    upgradedAtEnd: state.deck.filter((e) => isUpgraded(e)).length,
+    bonus: { ...state.bonus },
+    reloadMs: state.reloadMs,
   };
 }
 
@@ -444,3 +906,6 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
 export function runSeed(firstSeed: number, i: number): number {
   return (firstSeed + i * 2654435761) >>> 0;
 }
+
+/** The base card id of a deck entry (for reports). */
+export const cardIdOf = instanceCardId;

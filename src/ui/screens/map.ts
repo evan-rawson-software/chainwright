@@ -92,7 +92,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
   const legend = h(
     'ul',
     { class: 'legend', attrs: { 'aria-label': 'Node types' } },
-    ...(['combat', 'elite', 'rest', 'boss'] as const).map((t) =>
+    ...(['combat', 'elite', 'rest', 'event', 'shop', 'boss'] as const).map((t) =>
       h('li', { class: 'legend__item' }, h('span', { class: `legend__dot mapnode--${t}`, attrs: { 'aria-hidden': 'true' } }), t === 'rest' ? 'Rest site' : nodeTypeWord(t)),
     ),
   );
@@ -106,7 +106,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
 
   root.append(
     app.header(
-      'Floor 1 · Choose your next stop',
+      `Floor ${app.run!.floor} · Choose your next stop`,
       null,
       h('button', { class: 'btn', text: 'Abandon run', attrs: { type: 'button' }, on: { click: () => void app.abandon() } }),
     ),

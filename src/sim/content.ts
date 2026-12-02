@@ -140,7 +140,59 @@ function checkCard(c: unknown, i: number, rules: Rules | null, errors: string[])
     return;
   }
   const p = isStr(c.id) ? `card "${c.id}"` : path;
-  checkKeys(c, ['id', 'name', 'owner', 'rarity', 'type', 'cost', 'durationMs', 'text', 'spendLimit', 'effect', 'conditional'], p, errors);
+  const before = errors.length;
+  checkCardBody(c, p, rules, errors, true);
+  // DESIGN.md 2.10: every card has exactly one upgrade. Check it only once the base card is sound.
+  if (errors.length === before) checkUpgrade(c, p, rules, errors);
+}
+
+/** The fields an upgrade may change (plus text, which it always states in full). */
+const UPGRADE_FIELDS = ['cost', 'durationMs', 'spendLimit', 'effect', 'conditional'] as const;
+
+function checkUpgrade(c: Rec, p: string, rules: Rules | null, errors: string[]): void {
+  const up = c.upgrade;
+  const u = `${p}.upgrade`;
+  if (up === undefined) {
+    errors.push(`${u}: required (every card has exactly one upgrade)`);
+    return;
+  }
+  if (!isRec(up)) {
+    errors.push(`${u}: expected an object`);
+    return;
+  }
+  const before = errors.length;
+  checkKeys(up, [...UPGRADE_FIELDS, 'text'], u, errors);
+  if (!isStr(up.text)) errors.push(`${u}.text: required (the full upgraded text)`);
+  const same = (k: string): boolean => JSON.stringify(up[k]) === JSON.stringify(c[k]);
+  for (const k of UPGRADE_FIELDS) {
+    if (up[k] !== undefined && same(k)) errors.push(`${u}.${k}: same as the base card (list only what changes)`);
+  }
+  if (!UPGRADE_FIELDS.some((k) => up[k] !== undefined)) {
+    errors.push(`${u}: changes nothing (needs at least one of ${UPGRADE_FIELDS.join(', ')})`);
+  }
+  if (up.cost !== undefined && (up.cost === 'all') !== (c.cost === 'all')) {
+    errors.push(`${u}.cost: cannot change to or from "all"`);
+  }
+  if (up.conditional !== undefined) {
+    const base = c.conditional;
+    const cond = isRec(up.conditional) ? up.conditional.condition : undefined;
+    if (!isRec(base)) errors.push(`${u}.conditional: the base card has no conditional line (an upgrade never adds a keyword)`);
+    else if (isRec(cond) && isRec(base.condition)) {
+      // Same keyword; only an energy threshold may change.
+      const keyOf = (x: Rec): string => JSON.stringify({ ...x, amount: x.kind === 'energyAtLeast' ? 0 : x.amount });
+      if (keyOf(cond) !== keyOf(base.condition)) errors.push(`${u}.conditional.condition: must keep the base card's keyword`);
+    }
+  }
+  if (errors.length !== before) return;
+  // The upgraded card must be a valid card in its own right.
+  const merged: Rec = { ...c, ...up };
+  delete merged.upgrade;
+  checkCardBody(merged, u, rules, errors, false);
+}
+
+function checkCardBody(c: Rec, p: string, rules: Rules | null, errors: string[], allowUpgrade: boolean): void {
+  const keys = ['id', 'name', 'owner', 'rarity', 'type', 'cost', 'durationMs', 'text', 'spendLimit', 'effect', 'conditional'];
+  checkKeys(c, allowUpgrade ? [...keys, 'upgrade'] : keys, p, errors);
   if (!isStr(c.id) || !ID_RE.test(c.id)) errors.push(`${p}.id: must be kebab-case`);
   if (!isStr(c.name)) errors.push(`${p}.name: required`);
   if (!isOneOf(OWNERS, c.owner)) errors.push(`${p}.owner: must be one of ${OWNERS.join(', ')}`);
@@ -222,7 +274,19 @@ function checkRowRange(v: unknown, path: string, rows: number, errors: string[])
   return true;
 }
 
-/** rules.run (DESIGN.md 5.1). */
+function checkIntRange(v: unknown, path: string, errors: string[]): void {
+  if (!isRec(v) || !isNonNegInt(v.min) || !isNonNegInt(v.max) || v.min > v.max) {
+    errors.push(`${path}: expected {min, max} with 0 <= min <= max`);
+    return;
+  }
+  checkKeys(v, ['min', 'max'], path, errors);
+}
+
+const NODE_WEIGHT_KEYS = ['combat', 'event', 'elite', 'rest', 'shop'] as const;
+/** The most floors a run may have (keeps per-node seed streams apart; see src/run/streams.ts). */
+export const MAX_FLOORS = 4;
+
+/** rules.run (DESIGN.md 5.1 and 5.2). */
 function checkRunRules(r: unknown, errors: string[]): void {
   const p = 'rules.run';
   if (!isRec(r)) {
@@ -231,10 +295,15 @@ function checkRunRules(r: unknown, errors: string[]): void {
   }
   checkKeys(
     r,
-    ['rows', 'lanes', 'minNodesPerRow', 'maxNodesPerRow', 'nodeWeights', 'eliteRows', 'restRows', 'minElites', 'minRests', 'tierRows', 'restHealPercent', 'rewardRarityWeights'],
+    [
+      'floors', 'rows', 'lanes', 'minNodesPerRow', 'maxNodesPerRow', 'nodeWeights', 'eliteRows', 'restRows', 'shopRows',
+      'eventRows', 'minElites', 'minRests', 'minEvents', 'minShops', 'tierRows', 'restHealPercent', 'rewardRarityWeights',
+      'startingGold', 'gold', 'shop',
+    ],
     p,
     errors,
   );
+  if (!isPosInt(r.floors) || r.floors > MAX_FLOORS) errors.push(`${p}.floors: must be an integer 1..${MAX_FLOORS}`);
   const rows = isInt(r.rows) && r.rows >= 4 && r.rows <= 100 ? r.rows : 0;
   if (!rows) errors.push(`${p}.rows: must be an integer 4..100`);
   if (!isPosInt(r.lanes) || r.lanes > 100) errors.push(`${p}.lanes: must be an integer 1..100`);
@@ -246,13 +315,15 @@ function checkRunRules(r: unknown, errors: string[]): void {
     }
   }
   const nw = r.nodeWeights;
-  if (!isRec(nw) || !isNonNegInt(nw.combat) || !isNonNegInt(nw.elite) || !isNonNegInt(nw.rest) || nw.combat <= 0) {
-    errors.push(`${p}.nodeWeights: need non-negative integers combat (positive), elite, rest`);
-  } else checkKeys(nw, ['combat', 'elite', 'rest'], `${p}.nodeWeights`, errors);
+  if (!isRec(nw) || !NODE_WEIGHT_KEYS.every((k) => isNonNegInt(nw[k])) || !isPosInt(nw.combat)) {
+    errors.push(`${p}.nodeWeights: need non-negative integers ${NODE_WEIGHT_KEYS.join(', ')} (combat positive)`);
+  } else checkKeys(nw, NODE_WEIGHT_KEYS, `${p}.nodeWeights`, errors);
   if (rows) {
-    // The first row is all combat and the last all rest sites, so elites and rests live in between.
-    if (checkRowRange(r.eliteRows, `${p}.eliteRows`, rows - 1, errors) && r.eliteRows.from < 2) {
-      errors.push(`${p}.eliteRows: must be within rows 2..rows-1`);
+    // The first row is all combat and the last all rest sites, so the other types live in between.
+    for (const k of ['eliteRows', 'shopRows', 'eventRows'] as const) {
+      if (checkRowRange(r[k], `${p}.${k}`, rows - 1, errors) && r[k].from < 2) {
+        errors.push(`${p}.${k}: must be within rows 2..rows-1`);
+      }
     }
     // A rest site next to the last row (all rest sites) would connect two rest sites.
     if (checkRowRange(r.restRows, `${p}.restRows`, rows - 2, errors) && r.restRows.from < 2) {
@@ -273,8 +344,9 @@ function checkRunRules(r: unknown, errors: string[]): void {
       }
     }
   }
-  if (!isNonNegInt(r.minElites)) errors.push(`${p}.minElites: must be a non-negative integer`);
-  if (!isNonNegInt(r.minRests)) errors.push(`${p}.minRests: must be a non-negative integer`);
+  for (const k of ['minElites', 'minRests', 'minEvents', 'minShops'] as const) {
+    if (!isNonNegInt(r[k])) errors.push(`${p}.${k}: must be a non-negative integer`);
+  }
   if (!isInt(r.restHealPercent) || r.restHealPercent < 0 || r.restHealPercent > 100) {
     errors.push(`${p}.restHealPercent: must be an integer 0..100`);
   }
@@ -283,6 +355,25 @@ function checkRunRules(r: unknown, errors: string[]): void {
   else {
     checkKeys(rw, ['combat', 'elite', 'boss'], `${p}.rewardRarityWeights`, errors);
     for (const k of ['combat', 'elite', 'boss']) checkRarityWeights(rw[k], `${p}.rewardRarityWeights.${k}`, errors);
+  }
+  if (!isNonNegInt(r.startingGold)) errors.push(`${p}.startingGold: must be a non-negative integer`);
+  const g = r.gold;
+  if (!isRec(g)) errors.push(`${p}.gold: expected an object`);
+  else {
+    checkKeys(g, ['combat', 'elite', 'boss'], `${p}.gold`, errors);
+    for (const k of ['combat', 'elite', 'boss']) checkIntRange(g[k], `${p}.gold.${k}`, errors);
+  }
+  const sh = r.shop;
+  if (!isRec(sh)) errors.push(`${p}.shop: expected an object`);
+  else {
+    checkKeys(sh, ['characterCards', 'neutralCards', 'rarityWeights', 'prices', 'removalPrice', 'removalPriceStep'], `${p}.shop`, errors);
+    for (const k of ['characterCards', 'neutralCards', 'removalPrice', 'removalPriceStep'] as const) {
+      if (!isNonNegInt(sh[k])) errors.push(`${p}.shop.${k}: must be a non-negative integer`);
+    }
+    checkRarityWeights(sh.rarityWeights, `${p}.shop.rarityWeights`, errors);
+    const pr = sh.prices;
+    if (!isRec(pr) || !RARITIES.every((k) => isNonNegInt(pr[k]))) errors.push(`${p}.shop.prices: need non-negative integers common, uncommon, rare`);
+    else checkKeys(pr, RARITIES, `${p}.shop.prices`, errors);
   }
 }
 
@@ -299,15 +390,20 @@ function checkRules(r: unknown, errors: string[]): r is Rules {
     ['reloadMs', isNonNegInt],
     ['pulseMs', isPosInt],
     ['blockDecay', isNonNegInt],
+    ['poisonDecay', isPosInt],
     ['overtimeStartMs', isNonNegInt],
     ['safetyStopMs', isPosInt],
     ['minDurationMs', isPosInt],
     ['durationStepMs', isPosInt],
+    ['minReloadMs', isPosInt],
     ['statCap', isPosInt],
   ];
   checkKeys(r, [...ints.map(([k]) => k), 'draft', 'run'], 'rules', errors);
   checkRunRules(r.run, errors);
   for (const [k, pred] of ints) if (!pred(r[k])) errors.push(`rules.${k}: invalid`);
+  if (isPosInt(r.minReloadMs) && isNonNegInt(r.reloadMs) && r.reloadMs < r.minReloadMs) {
+    errors.push('rules.reloadMs: must be at least rules.minReloadMs');
+  }
   // Capped energy (statCap points in units) must fit a signed 32-bit integer (DESIGN.md 2.8).
   if (isPosInt(r.statCap) && isPosInt(r.energyUnitsPerEnergy) && r.statCap * r.energyUnitsPerEnergy > 0x7fffffff) {
     errors.push('rules.statCap: statCap * energyUnitsPerEnergy must fit a 32-bit integer');
@@ -374,7 +470,8 @@ export function validateContent(raw: RawContent): ValidationResult<Content> {
       errors.push(`${p}: expected an object`);
       return;
     }
-    checkKeys(e, ['id', 'name', 'kind', 'tier', 'health', 'plan', 'deck', 'bonus'], p, errors);
+    checkKeys(e, ['id', 'name', 'kind', 'tier', 'health', 'plan', 'deck', 'bonus', 'floor'], p, errors);
+    if (e.floor !== undefined && !(isPosInt(e.floor) && e.floor <= MAX_FLOORS)) errors.push(`${p}.floor: must be an integer 1..${MAX_FLOORS}`);
     if (!isOneOf(ENEMY_KINDS, e.kind)) errors.push(`${p}.kind: must be one of ${ENEMY_KINDS.join(', ')}`);
     else if (e.kind === 'normal' && !isOneOf(ENEMY_TIERS, e.tier)) {
       errors.push(`${p}.tier: a normal enemy needs a tier (${ENEMY_TIERS.join(', ')})`);
@@ -395,13 +492,19 @@ export function validateContent(raw: RawContent): ValidationResult<Content> {
     }
   });
 
-  // A run needs two enemies per tier and two elites (never the same enemy twice in a row) and a boss.
+  // Each floor of a run needs two enemies per tier and two elites (never the same enemy twice in a
+  // row) and a boss. An enemy without a floor is on floor 1.
   const countOf = (pred: (e: Rec) => boolean): number => enemies.filter((e: unknown) => isRec(e) && pred(e)).length;
-  for (const t of ENEMY_TIERS) {
-    if (countOf((e) => e.kind === 'normal' && e.tier === t) < 2) errors.push(`enemies: need at least 2 normal enemies in tier "${t}"`);
+  const floors = rules ? rules.run.floors : 1;
+  for (let f = 1; f <= floors; f++) {
+    const on = (e: Rec): boolean => (e.floor ?? 1) === f;
+    const where = floors > 1 || f > 1 ? ` on floor ${f}` : '';
+    for (const t of ENEMY_TIERS) {
+      if (countOf((e) => on(e) && e.kind === 'normal' && e.tier === t) < 2) errors.push(`enemies: need at least 2 normal enemies in tier "${t}"${where}`);
+    }
+    if (countOf((e) => on(e) && e.kind === 'elite') < 2) errors.push(`enemies: need at least 2 elites${where}`);
+    if (countOf((e) => on(e) && e.kind === 'boss') < 1) errors.push(`enemies: need at least 1 boss${where}`);
   }
-  if (countOf((e) => e.kind === 'elite') < 2) errors.push('enemies: need at least 2 elites');
-  if (countOf((e) => e.kind === 'boss') < 1) errors.push('enemies: need at least 1 boss');
 
   if (errors.length > 0) return { ok: false, errors };
 
@@ -459,40 +562,4 @@ export function getEnemy(id: string, content: Content = defaultContent): EnemyDe
 /** The cards a character can draft: their own cards, then the neutral cards, in content order. */
 export function cardPool(characterId: CharacterId, content: Content = defaultContent): CardDef[] {
   return content.cards.filter((c) => c.owner === characterId || c.owner === 'neutral');
-}
-
-/**
- * Check a deck: at least one card, every id known, and (when a character is given) every card
- * owned by that character or neutral. Never throws.
- */
-export function validateDeck(
-  deck: readonly string[],
-  characterId?: CharacterId,
-  content: Content = defaultContent,
-): ValidationResult<CardDef[]> {
-  const errors: string[] = [];
-  if (!Array.isArray(deck) || deck.length === 0) errors.push('deck: needs at least one card');
-  const out: CardDef[] = [];
-  (Array.isArray(deck) ? deck : []).forEach((id, i) => {
-    const c = typeof id === 'string' ? content.cardById.get(id) : undefined;
-    if (!c) {
-      errors.push(`deck[${i}]: unknown card id "${String(id)}"`);
-      return;
-    }
-    if (characterId !== undefined && c.owner !== 'neutral' && c.owner !== characterId) {
-      errors.push(`deck[${i}]: "${id}" belongs to ${c.owner}, not ${characterId}`);
-    }
-    out.push(c);
-  });
-  if (characterId !== undefined && !content.characterById.has(characterId)) {
-    errors.push(`unknown character id "${characterId}"`);
-  }
-  return errors.length ? { ok: false, errors } : { ok: true, value: out };
-}
-
-/** Sum of card durations plus the reload: the length of one pass in ms. */
-export function passLengthMs(deck: readonly string[], content: Content = defaultContent): number {
-  let total = content.rules.reloadMs;
-  for (const id of deck) total += getCard(id, content).durationMs;
-  return total;
 }

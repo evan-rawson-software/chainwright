@@ -1,24 +1,25 @@
 // After a fight: the outcome, health before and after, the enemy and its plan, then on to the
 // reward (after a win) or the run summary (after a loss or a draw).
 
-import { currentFight } from '../../run';
+import { battleOf } from '../../run';
 import { getCard, getEnemy } from '../../sim';
 import type { App } from '../app';
 import { h } from '../dom';
 import { formatClock } from '../format';
-import { fightOutcome, healthLine } from '../runView';
+import { bonusWords, fightOutcome, healthLine, shownFight } from '../runView';
 
 export function renderAfterFight(root: HTMLElement, app: App): void {
   const run = app.run!;
   const content = app.content;
   root.classList.add('screen--result');
-  const record = currentFight(run);
+  const record = shownFight(run);
   if (!record) {
     // Nothing to show (e.g. the run moved on): go to wherever the run is.
     queueMicrotask(() => app.go());
     return;
   }
   const enemy = getEnemy(record.enemyId, content);
+  const battleBonus = battleOf(record, content).input.b.bonus;
   const o = fightOutcome(record, run.map.rows, content);
   const stat = (k: string, v: string): HTMLElement[] => [h('dt', { text: k }), h('dd', { text: v })];
   const next =
@@ -31,7 +32,7 @@ export function renderAfterFight(root: HTMLElement, app: App): void {
         })
       : h('button', {
           class: 'btn btn--primary btn--big',
-          text: 'See the run summary',
+          text: run.phase === 'over' ? 'See the run summary' : run.phase === 'event' ? 'Back to the event' : 'Continue',
           attrs: { type: 'button' },
           on: { click: () => app.go() },
         });
@@ -49,13 +50,20 @@ export function renderAfterFight(root: HTMLElement, app: App): void {
         ...stat('Health before', healthLine(o.healthBefore, o.maxHealth)),
         ...stat('Health after', healthLine(o.healthAfter, o.maxHealth)),
         ...stat('Health lost', String(o.lost)),
+        ...(o.won ? stat('Gold earned', o.gold > 0 ? `${o.gold} (you have ${run.gold})` : 'None from this fight') : []),
       ),
+      o.eventName && o.won && run.phase !== 'over'
+        ? h('p', { class: 'muted', text: `This fight was part of ${o.eventName}. ${run.phase === 'reward' ? 'After the reward, the event goes on.' : 'The event goes on.'}` })
+        : null,
       h(
         'div',
         { class: 'result__enemy' },
         h('h2', { class: 'eyebrow', text: 'Your opponent' }),
         h('p', { class: 'result__enemyname', text: enemy.name }),
         h('p', { text: enemy.plan }),
+        bonusWords(battleBonus)
+          ? h('p', { class: 'muted small', text: `It started the fight with ${bonusWords(battleBonus)}.` })
+          : null,
         h('p', { class: 'muted small', text: `Their deck: ${enemy.deck.map((id) => getCard(id, content).name).join(', ')}.` }),
       ),
       h(

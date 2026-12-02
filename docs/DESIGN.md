@@ -61,8 +61,8 @@ These rules are normative. Where a number is *tuning*, the constant must live in
 Every 1000ms of the fight clock (1.0s, 2.0s, …) a pulse happens to both sides, in this order:
 
 1. **Block decay:** lose 2 Block (*tuning*), not below 0.
-2. **Poison:** take damage equal to current Poison, ignoring Block; then Poison halves, rounding
-   down.
+2. **Poison:** take damage equal to current Poison, ignoring Block; then Poison drops by 1
+   (*tuning*).
 3. **Overtime:** from 40.0s (*tuning*), take Overtime damage ignoring Block: 1 at 40s, 2 at 41s,
    3 at 42s, and so on.
 
@@ -112,7 +112,18 @@ All events at one millisecond resolve together, with neither side having priorit
 ### 2.9 Starting bonuses
 
 A combatant may begin a fight with Block, Might, Thorns or extra energy already in place. Elites and
-bosses use this to give each a distinct character without new card rules. The player has none.
+bosses use this to give each a distinct character without new card rules. The player starts with
+none and can gain permanent ones from events (section 5.2); they add up, within the caps in 2.8.
+
+### 2.10 Reload and card instances
+
+- A combatant's reload may differ from 3.0s. It is never shorter than 1.0s. Enemies use 3.0s.
+- A card in a deck is an **instance** of a card: the card, whether it is upgraded, and an optional
+  permanent change to its duration. The simulation, the forecast and every screen use the
+  instance's effective cost, duration and effect.
+- Every card has exactly one upgraded version, written with a plus sign after its name and defined
+  as data alongside the card. An instance can be upgraded once.
+- A duration change is in steps of 0.1s and can never take a card below 0.1s.
 - No card in the current set uses randomness in combat. The seed and a small seeded generator exist
   for the draft and for future cards.
 - The simulation returns an event log and each side's schedule of card plays. A renderer needs no
@@ -134,7 +145,7 @@ second of its own duration, so long cards are discounted and fast cards burn ene
 | Status | Effect |
 |---|---|
 | Block | Absorbs damage. Loses 2 each pulse. |
-| Poison | Each pulse: take that much damage ignoring Block, then it halves. |
+| Poison | Each pulse: take that much damage ignoring Block, then it drops by 1. |
 | Might | Added to every hit of your Attacks for the rest of the fight. |
 | Thorns | Attackers take this much damage per hit that lands on you. |
 | Primed | Your next Attack deals double damage. Does not stack. |
@@ -207,10 +218,10 @@ Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.
 | Brace | Common | Guard | 0 | 0.5 | Gain 3 Block. |
 | Shield Wall | Common | Guard | 1 | 1.2 | Gain 8 Block. |
 | Shield Bash | Common | Attack | 1 | 1.0 | Deal damage equal to half your Block. Link (after Guard): deal damage equal to all of your Block instead. |
-| Hammer Swing | Common | Attack | 2 | 2.0 | Deal 10 damage and gain 5 Block. |
+| Hammer Swing | Common | Attack | 2 | 2.0 | Deal 12 damage and gain 5 Block. |
 | Spiked Plate | Common | Skill | 1 | 1.5 | Gain 2 Thorns. |
-| Fortify | Uncommon | Guard | 2 | 2.0 | Gain 16 Block. |
-| Counterweight | Uncommon | Attack | 1 | 1.5 | Deal 8 damage. If you have Block: deal 12 instead. |
+| Fortify | Uncommon | Guard | 2 | 2.0 | Gain 18 Block. |
+| Counterweight | Uncommon | Attack | 1 | 1.5 | Deal 8 damage. If you have Block: deal 14 instead. |
 | Stand Fast | Uncommon | Guard | 1 | 1.0 | Gain 5 Block. Closer: gain 12 Block instead. |
 | Avalanche | Rare | Attack | 3 | 3.0 | Deal 22 damage. |
 | Bulwark | Rare | Skill | 2 | 2.0 | Double your Block. |
@@ -222,13 +233,13 @@ Poison. Stacks it, then cashes it in or lets it work while she hides behind smok
 | Card | Rarity | Type | Cost | Duration | Effect |
 |---|---|---|---|---|---|
 | Toxic Dart | Common | Attack | 1 | 0.5 | Deal 2 damage and apply 2 Poison. |
-| Envenom | Common | Skill | 1 | 1.0 | Apply 4 Poison. |
-| Fester | Common | Skill | 1 | 1.0 | Apply 3 Poison. Link (after Skill): apply 6 Poison instead. |
+| Envenom | Common | Skill | 1 | 1.0 | Apply 2 Poison. |
+| Fester | Common | Skill | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 3 Poison instead. |
 | Smoke Veil | Common | Guard | 1 | 1.0 | Gain 5 Block and apply 1 Poison. |
 | Lancet | Common | Attack | 1 | 0.8 | Deal 4 damage. If the enemy is Poisoned: deal 7 instead. |
-| Catalyst | Uncommon | Attack | 2 | 1.5 | Deal damage equal to three times the enemy's Poison. |
-| Miasma | Uncommon | Skill | 2 | 3.0 | Apply 10 Poison. |
-| Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 5 instead. |
+| Catalyst | Uncommon | Attack | 1 | 1.0 | Deal damage equal to four times the enemy's Poison. |
+| Miasma | Uncommon | Skill | 2 | 3.0 | Apply 4 Poison. |
+| Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 4 instead. |
 | Plague Bloom | Rare | Skill | 1 | 1.0 | Double the enemy's Poison. |
 | Black Draught | Rare | Skill | 0 | 1.0 | Lose 3 health. Gain 4 energy. |
 
@@ -265,6 +276,69 @@ Available to every character. They carry the shared grammar: basics, energy and 
 
 Totals: 54 cards — 30 character cards (10 each: 5 common, 3 uncommon, 2 rare) and 24 neutral
 (12 common, 8 uncommon, 4 rare).
+
+### 4.5 Upgrades
+
+Every card has exactly one upgraded version (section 2.10), written with a plus sign after its name.
+An upgrade keeps the card's owner, rarity, type and keyword and changes only what this table shows;
+the base card's row in sections 4.1 to 4.4 still holds for everything else. All numbers are *tuning*.
+
+| Card | Cost | Duration | Effect |
+|---|---|---|---|
+| Quick Jab+ | 1 | 0.5 | Deal 5 damage. Link (after Attack): deal 4 more. |
+| Lunge+ | 1 | 0.8 | Deal 6 damage. Opener: deal 13 instead. |
+| Riposte+ | 1 | 0.5 | Deal 4 damage. Link (after Guard): deal 15 instead. |
+| Parry+ | 1 | 0.5 | Gain 11 Block. |
+| Flourish+ | 1 | 0.6 | Gain 1 Might. Link (after Attack): gain 3 Might instead. |
+| Flurry+ | 2 | 1.0 | Deal 4 damage four times. |
+| War Cry+ | 1 | 1.0 | Gain 3 Might. |
+| Crescendo+ | 2 | 1.2 | Deal 6 damage, plus 4 for each Chain. |
+| Thousand Cuts+ | 1 | 1.5 | Deal 2 damage six times. |
+| Bladesong+ | 1 | 1.0 | Gain 1 Might for each Chain. |
+| Brace+ | 0 | 0.5 | Gain 4 Block. |
+| Shield Wall+ | 1 | 1.2 | Gain 11 Block. |
+| Shield Bash+ | 1 | 1.0 | Deal damage equal to half your Block. Link (after Guard): deal damage equal to all of your Block plus 5 instead. |
+| Hammer Swing+ | 2 | 2.0 | Deal 15 damage and gain 7 Block. |
+| Spiked Plate+ | 1 | 1.5 | Gain 3 Thorns. |
+| Fortify+ | 2 | 2.0 | Gain 24 Block. |
+| Counterweight+ | 1 | 1.5 | Deal 8 damage. If you have Block: deal 18 instead. |
+| Stand Fast+ | 1 | 1.0 | Gain 7 Block. Closer: gain 16 Block instead. |
+| Avalanche+ | 2 | 3.0 | Deal 22 damage. |
+| Bulwark+ | 2 | 1.0 | Double your Block. |
+| Toxic Dart+ | 1 | 0.5 | Deal 2 damage and apply 3 Poison. |
+| Envenom+ | 1 | 1.0 | Apply 3 Poison. |
+| Fester+ | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 5 Poison instead. |
+| Smoke Veil+ | 1 | 1.0 | Gain 7 Block and apply 2 Poison. |
+| Lancet+ | 1 | 0.8 | Deal 5 damage. If the enemy is Poisoned: deal 10 instead. |
+| Catalyst+ | 1 | 1.0 | Deal damage equal to five times the enemy's Poison. |
+| Miasma+ | 2 | 2.0 | Apply 4 Poison. |
+| Leech Vial+ | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 6 instead. |
+| Plague Bloom+ | 1 | 0.5 | Double the enemy's Poison. |
+| Black Draught+ | 0 | 1.0 | Lose 3 health. Gain 5 energy. |
+| Jab+ | 0 | 1.0 | Deal 4 damage. |
+| Strike+ | 1 | 1.0 | Deal 8 damage. |
+| Guard+ | 1 | 1.0 | Gain 8 Block. |
+| Focus+ | 0 | 0.6 | Gain 1 energy. |
+| Heavy Blow+ | 2 | 2.0 | Deal 18 damage. |
+| Quick Step+ | 0 | 0.3 | Gain 3 Block. |
+| Slam+ | 1 | 1.5 | Deal 11 damage. |
+| Deep Breath+ | 0 | 2.0 | Gain 3 energy and 3 Block. |
+| Twin Strike+ | 1 | 1.0 | Deal 4 damage twice. |
+| Shove+ | 1 | 0.7 | Deal 4 damage. The enemy loses 6 Block. |
+| Opening Gambit+ | 1 | 1.0 | Deal 5 damage. Opener: deal 14 instead. |
+| Last Word+ | 1 | 1.0 | Deal 5 damage. Closer: deal 14 instead. |
+| Charge Up+ | 0 | 1.5 | Gain 4 energy. |
+| Prime+ | 1 | 0.3 | Your next Attack deals double damage. |
+| Short Circuit+ | 1 | 1.0 | Deal 4 damage. The enemy loses 2 energy. |
+| Second Wind+ | 1 | 1.0 | Heal 6. |
+| Whetstone+ | 1 | 0.6 | Gain 1 Might. |
+| Reckless Swing+ | 1 | 1.0 | Deal 14 damage. Lose 2 health. |
+| Follow Through+ | 1 | 0.8 | Deal 4 damage. Link (after Attack): gain 2 energy. |
+| Bide+ | 1 | 2.0 | Gain 7 Block. If you have 3 or more energy: gain 14 Block instead. |
+| Echo+ | 1 | 0.3 | Repeat the effect of the card before this one. |
+| Overload+ | all | 1.0 | Spend all your energy, up to 8. Deal 5 damage for each energy spent. |
+| Arc Lance+ | 2 | 2.0 | Deal 18 damage. Link (after Skill): gain 2 energy. |
+| Grand Finale+ | 2 | 1.5 | Deal 8 damage. Closer: deal 26 instead. |
 
 ## 5. Run structure
 
@@ -355,6 +429,71 @@ the same choices always give the same run. All numbers are *tuning*.
 - A simple automated player (sensible card order, simple picks and path) clears the floor about a
   third of the time. The three characters' clear rates are within about 8 points of each other.
 
+### 5.2 The full run (Stage 3)
+
+Stage 3 is released in two parts. Part A adds gold, shops, events and card upgrades to the one-floor
+run. Part B adds floors 2 and 3, a larger card pool and more enemies. Where this section differs
+from 5.1, this section wins. All numbers are *tuning*.
+
+**Gold**
+
+- A run starts with 0 gold. A normal fight pays 15 to 25, an elite 35 to 45, a boss 80. The amount
+  is fixed by the seed and the node.
+
+**Map** (replaces the node-type rules in 5.1; the shape rules stand)
+
+- Node types: normal combat, elite, rest site, event, shop, boss.
+- Row 1 is always normal combat and row 9 always rest sites. Elites appear only in rows 4 to 8,
+  rest sites in rows 3 to 7 (and row 9), shops in rows 3 to 8, events in rows 2 to 8.
+- Never directly connected: two elites, two rest sites, or two shops.
+- Other nodes are drawn with weights 45 normal combat, 22 event, 12 elite, 12 rest site, 9 shop.
+  Each floor has at least 2 elites, 2 rest sites below row 9, 2 events and 1 shop.
+
+**Shops**
+
+- A shop sells 5 cards: 3 from the character's pool and 2 neutral, with the normal rarity odds
+  (60 / 30 / 10). A common costs 40 gold, an uncommon 70, a rare 120. The stock is fixed by the seed
+  and the node, each card can be bought once, and a bought card goes to the end of the deck.
+- A shop also sells card removal, once per visit: 60 gold, rising by 20 each time it is bought in
+  the run. The deck can never go below 1 card.
+
+**Rest sites** (replaces 5.1)
+
+- Choose one: heal 30% of maximum health, or upgrade one card that is not yet upgraded. Card
+  removal moves to shops and events.
+
+**Events**
+
+- An event node presents one event from the event content, chosen by the seed from those whose
+  restrictions are met and which the run has not already seen.
+- Every choice shows exactly what it does before it is chosen. A gamble states its odds, and its
+  outcome is fixed by the seed and the node.
+- A choice whose requirement is not met is disabled. That includes any choice whose health cost
+  would be fatal: an event cannot end a run. A fight started by an event can.
+- A fight started by an event follows the fight rules: its result is fixed when it starts, and a
+  loss or draw ends the run.
+- Events can grant permanent effects for the rest of the run: starting bonuses for the player
+  (section 2.9), a shorter reload, and a duration change on one card (section 2.10).
+- Transforming a card replaces it, in the same position, with a random card drawn as a draft offer
+  would be, never the same card. The new card is not upgraded and has no duration change.
+- Duplicating a card places the copy directly after the original. The copy keeps the original's
+  upgrade and duration change.
+
+**Floors** (Part B)
+
+- A run is 3 floors. Each floor has its own map, its own normal enemies in three tiers, its own
+  elites and two possible bosses, one of which is chosen when the run starts.
+- Beating the boss of floor 1 or 2 gives its reward, restores health to full, and starts the next
+  floor. Beating the third boss wins the run.
+
+**Difficulty targets** (replace 5.1's)
+
+- Part A, one floor: the sensible automated player clears the floor about 60% of the time. A
+  normal combat costs about 6 to 10 health and an elite about 12 to 18. The three characters'
+  clear rates are within about 8 points of each other.
+- Part B, three floors: the sensible automated player wins the whole run about 15% of the time,
+  reaches floor 2 about 60% of the time and floor 3 about 35% of the time.
+
 ## 6. Asynchronous multiplayer
 
 - **Rival nodes:** optional nodes on the map, a few per floor. The opponent is a deck another
@@ -387,8 +526,9 @@ Each stage is a playable release on the GitHub Pages site.
    boss; a draft pick after each battle; health carried between fights; one life; card removal at
    rest sites; the run saved in the browser. The run replaces Stage 1's single battle. Details in
    section 5.1.
-3. **Stage 3 — the full run.** Gold, shops and events; card upgrades; floors 2 and 3; a much larger
-   card pool; more enemy decks.
+3. **Stage 3 — the full run.** Released in two parts. Part A: gold, shops, events and card
+   upgrades on the one-floor run, and Poison that drops by 1 each second instead of halving.
+   Part B: floors 2 and 3, a much larger card pool, and more enemy decks. Details in section 5.2.
 4. **Stage 4 — rivals.** Rival nodes, the bundled rival pool, run links, and submissions through
    GitHub.
 5. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
@@ -426,3 +566,15 @@ Added in Stage 2:
   summary.
 
 Card types are told apart by colour and by a written label: Attack orange, Guard blue, Skill green.
+
+Added in Stage 3:
+
+- **Top bar:** gold, and the floor once there is more than one.
+- **Cards:** an upgraded card shows a plus sign and its improved numbers. A card whose duration has
+  been changed shows its new duration and takes that width in every deck row.
+- **Shop:** the five cards with prices, card removal with its price, the player's gold, and a way
+  to leave. What cannot be afforded is shown as unavailable.
+- **Event:** the scene, and each choice with a plain statement of what it does. Unavailable choices
+  are shown with the reason. After choosing, the outcome is shown before returning to the map.
+- **Rest site:** heal, or upgrade a card, showing the card before and after.
+- **Between floors** (Part B): the floor cleared, health restored, and the next floor's boss.

@@ -135,17 +135,34 @@ describe('2.4 pulses', () => {
     expect(evs(r, 'blockDecay', 'a', 0)).toEqual([]);
   });
 
-  it('Poison deals its value ignoring Block, then halves rounding down', () => {
-    const r = fight(['envenom'], ['guard'], { bHealth: 60 });
-    // b: 4 poison and 6 block at 0
-    const ticks = evs(r, 'poisonTick', 'b').slice(0, 3);
+  it('Poison deals its value ignoring Block, then drops by rules.poisonDecay (1)', () => {
+    const r = fight(['miasma'], ['guard'], { bHealth: 60 });
+    // b: 4 poison (Miasma) and 6 block at 0
+    const ticks = evs(r, 'poisonTick', 'b').slice(0, 5);
     expect(ticks.map((e) => [e.t, e.damage, e.after.poison])).toEqual([
-      [1000, 4, 2],
-      [2000, 2, 1],
-      [3000, 1, 0],
+      [1000, 4, 3],
+      [2000, 3, 2],
+      [3000, 2, 1],
+      [4000, 1, 0],
+      [7000, 4, 3], // Miasma again at 6000 (3.0s + 3.0s reload)
     ]);
     expect(ticks[0]!.after.health).toBe(56);
     expect(ticks[0]!.after.block).toBe(4); // Block decayed first, and did not absorb Poison
+  });
+
+  it('the Poison drop is the tunable rules.poisonDecay', () => {
+    const content = loadContent({
+      cards: defaultContent.cards,
+      characters: defaultContent.characters,
+      enemies: defaultContent.enemies,
+      rules: { ...defaultContent.rules, poisonDecay: 3 },
+    });
+    const r = fight(['miasma'], ['guard'], { content });
+    expect(evs(r, 'poisonTick', 'b').slice(0, 2).map((e) => [e.t, e.damage, e.after.poison])).toEqual([
+      [1000, 4, 1],
+      [2000, 1, 0],
+    ]);
+    expect(() => loadContent({ ...content, rules: { ...defaultContent.rules, poisonDecay: 0 } })).toThrow(/poisonDecay/);
   });
 
   it('pulse order: Block decay, then Poison, then Overtime', () => {
@@ -204,7 +221,7 @@ describe('2.5 same millisecond', () => {
     const cw = plays(r, 'a')[1]!;
     expect(cw.startMs).toBe(300);
     expect(cw.conditionMet).toBe(true);
-    expect(hitsOn(r, 'b', 300)).toEqual([12]);
+    expect(hitsOn(r, 'b', 300)).toEqual([14]);
   });
 
   it('hit amounts are computed after self and enemy non-damage effects (Shove before Shield Bash)', () => {
@@ -443,8 +460,8 @@ describe('2.8 stat cap', () => {
   });
 
   it('Poison stops at the cap', () => {
-    const r = fight(['envenom'], IDLE, { content: small });
-    expect(checkCapped(r, 'b', 'poison', 'poisoned', 3)[0]).toBe(3);
+    const r = fight(['miasma'], IDLE, { content: small });
+    expect(checkCapped(r, 'b', 'poison', 'poisoned', 3)[0]).toBe(3); // 4 Poison, capped at 3
   });
 
   it('Might stops at the cap', () => {

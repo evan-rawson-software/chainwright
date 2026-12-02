@@ -2,7 +2,9 @@ import { defaultContent, loadContent, type CharacterId, type Content, type Enemy
 import {
   applyAction,
   createRun,
+  currentEvent,
   getNode,
+  pendingCardChoice,
   selectableNodes,
   type MapNode,
   type RunAction,
@@ -30,6 +32,25 @@ export const WEAK = withEnemies((e) => ({ ...strip(e), health: 1, deck: ['focus'
 /** Every enemy is huge and hits hard: the player always loses. */
 export const STRONG = withEnemies((e) => ({ ...strip(e), health: 999, deck: ['heavy-blow', 'deep-breath'] }));
 
+/**
+ * Test content for a run of `floors` floors (rules.run.floors): every enemy is weak (as WEAK) and
+ * copied onto each floor with the floor number in its id and name ("rust-warden-f2").
+ */
+export function multiFloor(floors: number): Content {
+  const enemies: EnemyDef[] = [];
+  for (let f = 1; f <= floors; f++) {
+    for (const e of defaultContent.enemies) {
+      enemies.push({ ...strip(JSON.parse(JSON.stringify(e)) as EnemyDef), id: `${e.id}-f${f}`, name: `${e.name} (floor ${f})`, health: 1, deck: ['focus'], floor: f });
+    }
+  }
+  return loadContent({
+    cards: defaultContent.cards,
+    characters: defaultContent.characters,
+    enemies,
+    rules: { ...defaultContent.rules, run: { ...defaultContent.rules.run, floors } },
+  });
+}
+
 /** Choose a node: by default the first selectable one. */
 export type PathChooser = (state: RunState, options: MapNode[]) => MapNode;
 export const firstNode: PathChooser = (_s, options) => options[0]!;
@@ -41,8 +62,12 @@ export interface Driver {
   path?: PathChooser;
   /** Reward: index to take, or null to skip. Default 0. */
   reward?: (s: RunState) => number | null;
-  /** Rest: 'heal' or a deck slot to remove. Default heal. */
+  /** Rest: 'heal' or a deck slot to upgrade. Default heal. */
   rest?: (s: RunState) => 'heal' | number;
+  /** Shop: the actions to take before leaving (default none). */
+  shop?: (s: RunState) => RunAction | null;
+  /** Event: the choice to take (default the first available one). */
+  event?: (s: RunState) => number;
   /** Called with every intermediate state (including the first). */
   onState?: (s: RunState, action: RunAction | null) => void;
 }
@@ -66,8 +91,24 @@ export function nextAction(s: RunState, d: Driver = {}, content: Content = defau
     }
     case 'rest': {
       const r = d.rest ? d.rest(s) : 'heal';
-      return r === 'heal' ? { type: 'restHeal' } : { type: 'restRemove', index: r };
+      return r === 'heal' ? { type: 'restHeal' } : { type: 'restUpgrade', index: r };
     }
+    case 'shop':
+      return d.shop?.(s) ?? { type: 'leaveShop' };
+    case 'event': {
+      const ev = currentEvent(s, content)!;
+      if (ev.chosen === null) {
+        const i = d.event ? d.event(s) : ev.choices.find((c) => c.available)!.index;
+        return { type: 'chooseEventOption', index: i };
+      }
+      if (ev.done) return { type: 'leaveEvent' };
+      const step = ev.step!;
+      if (step.kind === 'fight') return { type: 'startFight' };
+      if (step.kind === 'takeCard') return { type: 'takeEventCard', index: 0 };
+      return { type: 'pickEventCard', index: pendingCardChoice(s, content)!.eligible[0]! };
+    }
+    case 'floorCleared':
+      return { type: 'nextFloor' };
     case 'over':
       throw new Error('run is over');
   }
@@ -85,7 +126,7 @@ export function playRun(
   d.onState?.(s, null);
   const actions: RunAction[] = [];
   for (let guard = 0; s.phase !== 'over'; guard++) {
-    if (guard > 500) throw new Error('run did not end');
+    if (guard > 2000) throw new Error('run did not end');
     const a = nextAction(s, d, content);
     actions.push(a);
     s = applyAction(s, a, content);
@@ -97,7 +138,7 @@ export function playRun(
 /** Apply actions until the phase is reached (or throw). */
 export function advanceTo(s: RunState, phase: RunState['phase'], content: Content = defaultContent, d: Driver = {}): RunState {
   for (let guard = 0; s.phase !== phase; guard++) {
-    if (guard > 500 || s.phase === 'over') throw new Error(`never reached ${phase}`);
+    if (guard > 2000 || s.phase === 'over') throw new Error(`never reached ${phase}`);
     s = applyAction(s, nextAction(s, d, content), content);
   }
   return s;

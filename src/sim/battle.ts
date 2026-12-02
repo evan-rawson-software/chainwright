@@ -1,24 +1,25 @@
 // Public battle API: simulateBattle and stateAt.
 
-import { bonusErrors, defaultContent, validateDeck } from './content';
+import { defaultContent } from './content';
+import { extrasErrors, normalizeInstance, reloadMsOf, validateDeck } from './deck';
 import { capped, runEngine } from './engine';
 import type {
   BattleEvent,
   BattleInput,
   BattleResult,
-  CardDef,
   Combatant,
   Content,
   EnemyDef,
   PlayRecord,
   ReloadWindow,
+  ResolvedCard,
   SideId,
   SideSchedule,
   SideSnapshot,
   Winner,
 } from './types';
 
-function checkCombatant(c: Combatant, label: string, content: Content): CardDef[] {
+function checkCombatant(c: Combatant, label: string, content: Content): ResolvedCard[] {
   const errors: string[] = [];
   const deck = validateDeck(c.deck, undefined, content);
   if (!deck.ok) errors.push(...deck.errors.map((e) => `${label}.${e}`));
@@ -26,15 +27,19 @@ function checkCombatant(c: Combatant, label: string, content: Content): CardDef[
   if (!Number.isInteger(c.health) || c.health <= 0 || c.health > c.maxHealth) {
     errors.push(`${label}.health: must be an integer in 1..maxHealth`);
   }
-  if (c.bonus !== undefined) errors.push(...bonusErrors(c.bonus, `${label}.bonus`));
+  errors.push(...extrasErrors(c, label, content));
   if (errors.length || !deck.ok) throw new Error(`Invalid battle input:\n  ${errors.join('\n  ')}`);
   return deck.value;
 }
 
-/** A plain copy; bonus only when the input had one (so results without bonuses are unchanged). */
-function copyCombatant(c: Combatant): Combatant {
-  const out: Combatant = { deck: [...c.deck], health: c.health, maxHealth: c.maxHealth };
+/**
+ * A plain copy with the deck normalised (normalizeInstance: a trivial instance becomes its plain id);
+ * bonus and reloadMs only when the input had them (so results without them are unchanged).
+ */
+function copyCombatant(c: Combatant, content: Content): Combatant {
+  const out: Combatant = { deck: c.deck.map((e) => normalizeInstance(e, content)), health: c.health, maxHealth: c.maxHealth };
   if (c.bonus !== undefined) out.bonus = { ...c.bonus };
+  if (c.reloadMs !== undefined) out.reloadMs = c.reloadMs;
   return out;
 }
 
@@ -47,7 +52,9 @@ export function enemyCombatant(enemy: EnemyDef): Combatant {
 
 /**
  * Run one battle to completion. Pure and deterministic: the same input always gives a deeply
- * equal result. Throws on invalid input (unknown card ids, empty deck, bad health).
+ * equal result. Each deck entry may be a plain card id or an instance (DESIGN.md 2.10); each
+ * combatant may carry a starting bonus and its own reloadMs. Throws on invalid input (unknown card
+ * ids, malformed instances, empty deck, bad health, bad bonus, reload below rules.minReloadMs).
  */
 export function simulateBattle(input: BattleInput, content: Content = defaultContent): BattleResult {
   const aCards = checkCombatant(input.a, 'a', content);
@@ -55,25 +62,26 @@ export function simulateBattle(input: BattleInput, content: Content = defaultCon
   if (!Number.isInteger(input.seed) || input.seed < 0 || input.seed > 0xffffffff) {
     throw new Error('Invalid battle input: seed must be an unsigned 32-bit integer');
   }
+  const aReload = reloadMsOf(input.a, content);
+  const bReload = reloadMsOf(input.b, content);
   const out = runEngine(
-    { cards: aCards, health: input.a.health, maxHealth: input.a.maxHealth, bonus: input.a.bonus },
-    { cards: bCards, health: input.b.health, maxHealth: input.b.maxHealth, bonus: input.b.bonus },
+    { cards: aCards, reloadMs: aReload, health: input.a.health, maxHealth: input.a.maxHealth, bonus: input.a.bonus },
+    { cards: bCards, reloadMs: bReload, health: input.b.health, maxHealth: input.b.maxHealth, bonus: input.b.bonus },
     content,
     { stopMs: content.rules.safetyStopMs, safetyStop: true },
   );
-  const passLen = (cards: CardDef[]): number =>
-    cards.reduce((sum, c) => sum + c.durationMs, content.rules.reloadMs);
+  const passLen = (cards: ResolvedCard[], reloadMs: number): number => cards.reduce((sum, c) => sum + c.durationMs, reloadMs);
   return {
     winner: out.winner as Winner,
     endReason: out.endReason === 'knockout' ? 'knockout' : 'safetyStop',
     endMs: out.endMs,
     seed: input.seed,
-    input: { a: copyCombatant(input.a), b: copyCombatant(input.b) },
+    input: { a: copyCombatant(input.a, content), b: copyCombatant(input.b, content) },
     initial: out.initial,
     events: out.events,
     schedule: {
-      a: { plays: out.plays.a, reloads: out.reloads.a, passLengthMs: passLen(aCards) },
-      b: { plays: out.plays.b, reloads: out.reloads.b, passLengthMs: passLen(bCards) },
+      a: { plays: out.plays.a, reloads: out.reloads.a, passLengthMs: passLen(aCards, aReload) },
+      b: { plays: out.plays.b, reloads: out.reloads.b, passLengthMs: passLen(bCards, bReload) },
     },
   };
 }

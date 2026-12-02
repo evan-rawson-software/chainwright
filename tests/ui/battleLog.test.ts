@@ -50,7 +50,7 @@ describe('buildLog', () => {
     const r = fight(['envenom'], ['jab'], { bHealth: 10 });
     const log = logOf(r);
     expect(log.some((l) => /^Reload: 3\.0s, then pass 2 starts$/.test(l.text))).toBe(true);
-    expect(log.some((l) => l.who === 'Foe' && /^Poison deals 4 \(Poison now 2\)$/.test(l.text))).toBe(true);
+    expect(log.some((l) => l.who === 'Foe' && /^Poison deals 2 \(Poison now 1\)$/.test(l.text))).toBe(true);
     expect(log.some((l) => l.tone === 'end')).toBe(true);
     expect(log.some((l) => l.text.toLowerCase().includes('decay'))).toBe(false);
   });

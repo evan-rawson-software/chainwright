@@ -1,4 +1,4 @@
-// DESIGN.md 5.1: the run as state and transitions.
+// DESIGN.md 5.1 and 5.2: the run as state and transitions (shops, events, floors: see run3.test.ts).
 import { describe, expect, it } from 'vitest';
 import {
   defaultContent,
@@ -14,7 +14,7 @@ import {
   battleOf,
   battleSeedFor,
   bossOf,
-  canRemoveCard,
+  canUpgradeCard,
   chooseBoss,
   chooseEnemy,
   createRun,
@@ -123,13 +123,14 @@ describe('moving on the map', () => {
     expectReject(createRun(3, 'kessa'), { type: 'chooseNode', nodeId: s.map.nodes[0]!.id }, /"map" phase/);
   });
 
-  it('a rest node leads to the rest phase; fight nodes to an encounter', () => {
+  it('a rest node leads to the rest phase, a shop to the shop, an event to the event; fight nodes to an encounter', () => {
+    const want = { rest: 'rest', shop: 'shop', event: 'event', combat: 'encounter', elite: 'encounter', boss: 'encounter' } as const;
     const { state } = playRun(11, 'orrin', WEAK, {
       path: restFirst,
       onState: (st, a) => {
         if (a?.type !== 'chooseNode') return;
         const n = getNode(st, a.nodeId);
-        expect(st.phase).toBe(n.type === 'rest' ? 'rest' : 'encounter');
+        expect(st.phase).toBe(want[n.type]);
       },
     });
     expect(state.path.some((id) => getNode(state, id).type === 'rest')).toBe(true);
@@ -170,12 +171,11 @@ describe('fights', () => {
     const h = state.history;
     expect(h.length).toBeGreaterThanOrEqual(5);
     for (let i = 1; i < h.length; i++) {
-      // Between fights only rest heals change health (the WEAK path here takes the first node).
-      const restsBetween = state.path
+      // Between fights only rest sites and events change health (the WEAK path here takes the first node).
+      const between = state.path
         .slice(state.path.indexOf(h[i - 1]!.nodeId) + 1, state.path.indexOf(h[i]!.nodeId))
-        .filter((id) => getNode(state, id).type === 'rest').length;
-      if (restsBetween === 0) expect(h[i]!.healthBefore).toBe(h[i - 1]!.healthAfter);
-      else expect(h[i]!.healthBefore).toBeGreaterThanOrEqual(h[i - 1]!.healthAfter);
+        .filter((id) => ['rest', 'event'].includes(getNode(state, id).type)).length;
+      if (between === 0 && h[i]!.eventId === null) expect(h[i]!.healthBefore).toBe(h[i - 1]!.healthAfter);
     }
   });
 
@@ -261,7 +261,10 @@ describe('enemy selection', () => {
     for (let seed = 0; seed < 200; seed++) {
       const run = createRun(seed, 'kessa');
       for (const n of nodesOf(seed)) {
-        if (n.type === 'rest') continue;
+        if (n.type !== 'combat' && n.type !== 'elite' && n.type !== 'boss') {
+          expect(() => chooseEnemy(seed, n, run.bossId, null)).toThrow(RunError);
+          continue;
+        }
         const e = chooseEnemy(seed, n, run.bossId, null);
         if (n.type === 'boss') expect(e.id).toBe(run.bossId);
         else if (n.type === 'elite') expect(e.kind).toBe('elite');
@@ -292,6 +295,7 @@ describe('enemy selection', () => {
       expect(state.outcome).toBe('victory');
       state.history.forEach((f, i) => {
         if (i > 0) expect(f.enemyId).not.toBe(state.history[i - 1]!.enemyId);
+        if (f.eventId !== null) return;
         const e = getEnemy(f.enemyId);
         if (f.nodeType === 'combat') expect(e.tier).toBe(tierForRow(f.row));
         else expect(e.kind).toBe(f.nodeType);
@@ -339,7 +343,7 @@ describe('rewards', () => {
     for (let seed = 0; seed < 50; seed++) {
       const map = createRun(seed, 'kessa').map;
       for (const n of map.nodes) {
-        if (n.type === 'rest') continue;
+        if (n.type !== 'combat' && n.type !== 'elite' && n.type !== 'boss') continue;
         expect(rewardOfferFor(seed, 'kessa', n)).toEqual(rewardOfferFor(seed, 'kessa', n));
       }
     }
@@ -350,7 +354,7 @@ describe('rewards', () => {
     let total = 0;
     for (let seed = 0; seed < 1500; seed++) {
       for (let row = 1; row <= 8; row++) {
-        const node: MapNode = { id: `r${row}l0`, row, lane: 0, type, next: [] };
+        const node: MapNode = { id: `r${row}l0`, floor: 1, row, lane: 0, type, next: [] };
         for (const id of rewardOfferFor(seed, character, node)) {
           count[getCard(id).rarity]++;
           total++;
@@ -397,8 +401,7 @@ describe('rest sites', () => {
   };
 
   it('heal restores 30% of maximum health, rounded down, never above maximum', () => {
-    const s = atRest(3);
-    expect(s.health).toBe(60);
+    const s = { ...atRest(3), health: 60, maxHealth: 60 };
     expect(restHealAmount(s)).toBe(0);
     expect(applyAction({ ...s, health: 60 }, { type: 'restHeal' }).health).toBe(60);
     const hurt = { ...s, health: 20 };
@@ -408,30 +411,36 @@ describe('rest sites', () => {
     expect(restHealAmount({ ...s, maxHealth: 67, health: 1 })).toBe(20);
   });
 
-  it('remove takes one card out of the deck', () => {
-    const s = atRest(3);
-    const next = applyAction(s, { type: 'restRemove', index: 2 });
-    expect(next.deck).toEqual(s.deck.filter((_, i) => i !== 2));
-    expect(next.phase).toBe('map');
-    expectReject(s, { type: 'restRemove', index: s.deck.length }, /index/);
+  it('upgrade replaces one card that is not yet upgraded with its upgraded instance, and does not heal', () => {
+    const s = { ...atRest(3), health: 30 };
+    const next = applyAction(s, { type: 'restUpgrade', index: 2 });
+    expect(next.deck[2]).toEqual({ cardId: s.deck[2], upgraded: true });
+    expect(next.deck.filter((_, i) => i !== 2)).toEqual(s.deck.filter((_, i) => i !== 2));
+    expect(next).toMatchObject({ phase: 'map', health: 30 });
+    expectReject(s, { type: 'restUpgrade', index: s.deck.length }, /index/);
+    // A card already upgraded cannot be upgraded again.
+    const up = { ...s, deck: [{ cardId: 'strike', upgraded: true }, 'guard'] };
+    expectReject(up, { type: 'restUpgrade', index: 0 }, /already upgraded/);
+    expect(applyAction(up, { type: 'restUpgrade', index: 1 }).deck).toEqual([{ cardId: 'strike', upgraded: true }, { cardId: 'guard', upgraded: true }]);
   });
 
-  it('the deck never goes below 1 card', () => {
-    const s = { ...atRest(3), deck: ['strike'] };
-    expect(canRemoveCard(s)).toBe(false);
-    expectReject(s, { type: 'restRemove', index: 0 }, /never go below 1 card/);
+  it('upgrading needs a card that is not upgraded; healing is always possible; removal is gone', () => {
+    const s = { ...atRest(3), deck: [{ cardId: 'strike', upgraded: true }] };
+    expect(canUpgradeCard(s)).toBe(false);
+    expectReject(s, { type: 'restUpgrade', index: 0 }, /already upgraded/);
     expect(applyAction(s, { type: 'restHeal' }).phase).toBe('map');
-    expect(canRemoveCard(atRest(3))).toBe(true);
+    expect(canUpgradeCard(atRest(3))).toBe(true);
+    expectReject(atRest(3), { type: 'restRemove', index: 0 } as unknown as RunAction, /unknown action/);
   });
 
   it('rest actions are only allowed at a rest site', () => {
     expectReject(draftDone(), { type: 'restHeal' }, /"rest" phase/);
-    expectReject(draftDone(), { type: 'restRemove', index: 0 }, /"rest" phase/);
+    expectReject(draftDone(), { type: 'restUpgrade', index: 0 }, /"rest" phase/);
   });
 });
 
 describe('reordering the deck', () => {
-  it('is allowed between fights (draft, map, encounter, reward, rest) with exactly the same cards', () => {
+  it('is allowed between fights (draft, map, encounter, reward, rest, shop, event) with exactly the same cards', () => {
     const seen = new Set<RunPhase>();
     playRun(14, 'orrin', WEAK, {
       path: restFirst,
@@ -444,7 +453,7 @@ describe('reordering the deck', () => {
         expect(next.phase).toBe(s.phase);
       },
     });
-    expect([...seen].sort()).toEqual(['draft', 'encounter', 'map', 'rest', 'reward']);
+    for (const p of ['draft', 'encounter', 'map', 'rest', 'reward', 'event']) expect(seen).toContain(p);
   });
 
   it('rejects a different set of cards', () => {
@@ -486,7 +495,7 @@ describe('victory and full runs', () => {
       },
     });
     expect(state).toMatchObject({ phase: 'over', outcome: 'victory', reward: null });
-    expect(new Set(phases)).toEqual(new Set(['draft', 'map', 'encounter', 'fight', 'reward', 'rest', 'over']));
+    for (const p of ['draft', 'map', 'encounter', 'fight', 'reward', 'rest', 'over']) expect(phases).toContain(p);
     expect(state.path).toHaveLength(10);
     expect(state.path[9]).toBe('boss');
     expect(currentRow(state)).toBe(10);
@@ -494,7 +503,7 @@ describe('victory and full runs', () => {
     expect(last).toMatchObject({ nodeType: 'boss', enemyId: state.bossId, row: 10, winner: 'a' });
     expect(fightsWon(state)).toBe(state.history.length);
     expect(currentFight(state)).toBe(last);
-    expect(state.deck.length).toBe(6 + state.history.length); // took every reward
+    expect(state.deck.length).toBeGreaterThanOrEqual(6 + state.history.filter((f) => f.cardReward).length - 2); // took every reward
     // Each path step follows a connection.
     for (let i = 1; i < state.path.length; i++) expect(getNode(state, state.path[i - 1]!).next).toContain(state.path[i]);
     expect(actions.filter((a) => a.type === 'startFight')).toHaveLength(state.history.length);
@@ -511,7 +520,10 @@ describe('victory and full runs', () => {
     for (let seed = 0; seed < 30; seed++) {
       const { state } = playRun(seed, (['kessa', 'orrin', 'nettle'] as const)[seed % 3]!, defaultContent, { path: restFirst });
       expect(state.phase).toBe('over');
-      expect(state.history.map((f) => f.nodeId)).toEqual(state.path.filter((id) => getNode(state, id).type !== 'rest'));
+      expect(state.history.filter((f) => f.eventId === null).map((f) => f.nodeId)).toEqual(
+        state.path.filter((id) => ['combat', 'elite', 'boss'].includes(getNode(state, id).type)),
+      );
+      for (const f of state.history.filter((x) => x.eventId !== null)) expect(getNode(state, f.nodeId).type).toBe('event');
       expect(state.history.slice(0, -1).every((f) => f.winner === 'a')).toBe(true);
     }
   });

@@ -7,6 +7,10 @@ import {
   createRun,
   currentBattle,
   currentDraftOffer,
+  currentEvent,
+  pendingCardChoice,
+  shopView,
+  upgradeableSlots,
   deserializeRun,
   MAX_SAVE_ACTIONS,
   MAX_SAVE_LENGTH,
@@ -47,8 +51,33 @@ function randomAction(s: RunState, rng: Rng): RunAction | null {
       return { type: 'finishFight' };
     case 'reward':
       return nextInt(rng, 4) === 0 ? { type: 'skipReward' } : { type: 'takeReward', index: nextInt(rng, s.reward!.offer.length) };
-    case 'rest':
-      return s.deck.length > 1 && nextInt(rng, 2) === 0 ? { type: 'restRemove', index: nextInt(rng, s.deck.length) } : { type: 'restHeal' };
+    case 'rest': {
+      const up = upgradeableSlots(s);
+      return up.length > 0 && nextInt(rng, 2) === 0 ? { type: 'restUpgrade', index: up[nextInt(rng, up.length)]! } : { type: 'restHeal' };
+    }
+    case 'shop': {
+      const v = shopView(s)!;
+      const buyable = v.items.filter((i) => i.canBuy);
+      const r = nextInt(rng, 3);
+      if (r === 0 && buyable.length > 0) return { type: 'buyCard', index: buyable[nextInt(rng, buyable.length)]!.index };
+      if (r === 1 && v.removal.canBuy) return { type: 'buyRemoval', index: nextInt(rng, s.deck.length) };
+      return { type: 'leaveShop' };
+    }
+    case 'event': {
+      const ev = currentEvent(s)!;
+      if (ev.chosen === null) {
+        const ok = ev.choices.filter((c) => c.available);
+        return { type: 'chooseEventOption', index: ok[nextInt(rng, ok.length)]!.index };
+      }
+      if (ev.done) return { type: 'leaveEvent' };
+      const step = ev.step!;
+      if (step.kind === 'fight') return { type: 'startFight' };
+      if (step.kind === 'takeCard') return { type: 'takeEventCard', index: nextInt(rng, step.offer.length) };
+      const el = pendingCardChoice(s)!.eligible;
+      return { type: 'pickEventCard', index: el[nextInt(rng, el.length)]! };
+    }
+    case 'floorCleared':
+      return { type: 'nextFloor' };
   }
 }
 
@@ -67,7 +96,7 @@ describe('serializeRun / deserializeRun', () => {
       actions: [{ type: 'draftPick', index: 2 }],
       check: expect.stringMatching(/^[0-9a-f]{8}$/),
     });
-    expect(RUN_SAVE_VERSION).toBe(2);
+    expect(RUN_SAVE_VERSION).toBe(3);
   });
 
   it('round-trips a state at every step of a whole run, in every phase, and play continues identically', () => {
@@ -78,14 +107,14 @@ describe('serializeRun / deserializeRun', () => {
         phases.add(s.phase);
         const loaded = roundTrip(s, content);
         expect(loaded).toEqual(s);
-        const a = nextAction(s, { path: restFirst, rest: (st) => (st.deck.length > 3 ? 1 : 'heal') }, content);
+        const a = nextAction(s, { path: restFirst, rest: (st) => (upgradeableSlots(st).length > 0 ? upgradeableSlots(st)[0]! : 'heal') }, content);
         const next = applyAction(s, a, content);
         expect(applyAction(loaded, a, content)).toEqual(next);
         s = next;
       }
       phases.add(s.phase);
       expect(roundTrip(s, content)).toEqual(s);
-      if (content === WEAK) expect(phases).toEqual(new Set(['draft', 'map', 'encounter', 'fight', 'reward', 'rest', 'over']));
+      if (content === WEAK) for (const p of ['draft', 'map', 'encounter', 'fight', 'reward', 'rest', 'over'] as const) expect(phases).toContain(p);
     }
   });
 
@@ -154,11 +183,11 @@ describe('serializeRun / deserializeRun', () => {
       expect(deserializeRun('{')).toMatchObject({ error: /not valid JSON/ });
       expect(deserializeRun(undefined as unknown as string)).toMatchObject({ ok: false });
       corrupt(fight, (x) => (x.format = 'other-game'), /Not a Chainwright run save/);
-      corrupt(fight, (x) => (x.version = 3), /version 3; this game reads version 2/);
+      corrupt(fight, (x) => (x.version = 2), /version 2; this game reads version 3/);
       corrupt(fight, (x) => delete (x as Partial<Save>).version, /version undefined/);
       // A version-1 save (the whole state) is rejected as an old version.
       const v1 = JSON.stringify({ format: RUN_SAVE_FORMAT, version: 1, run: { ...fight, actions: undefined } });
-      expect(deserializeRun(v1, WEAK)).toMatchObject({ ok: false, error: /version 1; this game reads version 2/ });
+      expect(deserializeRun(v1, WEAK)).toMatchObject({ ok: false, error: /version 1; this game reads version 3/ });
     });
 
     it('bad top-level fields', () => {

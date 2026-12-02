@@ -1,9 +1,9 @@
 // Reward after a win: take one of three cards (it goes at the end of the deck) or skip.
 
 import { getNode } from '../../run';
-import { getCard } from '../../sim';
 import type { App } from '../app';
 import { fullCard } from '../cards';
+import { cardView } from '../cardView';
 import { h } from '../dom';
 import { createPickGuard } from '../pickGuard';
 import { runBar } from '../runBar';
@@ -44,7 +44,7 @@ export function renderReward(root: HTMLElement, app: App): void {
       'div',
       { class: 'offers', attrs: { role: 'group', 'aria-label': 'Offered cards' } },
       ...reward.offer.map((id, index) => {
-        const card = getCard(id, content);
+        const card = cardView(id, content);
         return fullCard(card, { action: { label: `Take ${card.name}`, onClick: () => take(index) } });
       }),
     ),

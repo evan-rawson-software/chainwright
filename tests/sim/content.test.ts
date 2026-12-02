@@ -7,9 +7,12 @@ import {
   getCard,
   loadContent,
   passLengthMs,
+  resolveCard,
   validateContent,
   validateDeck,
   type CardDef,
+  type Op,
+  type Value,
 } from '../../src/sim';
 
 const design = readFileSync(new URL('../../docs/DESIGN.md', import.meta.url), 'utf8');
@@ -30,13 +33,35 @@ function designRows(): DesignRow[] {
   let owner: string | null = null;
   for (const line of design.split('\n')) {
     const h = /^### 4\.\d (\w+)/.exec(line);
-    if (h) owner = h[1] === 'Neutral' ? 'neutral' : h[1]!.toLowerCase();
+    if (h) owner = h[1] === 'Neutral' ? 'neutral' : h[1] === 'Upgrades' ? null : h[1]!.toLowerCase();
     else if (line.startsWith('## ') && owner) owner = line.startsWith('## 4.') ? owner : null;
     if (!owner || !line.startsWith('| ') || line.startsWith('| Card ')) continue;
     const cells = line.split('|').slice(1, -1).map((c) => c.trim());
     if (cells.length !== 6) continue;
     const [name, rarity, type, cost, duration, text] = cells as [string, string, string, string, string, string];
     rows.push({ owner, name, rarity, type, cost, duration, text });
+  }
+  return rows;
+}
+
+interface UpgradeRow {
+  name: string;
+  cost: string;
+  duration: string;
+  text: string;
+}
+
+/** Parse the upgrade table of DESIGN.md section 4.5. */
+function upgradeRows(): UpgradeRow[] {
+  const rows: UpgradeRow[] = [];
+  let inside = false;
+  for (const line of design.split('\n')) {
+    if (line.startsWith('#')) inside = line.startsWith('### 4.5 Upgrades');
+    if (!inside || !line.startsWith('| ') || line.startsWith('| Card ')) continue;
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim());
+    if (cells.length !== 4) continue;
+    const [name, cost, duration, text] = cells as [string, string, string, string];
+    rows.push({ name, cost, duration, text });
   }
   return rows;
 }
@@ -98,6 +123,8 @@ describe('cards.json matches DESIGN.md section 4', () => {
   const WORD_NUMBERS: [RegExp, number][] = [
     [/\btwice\b/g, 2],
     [/\bthree times\b/g, 3],
+    [/\bfour times\b/g, 4],
+    [/\bfive times\b/g, 5],
     [/\bsix times\b/g, 6],
     [/\bhalf\b/g, 2],
   ];
@@ -124,8 +151,13 @@ describe('cards.json matches DESIGN.md section 4', () => {
     expect(structuredNumbers(card)).toEqual(textNumbers(card.text));
   });
 
-  it('conditional lines use the keyword named in the text', () => {
-    for (const c of defaultContent.cards) {
+  it.each(defaultContent.cards.map((c) => [c.id, c] as const))('%s+: upgraded structured numbers match the upgraded text', (id) => {
+    const up = resolveCard({ cardId: id, upgraded: true });
+    expect(structuredNumbers(up)).toEqual(textNumbers(up.text));
+  });
+
+  it('conditional lines use the keyword named in the text (base and upgraded)', () => {
+    for (const c of [...defaultContent.cards, ...defaultContent.cards.map((x) => resolveCard({ cardId: x.id, upgraded: true }))]) {
       const kind = c.conditional?.condition.kind;
       const text = c.text;
       expect(kind === 'link', c.id).toBe(/Link \(after/.test(text));
@@ -137,6 +169,112 @@ describe('cards.json matches DESIGN.md section 4', () => {
       if (c.conditional) expect(c.conditional.mode === 'instead', c.id).toBe(/instead\.$/.test(text));
       const link = c.conditional?.condition;
       if (link?.kind === 'link') expect(text).toContain(`Link (after ${link.after[0]!.toUpperCase()}${link.after.slice(1)})`);
+    }
+  });
+});
+
+describe('cards.json upgrades match DESIGN.md section 4.5', () => {
+  const rows = upgradeRows();
+
+  it('the design has 54 upgrade rows, one per card, in content order', () => {
+    expect(rows.map((r) => r.name)).toEqual(defaultContent.cards.map((c) => `${c.name}+`));
+  });
+
+  it('every upgrade row matches the upgraded card exactly (cost, duration, text)', () => {
+    for (const row of rows) {
+      const base = defaultContent.cards.find((c) => `${c.name}+` === row.name)!;
+      const up = resolveCard({ cardId: base.id, upgraded: true });
+      expect({ name: up.name, cost: String(up.cost), durationMs: up.durationMs, text: up.text }, row.name).toEqual({
+        name: row.name,
+        cost: row.cost,
+        durationMs: durationToMs(row.duration),
+        text: row.text,
+      });
+    }
+  });
+
+  it('an upgrade never changes type, owner, rarity or keyword', () => {
+    for (const c of defaultContent.cards) {
+      const up = resolveCard({ cardId: c.id, upgraded: true });
+      expect([up.id, up.type, up.owner, up.rarity, up.conditional?.condition.kind], c.id).toEqual([
+        c.id,
+        c.type,
+        c.owner,
+        c.rarity,
+        c.conditional?.condition.kind,
+      ]);
+      if (c.conditional?.condition.kind === 'link') expect(up.conditional?.condition).toEqual(c.conditional.condition);
+    }
+  });
+
+  // Every upgrade is a real improvement: at least one number better, none worse. Numbers are
+  // compared position by position, so the upgrade must keep the base card's shape.
+  type Leaf = { path: string; value: number; better: 'higher' | 'lower' };
+  const normValue = (v: Value): unknown =>
+    typeof v === 'number' ? v : { ref: v.ref, mul: v.mul ?? 1, div: v.div ?? 1, add: v.add ?? 0 };
+  const normOps = (ops: readonly Op[]): unknown =>
+    ops.map((o) => {
+      if (!('amount' in o)) return o;
+      const out: Record<string, unknown> = { ...o, amount: normValue(o.amount) };
+      if (o.op === 'damage') out.hits = o.hits ?? 1;
+      return out;
+    });
+  const leaves = (card: CardDef): Leaf[] => {
+    const out: Leaf[] = [];
+    const walk = (v: unknown, path: string, lower: boolean): void => {
+      if (typeof v === 'number') out.push({ path, value: v, better: lower ? 'lower' : 'higher' });
+      else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`, lower));
+      else if (v && typeof v === 'object') {
+        const rec = v as Record<string, unknown>;
+        for (const [k, x] of Object.entries(rec)) {
+          // Lower is better for health lost, an energy threshold and a divisor.
+          const low = lower || rec.op === 'loseHealth' || rec.kind === 'energyAtLeast' || k === 'div';
+          walk(x, `${path}.${k}`, low);
+        }
+      }
+    };
+    if (typeof card.cost === 'number') out.push({ path: 'cost', value: card.cost, better: 'lower' });
+    out.push({ path: 'durationMs', value: card.durationMs, better: 'lower' });
+    if (card.spendLimit !== undefined) out.push({ path: 'spendLimit', value: card.spendLimit, better: 'higher' });
+    walk(normOps(card.effect), 'effect', false);
+    if (card.conditional) {
+      walk(card.conditional.condition, 'condition', false);
+      walk(normOps(card.conditional.effect), 'conditional', false);
+    }
+    return out;
+  };
+  const shape = (card: CardDef): string =>
+    JSON.stringify([card.cost === 'all', normOps(card.effect), card.conditional ? [card.conditional.condition, card.conditional.mode, normOps(card.conditional.effect)] : null], (_k, v) =>
+      typeof v === 'number' ? '#' : v,
+    );
+
+  it.each(defaultContent.cards.map((c) => [c.id] as const))('%s+ is better in at least one number and worse in none', (id) => {
+    const base = getCard(id);
+    const up = resolveCard({ cardId: id, upgraded: true });
+    expect(shape(up)).toBe(shape(base));
+    const b = leaves(base);
+    const u = leaves(up);
+    expect(u.map((l) => l.path)).toEqual(b.map((l) => l.path));
+    let better = 0;
+    b.forEach((l, i) => {
+      const nu = u[i]!.value;
+      const sign = l.better === 'higher' ? Math.sign(nu - l.value) : Math.sign(l.value - nu);
+      expect(sign, `${id} ${l.path}: ${l.value} -> ${nu}`).toBeGreaterThanOrEqual(0);
+      if (sign > 0) better++;
+    });
+    expect(better).toBeGreaterThan(0);
+  });
+
+  it('upgrades vary in form: some cost less, some are faster, some change only their numbers', () => {
+    const ups = defaultContent.cards.map((c) => c.upgrade!);
+    expect(ups.filter((u) => u.cost !== undefined).length).toBeGreaterThanOrEqual(3);
+    expect(ups.filter((u) => u.durationMs !== undefined).length).toBeGreaterThanOrEqual(3);
+    expect(ups.filter((u) => u.conditional !== undefined).length).toBeGreaterThanOrEqual(3);
+    // Cost only ever drops by one, and only where it was 2 or more.
+    for (const c of defaultContent.cards) {
+      const cost = c.upgrade!.cost;
+      if (cost !== undefined) expect([c.id, c.cost]).toEqual([c.id, (cost as number) + 1]);
+      if (cost !== undefined) expect(c.cost as number).toBeGreaterThanOrEqual(2);
     }
   });
 });
@@ -181,6 +319,7 @@ describe('characters and enemies', () => {
       reloadMs: 3000,
       pulseMs: 1000,
       blockDecay: 2,
+      poisonDecay: 1,
       overtimeStartMs: 40000,
       safetyStopMs: 120000,
       draft: {
@@ -255,6 +394,36 @@ describe('validation', () => {
     reject((c) => (c.enemies = c.enemies.filter((e: { tier?: string }) => e.tier !== 'late')), /tier "late"/);
   });
 
+  it('rejects missing and malformed upgrades', () => {
+    const card = (c: ReturnType<typeof base>, id: string) => c.cards.find((x: { id: string }) => x.id === id);
+    reject((c) => delete c.cards[0].upgrade, /card "quick-jab".upgrade: required/);
+    reject((c) => (c.cards[0].upgrade = 'better'), /upgrade: expected an object/);
+    reject((c) => delete c.cards[0].upgrade.text, /upgrade.text: required/);
+    reject((c) => (c.cards[0].upgrade = { text: 'Deal 4 damage.' }), /upgrade: changes nothing/);
+    reject((c) => (c.cards[0].upgrade.type = 'guard'), /upgrade: unknown field "type"/);
+    reject((c) => (c.cards[0].upgrade.owner = 'orrin'), /upgrade: unknown field "owner"/);
+    reject((c) => (c.cards[0].upgrade.name = 'Quicker Jab'), /upgrade: unknown field "name"/);
+    reject((c) => (card(c, 'strike').upgrade.durationMs = 1000), /upgrade.durationMs: same as the base card/);
+    reject((c) => (card(c, 'strike').upgrade.durationMs = 50), /card "strike".upgrade.durationMs: must be an integer >= 100/);
+    reject((c) => (card(c, 'strike').upgrade.cost = -1), /upgrade.cost/);
+    reject((c) => (card(c, 'strike').upgrade.cost = 'all'), /cannot change to or from "all"/);
+    reject((c) => (card(c, 'strike').upgrade.effect = [{ op: 'explode' }]), /upgrade.effect\[0\].op: unknown op/);
+    reject((c) => (card(c, 'strike').upgrade.effect = []), /upgrade.effect: expected a non-empty array/);
+    reject((c) => (card(c, 'strike').upgrade.spendLimit = 3), /spendLimit: only allowed with cost "all"/);
+    reject(
+      (c) => (card(c, 'strike').upgrade.conditional = { condition: { kind: 'opener' }, mode: 'instead', effect: [{ op: 'damage', amount: 9 }] }),
+      /no conditional line/,
+    );
+    reject((c) => (card(c, 'riposte').upgrade.conditional.condition = { kind: 'link', after: 'skill' }), /keep the base card's keyword/);
+    reject((c) => (card(c, 'bide').upgrade.conditional.condition = { kind: 'hasBlock' }), /keep the base card's keyword/);
+    reject((c) => (card(c, 'echo').upgrade.effect = [{ op: 'repeatPrevious' }, { op: 'prime' }]), /repeatPrevious must be the card's only op/);
+  });
+
+  it('rejects a reload below the minimum in the rules', () => {
+    reject((c) => (c.rules.reloadMs = 900), /rules.reloadMs: must be at least rules.minReloadMs/);
+    reject((c) => delete c.rules.minReloadMs, /rules.minReloadMs/);
+  });
+
   it('rejects a bad spend limit', () => {
     const overload = (c: ReturnType<typeof base>) => c.cards.find((x: { id: string }) => x.id === 'overload');
     reject((c) => (overload(c).spendLimit = 0), /spendLimit/);
@@ -272,6 +441,28 @@ describe('validation', () => {
     reject((c) => (c.rules.run.rewardRarityWeights.boss = { common: 0, uncommon: 0, rare: 0 }), /rewardRarityWeights.boss/);
     reject((c) => (c.rules.run.nodeWeights.combat = 0), /nodeWeights/);
     reject((c) => delete c.rules.run, /rules.run/);
+  });
+
+  it('rejects bad Stage 3 run rules and enemy floors (DESIGN.md 5.2)', () => {
+    reject((c) => (c.rules.run.floors = 0), /rules.run.floors/);
+    reject((c) => (c.rules.run.floors = 5), /rules.run.floors/);
+    reject((c) => delete c.rules.run.nodeWeights.shop, /nodeWeights/);
+    reject((c) => (c.rules.run.nodeWeights.portal = 3), /unknown field "portal"/);
+    reject((c) => (c.rules.run.shopRows = { from: 1, to: 8 }), /shopRows/);
+    reject((c) => (c.rules.run.eventRows = { from: 2, to: 9 }), /eventRows/);
+    reject((c) => (c.rules.run.minShops = -1), /minShops/);
+    reject((c) => (c.rules.run.gold.elite = { min: 50, max: 40 }), /gold.elite/);
+    reject((c) => delete c.rules.run.gold.boss, /gold.boss/);
+    reject((c) => (c.rules.run.startingGold = -5), /startingGold/);
+    reject((c) => (c.rules.run.shop.prices.rare = 'lots'), /shop.prices/);
+    reject((c) => (c.rules.run.shop.removalPriceStep = -1), /removalPriceStep/);
+    reject((c) => (c.rules.run.shop.rarityWeights = { common: 0, uncommon: 0, rare: 0 }), /shop.rarityWeights/);
+    reject((c) => (c.enemies[0].floor = 0), /enemies\[0\].floor/);
+    reject((c) => (c.enemies[0].floor = 1.5), /enemies\[0\].floor/);
+    // Each floor needs its own roster.
+    reject((c) => (c.rules.run.floors = 2), /need at least 2 normal enemies in tier "early" on floor 2/);
+    reject((c) => c.enemies.filter((e: { kind: string }) => e.kind === 'boss').forEach((e: { floor?: number }) => (e.floor = 2)), /at least 1 boss/);
+    expect(() => loadContent({ ...base(), enemies: base().enemies.map((e: object) => ({ ...e, floor: 1 })) })).not.toThrow();
   });
 
   it('validateDeck: non-empty, known ids, and owned by the character or neutral', () => {

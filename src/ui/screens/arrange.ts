@@ -1,9 +1,12 @@
 // Arrange deck: reorder by dragging or with move buttons, with the first-pass forecast. Every move
 // is saved to the run with reorderDeck; Back returns to the screen for the run's phase.
 
-import { forecastPass, getCard, type CardDef, type PassForecast } from '../../sim';
+import { playerExtras } from '../../run';
+import { forecastPass, type DeckEntry, type PassForecast } from '../../sim';
 import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
+import { cardView, type CardView } from '../cardView';
+import { extrasSummary } from '../runView';
 import { h, prefersReducedMotion } from '../dom';
 import { energyAmount, formatEnergy } from '../format';
 import { curveDescription, forecastNotes, forecastSummary, type SlotNote } from '../forecastView';
@@ -11,7 +14,7 @@ import { curvePoints, dropIndex, energyY, layoutRow, moveItem, pxPerMsWithMinimu
 
 interface Item {
   key: number;
-  card: CardDef;
+  card: CardView;
   tile: Tile;
 }
 
@@ -30,9 +33,13 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 export function renderArrange(root: HTMLElement, app: App): () => void {
   const content = app.content;
   root.classList.add('screen--arrange');
-  const reloadMs = content.rules.reloadMs;
+  const extras = playerExtras(app.run!, content);
+  const reloadMs = app.run!.reloadMs;
 
-  let items: Item[] = app.run!.deck.map((id, key) => ({ key, card: getCard(id, content), tile: tile(getCard(id, content), { tall: true }) }));
+  let items: Item[] = app.run!.deck.map((entry, key) => {
+    const card = cardView(entry, content);
+    return { key, card, tile: tile(card, { tall: true }) };
+  });
   let selected: number | null = null;
   let forecast: PassForecast;
   let notes: SlotNote[] = [];
@@ -40,7 +47,17 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
   let pxPerMs = 0.1;
 
   // ----- structure -----------------------------------------------------------------------------
-  const backLabel = app.run!.phase === 'encounter' ? 'Back to the fight' : app.run!.phase === 'map' ? 'Back to the map' : 'Back';
+  const backLabels: Partial<Record<string, string>> = {
+    encounter: 'Back to the fight',
+    map: 'Back to the map',
+    event: 'Back to the event',
+    shop: 'Back to the shop',
+    rest: 'Back to the rest site',
+    reward: 'Back to the reward',
+    floorCleared: 'Back',
+  };
+  const backLabel = backLabels[app.run!.phase] ?? 'Back';
+  const runExtras = extrasSummary(app.run!, content);
   const back = h('button', {
     class: 'btn btn--primary',
     text: backLabel,
@@ -53,7 +70,7 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
    */
   const commitOrder = (): boolean => {
     const before = app.run;
-    if (app.act({ type: 'reorderDeck', deck: items.map((i) => i.card.id) })) return true;
+    if (app.act({ type: 'reorderDeck', deck: items.map((i): DeckEntry => i.card.entry) })) return true;
     if (app.run === before) app.showDeck();
     return false;
   };
@@ -131,7 +148,8 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
 
   const recompute = (): void => {
     forecast = forecastPass(
-      items.map((i) => i.card.id),
+      items.map((i) => i.card.entry),
+      extras,
       content,
     );
     notes = forecastNotes(
@@ -152,7 +170,8 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       else if (n.echo) t.setMarker(n.echo, n.why ? 'off' : 'on');
       else t.setMarker('');
       const status = n.fizzle ? ' Will fizzle.' : n.condition ? ` ${n.condition.label}.` : n.echo ? ` ${n.echo}.` : '';
-      t.el.setAttribute('aria-label', `${i + 1} of ${items.length}: ${it.card.name}, ${it.card.type}.${status}`);
+      const marks = it.card.marks.label ? ` ${it.card.marks.label}` : '';
+      t.el.setAttribute('aria-label', `${i + 1} of ${items.length}: ${it.card.name}, ${it.card.type}.${status}${marks}`);
     });
     relayout();
     renderSelected();
@@ -248,6 +267,8 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       ...row('Cards that fizzle', `${s.fizzles} of ${s.cards}`, s.fizzles > 0),
       ...row('Conditions met', s.conditionsTotal ? `${s.conditionsMet} of ${s.conditionsTotal}` : 'None in deck'),
       ...row('Energy when pass 2 starts', formatEnergy(s.energyAtNextPass)),
+      ...(runExtras.reload ? row('Your reload', runExtras.reload) : []),
+      ...(runExtras.bonus ? row('Every fight starts with', runExtras.bonus) : []),
     );
     issues.replaceChildren(
       ...notes

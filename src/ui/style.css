@@ -1260,8 +1260,8 @@ a {
 
 .logpanel,
 .detailpanel {
-  height: 248px;
-  overflow: hidden;
+  height: 272px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1653,6 +1653,16 @@ a {
   --n-bg: #17332e;
   --n-edge: #6fdcc0;
   --n-text: #9febd3;
+}
+.mapnode--event {
+  --n-bg: #2a2140;
+  --n-edge: #b89cff;
+  --n-text: #d9ccff;
+}
+.mapnode--shop {
+  --n-bg: #2e2a14;
+  --n-edge: #e8c65a;
+  --n-text: #f3dd8f;
 }
 .mapnode--boss {
   --n-bg: #2a1b1e;
@@ -2100,5 +2110,561 @@ a {
   }
   .float {
     display: none;
+  }
+}
+
+/* ===== Stage 3: card marks, shop, event, picker, between floors ============================== */
+
+/* Marks: an upgraded card ("+ Upgraded", solid outline) and a duration change ("−0.3s", dashed
+   outline). Each says what it means in words; the outline style differs too, so colour is never
+   the only cue. */
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+.mark--up {
+  border: 1.5px solid var(--energy);
+  color: #ffe58f;
+}
+.mark__glyph {
+  font-size: 14px;
+  line-height: 1;
+}
+.mark--dur {
+  border: 1.5px dashed var(--text-2);
+}
+.removecard__name .mark {
+  height: 18px;
+  padding: 0 6px;
+  font-size: 10px;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.removecard__name .mark__glyph {
+  font-size: 12px;
+}
+.fcard__durnote {
+  font-weight: 400;
+  color: var(--text-2);
+}
+.fcard.is-upgraded {
+  box-shadow:
+    inset 0 0 0 1px var(--t-edge),
+    inset 0 0 0 4px var(--t-bg),
+    inset 0 0 0 5px rgb(255 211 77 / 0.55);
+}
+
+/* In a deck row: a "+" chip in the top line and the change beside the duration. */
+.tile__up {
+  flex: none;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 4px;
+  border: 1.5px solid var(--energy);
+  background: var(--bg);
+  color: #ffe58f;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 13px;
+  text-align: center;
+  letter-spacing: 0;
+  margin-left: auto;
+}
+.tile__top .tile__up + .cost {
+  margin-left: 0;
+}
+.tile__retime {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px dashed var(--text-2);
+  border-radius: 4px;
+  color: var(--text);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tile.is-upgraded {
+  box-shadow:
+    inset 0 0 0 1px var(--t-edge),
+    inset 0 3px 0 0 var(--energy);
+}
+.tile.is-fizzle.is-upgraded,
+.tile.is-fizzled.is-upgraded {
+  box-shadow: inset 0 3px 0 0 var(--energy);
+}
+/* Narrow tiles have no room for the chips: the upgraded tile keeps its top bar (and the "+" in its
+   name), the changed one a dashed box around its duration; the detail panel spells both out. */
+.tile.d-compact .tile__retime,
+.tile.d-compact .tile__up,
+.tile.d-mini .tile__up {
+  display: none;
+}
+.tile.d-compact.is-retimed .tile__dur {
+  padding: 0 2px;
+  border: 1px dashed var(--text-2);
+  border-radius: 3px;
+  color: var(--text);
+}
+
+/* Price tags. */
+.fcard__note {
+  margin-top: 2px;
+}
+.price {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.price__amt {
+  font-size: 14px;
+  color: var(--text-2);
+}
+.price__amt strong {
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--energy);
+  font-variant-numeric: tabular-nums;
+}
+.price--off .price__amt strong {
+  color: var(--muted);
+}
+.price__why {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--bad-text);
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.tag--done {
+  border: 1.5px solid var(--text-2);
+  color: var(--text);
+}
+.tag--off {
+  border: 1.5px dashed var(--bad);
+  color: var(--bad-text);
+}
+
+/* Shop. */
+.shop {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.shop__intro {
+  display: flex;
+  align-items: center;
+  gap: 12px 28px;
+  flex-wrap: wrap;
+}
+.goldbig {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.goldbig__k {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.goldbig__v {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 34px;
+  line-height: 1;
+  color: var(--energy);
+  font-variant-numeric: tabular-nums;
+}
+.shop__stock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shopgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+.shopgrid .fcard--large {
+  width: auto;
+  min-height: 360px;
+  padding: 16px;
+  gap: 10px;
+}
+.shopgrid .fcard__name {
+  font-size: 23px;
+}
+.shopgrid .card-text {
+  font-size: 15px;
+}
+.shopitem:focus {
+  outline: none;
+}
+.shopitem:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.shopitem.is-off > :not(.fcard__note):not(.btn) {
+  opacity: 0.55;
+}
+.shopitem.is-off {
+  border-style: dashed;
+}
+.shop__removal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.shop__removal:focus {
+  outline: none;
+}
+.shop__removalhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+}
+.shop__removal > .btn {
+  align-self: flex-start;
+}
+.shop__leave {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Choosing a card from the deck: the list, and the chosen card before and after. */
+.picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px 24px;
+  align-items: start;
+}
+.picker__list {
+  margin: 0;
+}
+.picker__preview {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  min-height: 120px;
+}
+.picker__empty {
+  font-size: 13px;
+}
+.picker__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.picker__go {
+  align-self: flex-start;
+  white-space: normal;
+  height: auto;
+  min-height: 48px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.beforeafter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+}
+.beforeafter--one {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 320px;
+}
+.beforeafter__col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.beforeafter__col > .fcard {
+  flex: 1;
+}
+.beforeafter__arrow {
+  align-self: center;
+  font-size: 22px;
+  color: var(--muted);
+}
+.beforeafter .fcard__name {
+  font-size: 18px;
+}
+.removecard:disabled,
+.removecard.is-unavailable {
+  cursor: not-allowed;
+  border-style: dashed;
+  filter: none;
+}
+.removecard:disabled > * {
+  opacity: 0.6;
+}
+.removecard:disabled .removecard__why {
+  opacity: 1;
+}
+.removecard__why {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bad-text);
+}
+.removecard[aria-pressed='true'] {
+  outline: 3px solid #ffffff;
+  outline-offset: 1px;
+}
+.removecard[aria-pressed='true']:focus-visible {
+  outline-color: var(--focus);
+}
+.removecard__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.rest__picker {
+  padding: 18px;
+}
+
+/* Event. */
+.event {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.event__scene {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 880px;
+}
+.event__name {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1.1;
+}
+.event__name:focus {
+  outline: none;
+}
+.event__text {
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--text-2);
+  max-width: 70ch;
+}
+.event__after {
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.event__after:focus {
+  outline: none;
+}
+.event__after:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+.event__chose {
+  font-size: 13px;
+}
+.event__outcome {
+  font-size: 16px;
+  line-height: 1.5;
+  font-style: italic;
+  max-width: 70ch;
+}
+.event__log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.eventlog {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.event__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 880px;
+}
+.choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.choice {
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 18px 14px 20px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--text);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.choice:hover:not(:disabled) {
+  background: var(--panel-2);
+  border-color: var(--text-2);
+  border-left-color: var(--text);
+}
+.choice__label {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 18px;
+}
+.choice__summary {
+  font-size: 14px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.choice:disabled {
+  cursor: not-allowed;
+  border-style: dashed;
+  border-left: 4px dashed var(--line);
+  background: transparent;
+}
+.choice:disabled .choice__label,
+.choice:disabled .choice__summary {
+  color: var(--muted);
+}
+.choice__why {
+  font-size: 13px;
+  color: var(--bad-text);
+}
+.event__step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.event__step .section-title:focus {
+  outline: none;
+}
+.event__step .section-title:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+.event__done {
+  flex-direction: row;
+}
+
+/* Run bar extras and combat starting bonuses. */
+.runbar__extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 13px;
+}
+.extra strong {
+  font-weight: 600;
+}
+.status__start {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* Between floors. */
+.floorclear .eyebrow {
+  margin-bottom: -8px;
+}
+.floorclear__boss {
+  font-size: 16px;
+}
+
+@media (max-width: 1000px) {
+  .picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .picker__preview {
+    position: static;
+  }
+}
+
+@media (max-width: 760px) {
+  .shopgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shopgrid .fcard--large {
+    min-height: 0;
+  }
+  .shop__leave .btn,
+  .shop__removal > .btn,
+  .picker__go,
+  .event__done .btn {
+    width: 100%;
+    align-self: stretch;
+  }
+  .beforeafter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .beforeafter__arrow {
+    transform: rotate(90deg);
+    justify-self: center;
+  }
+  .event__scene {
+    padding: 16px;
+  }
+  .event__name {
+    font-size: 25px;
+  }
+  .choice__label {
+    font-size: 16px;
+  }
+  .goldbig__v {
+    font-size: 28px;
+  }
+  .runbar__extras {
+    width: 100%;
+    order: 5;
   }
 }

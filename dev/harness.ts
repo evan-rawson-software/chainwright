@@ -2,6 +2,7 @@
 import '../src/ui/style.css';
 import { defaultContent, loadContent, type Content, type EnemyDef } from '../src/sim';
 import { createApp } from '../src/ui/app';
+import { floorsContent, labContent } from './labContent';
 import { browserStorage, createRunStore } from '../src/ui/storage';
 
 /** The bundled content with every enemy replaced (cards, characters and rules unchanged). */
@@ -24,6 +25,10 @@ const variants: Record<string, () => Content> = {
   weak: () => withEnemies((e) => ({ ...e, health: 1, deck: ['focus'] })),
   /** Huge enemies that hit hard: the player always loses. */
   strong: () => withEnemies((e) => ({ ...e, health: 999, deck: ['heavy-blow', 'deep-breath'] })),
+  /** Easy enemies, 300 gold, event- and shop-heavy maps, and test events reaching every event step. */
+  lab: () => labContent(),
+  /** Two floors, every enemy weak: reaches the between-floors screen and a two-floor victory. */
+  floors: () => floorsContent(2),
 };
 
 const params = new URLSearchParams(location.search);

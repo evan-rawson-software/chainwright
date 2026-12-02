@@ -10,6 +10,9 @@ re-implements a rule. Import everything from `src/sim` (the `index.ts`).
 - **Energy** is integer **units**: 1000 units = 1 energy. Show `Math.floor(energy / 1000)` or
   `(energy / 1000).toFixed(1)`. Card `cost` is in whole energy (or `"all"`).
 - **Passes** are 1-based; **slots** (position in the deck) are 0-based.
+- **Pulses** (every `rules.pulseMs`, DESIGN.md 2.4): Block decays by `rules.blockDecay` (2); Poison deals
+  its value ignoring Block, then drops by `rules.poisonDecay` (1), so N Poison deals N + (N-1) + … + 1
+  in total if nothing adds to it; then Overtime.
 - **Cap**: Block, Poison, Might, Thorns and Chain stop at `rules.statCap` (9,999), energy at 9,999 points; gain events report the amount actually gained.
 - Cost `"all"` spends every whole point, up to the card's `spendLimit` when it has one (Overload: 6).
 - Card `type` and `rarity` are lowercase in data (`attack`, `guard`, `skill`); the design colours
@@ -25,14 +28,87 @@ below takes an optional last `content` argument; you normally omit it.
 import { defaultContent, getCard, getCharacter, cardPool, passLengthMs, validateDeck } from './sim';
 
 defaultContent.characters;            // [{ id: 'kessa', name: 'Kessa', title: 'the Duelist', identity, startingHealth: 60 }, …]
-getCard('quick-jab');                 // { id, name, owner, rarity, type, cost, durationMs, text, effect, conditional? }
+getCard('quick-jab');                 // the base card: { id, name, owner, rarity, type, cost, durationMs, text, effect, conditional?, upgrade }
 getCharacter('orrin').startingHealth; // 60
 cardPool('nettle');                   // her 10 cards + the 24 neutral cards (character select "look at the pool")
 passLengthMs(['strike', 'guard']);    // 5000: durations + 3000 reload (deck row width incl. reload segment)
-validateDeck(deck, 'kessa');          // { ok: true, value: CardDef[] } | { ok: false, errors: string[] }
+passLengthMs(deck, { reloadMs: 2000 }); // with the player's own reload (see "Reload" below)
+validateDeck(deck, 'kessa');          // { ok: true, value: ResolvedCard[] } | { ok: false, errors: string[] }
 ```
 
 Show `card.text` as the card's text. `effect`/`conditional` are the machine-readable version.
+Every function that takes a deck takes plain ids or card instances (next section).
+
+## Card instances and upgrades (DESIGN.md 2.10)
+
+A deck entry (`DeckEntry`) is a plain card id or a `CardInstance`:
+
+```ts
+type DeckEntry = string | CardInstance;
+interface CardInstance { cardId: string; upgraded?: boolean; durationDeltaMs?: number }
+```
+
+`durationDeltaMs` is a permanent change in multiples of 100 (negative = shorter); the effective
+duration never goes below 100ms. The stored change never exceeds what is in effect: `changeInstanceDuration`,
+`upgradeInstance` and `normalizeInstance` reduce it (Prime at 0.2s upgrades to Prime+ at 0.1s, stored
+as -200, not -300), so a later change always moves the card by exactly its amount from what is shown. A plain id and `{ cardId }` with no upgrade and no change behave
+identically everywhere (same results, deeply equal). Decks may mix both forms.
+
+**Upgrades** live in `content/cards.json` as each card's `upgrade` entry, holding only what
+changes plus the full upgraded text (DESIGN.md 4.5):
+
+```
+"upgrade": { "cost"?: 2, "durationMs"?: 2000, "spendLimit"?: 8, "text": "…", "effect"?: [ … ], "conditional"?: { … } }
+```
+
+Each field present replaces the base field whole. Validation requires exactly one upgrade per card,
+rejects fields equal to the base, an upgrade that changes nothing, any change of type, owner, name,
+rarity or keyword (the condition may only change an energy threshold), and switching cost to or
+from `"all"`; the upgraded card must also be valid as a card.
+
+**The resolver.** `resolveCard(entry)` is the one way to get a card's effective definition. It
+returns a `ResolvedCard` (a `CardDef` plus `upgraded`, `durationDeltaMs` and the normalised
+`entry`; never `upgrade`), so anything that renders a `CardDef` renders it:
+
+```ts
+resolveCard('quick-jab');                                  // Quick Jab, as getCard, plus upgraded: false
+resolveCard({ cardId: 'quick-jab', upgraded: true });      // { name: 'Quick Jab+', text: 'Deal 5 damage. …', effect, … }
+resolveCard({ cardId: 'miasma', upgraded: true, durationDeltaMs: -300 }).durationMs; // 1700 (Miasma+ is 2000)
+resolveCard({ cardId: 'quick-step', durationDeltaMs: -500 }).durationMs;             // 100 (clamped)
+```
+
+It throws a `ContentError` on an unknown card or a malformed instance. `getCard(id)` still returns
+the base card.
+
+**Helpers** (pure; none modifies its argument):
+
+```ts
+upgradeInstance('strike');                          // { cardId: 'strike', upgraded: true }; throws if already upgraded
+changeInstanceDuration('slam', -200);               // { cardId: 'slam', durationDeltaMs: -200 }; clamped so the card stays >= 100ms
+changeInstanceDuration({ cardId: 'slam', durationDeltaMs: -200 }, 200); // 'slam' (back to the plain id)
+normalizeInstance({ cardId: 'strike', upgraded: false }); // 'strike': the canonical stored form (throws if malformed)
+sameInstance('strike', { cardId: 'strike' });       // true: same card, upgrade and duration change
+instanceKey({ cardId: 'slam', upgraded: true, durationDeltaMs: -200 }); // 'slam+~-200' (for multiset comparisons)
+instanceCardId({ cardId: 'slam', upgraded: true }); // 'slam'
+isUpgraded(entry); instanceDurationDeltaMs(entry);  // false / 0 for a plain id
+instanceErrors(entry, 'deck[3]');                   // validation messages, [] when valid (never throws)
+```
+
+The canonical form (`normalizeInstance`, and what every helper returns) is the plain id when the
+entry is trivial, else `{ cardId, upgraded?: true, durationDeltaMs?: <non-zero> }` with only the
+non-default fields. `changeInstanceDuration` clamps against the duration the entry has at the time
+(upgraded or not); `resolveCard` clamps again, so an upgrade after a big cut can never go below 100ms.
+
+**In results.** Play records, `play` events, every effect event that has a `cardId`, `EchoInfo` and
+forecast cards have the base `cardId` plus an `instance` field only when the card was upgraded or
+had a duration change. `playedEntry(x)` (= `x.instance ?? x.cardId`) is the entry to resolve:
+
+```ts
+const card = resolveCard(playedEntry(play)); // name 'Quick Jab+', its text; width = play.endMs - play.startMs
+```
+
+`result.input[side].deck` echoes the deck in canonical form, so `resolveCard(result.input.a.deck[slot])`
+gives a slot's card.
 `loadContent(raw)` / `validateContent(raw)` validate other JSON (e.g. a future rival pool or mods).
 
 ## Draft and enemy
@@ -57,7 +133,9 @@ rarityWeights)` is `generateOffer` with other rarity odds (rewards after a fight
 `pickEnemy` is Stage 1's single battle. A run (`src/run`) chooses its own enemies by tier and row.
 
 **Enemies** (`content/enemies.json`): `kind` is `normal` (with a `tier`: `early`, `middle` or
-`late`), `elite` or `boss`. An enemy may have a starting `bonus` (below). Fight one with
+`late`), `elite` or `boss`. An optional `floor` (1 to `MAX_FLOORS`, default 1) puts it in that
+floor's pools; validation requires 2 normal enemies per tier, 2 elites and a boss on every floor up
+to `rules.run.floors`. An enemy may have a starting `bonus` (below). Fight one with
 `enemyCombatant(enemy)`, which carries its bonus:
 
 ```ts
@@ -73,6 +151,9 @@ the enemy, pulses and energy gains are simulated).
 import { forecastPass } from './sim';
 
 const f = forecastPass(['lunge', 'quick-jab', 'flourish', 'overload', 'bide']);
+// With the player's real situation (the same fields as a Combatant: bonus, reloadMs), so the
+// forecast matches simulateBattle once events have changed them:
+forecastPass(deck, { bonus: run.bonus, reloadMs: run.reloadMs });
 f.passLengthMs;   // 7900 (cards + reload)
 f.reloadStartMs;  // 4900
 f.cards[3];       // { slot: 3, cardId: 'overload', startMs: 1900, endMs: 2900,
@@ -81,7 +162,10 @@ f.cards[4].conditionMet; // false → "Link/condition will not trigger" marker; 
 f.energyCurve;    // [{ t, energy }…] from 0 to passLengthMs; linear between points, two points at
                   // the same t are an instant jump (paying / gaining). Draw it as a polyline.
 f.fizzleCount;
+f.cards[i].instance; // present for an upgraded or duration-changed card (resolveCard(playedEntry(f.cards[i])))
 ```
+
+`forecastPass(deck, content)` (the old form) still works; so does `forecastPass(deck, extras, content)`.
 
 ## Combat: `simulateBattle` then `stateAt`
 
@@ -99,7 +183,20 @@ result.schedule.a; // { plays: PlayRecord[], reloads: ReloadWindow[], passLength
 result.events;     // BattleEvent[] in resolution order
 ```
 
-Throws on invalid input (unknown ids, empty deck, health outside 1..maxHealth, malformed bonus).
+Throws on invalid input (unknown ids, malformed instances, empty deck, health outside
+1..maxHealth, malformed bonus, reload below `rules.minReloadMs`).
+
+**Reload** (DESIGN.md 2.10): a combatant may carry `reloadMs` (an integer, at least
+`rules.minReloadMs` = 1000; absent means `rules.reloadMs` = 3000). Its schedule, reload windows,
+`passLengthMs` and `stateAt` positions all use it; `result.input[side].reloadMs` echoes it when
+given. `reloadMsOf(combatant)` gives the effective value (e.g. for the reload segment's width).
+
+```ts
+simulateBattle({ seed, a: { deck, health, maxHealth: 60, reloadMs: 2000, bonus: { might: 1 } }, b: enemyCombatant(enemy) });
+```
+
+`CombatantExtras` (`{ bonus?, reloadMs? }`) is the part of a `Combatant` that `forecastPass` and
+`passLengthMs` also take; `extrasErrors(extras, path)` validates it.
 
 **Starting bonus** (DESIGN.md 2.9): a combatant may have `bonus: { block?, might?, thorns?, energy? }`
 (non-negative integers; `energy` is whole extra energy on top of the usual starting energy). It is
@@ -107,8 +204,8 @@ in place at time 0: `result.initial`, `stateAt(result, 0)` and every event's `af
 `result.input[side].bonus` echoes it. There is no event for it. Absent means none.
 
 **Rows.** `schedule[side].plays` has one entry per card start, in time order:
-`{ index, cardId, pass, slot, startMs, endMs, fizzled, conditionMet, energyBefore, energySpent, echo }`.
-Lay each pass out as cards of width `durationMs`, then the hatched reload segment from
+`{ index, cardId, instance?, pass, slot, startMs, endMs, fizzled, conditionMet, energyBefore, energySpent, echo }`.
+Lay each pass out as cards of width `endMs - startMs` (the effective duration), then the hatched reload segment from
 `schedule[side].reloads` (`{ pass, startMs, endMs }`). Both rows use the same pixels per second.
 
 **Each frame**, call `stateAt(result, t)` with your playback clock (any speed, pause, skip):
@@ -131,7 +228,7 @@ side's full `SideSnapshot` right after it), so a log line or a floating number n
 |---|---|---|
 | `play` | `playIndex, cardId, pass, slot, fizzled, conditionMet, energySpent, echo` | a card started (paid or fizzled) |
 | `reload` | `pass, endMs` | the deck started reloading |
-| `blockDecay`, `poisonTick`, `overtime` | `amount` / `damage, poisonBefore` / `damage` | pulse effects |
+| `blockDecay`, `poisonTick`, `overtime` | `amount` / `damage, poisonBefore` / `damage` | pulse effects (`poisonTick`: `damage` = `poisonBefore`, ignoring Block; Poison then drops by `rules.poisonDecay`, 1, not below 0) |
 | `chain` | `chain, reason` | Chain changed (`link`, `linkFailed`, `fizzle`, `reload`) |
 | `gainBlock`, `gainEnergy`, `gainMight`, `gainThorns`, `heal`, `loseHealth` | `amount, cardId` | self effects (`gainEnergy` in units) |
 | `primed` | `primed, cardId` | gained (`true`) or used up (`false`) |
@@ -141,17 +238,20 @@ side's full `SideSnapshot` right after it), so a log line or a floating number n
 | `defeated` | | at the final millisecond |
 
 `cardId` on effect events is the card that was played (an Echo's effects carry `'echo'`; the play's
-`echo` field says what it repeated). Several events share one millisecond; they are already in
+`echo` field says what it repeated). Each of these (and `play`, and `echo`) also has `instance` when
+that card was upgraded or had a duration change: show `resolveCard(playedEntry(event)).name`. Several events share one millisecond; they are already in
 resolution order.
 
 ## Other exports
 
-- Types: `CardDef`, `CharacterDef`, `EnemyDef`, `BattleInput`, `BattleResult`, `BattleEvent`,
-  `PlayRecord`, `ReloadWindow`, `SideSnapshot`, `BattleView`, `SideView`, `PassForecast`, …
+- Types: `CardDef`, `CardUpgrade`, `CardInstance`, `DeckEntry`, `ResolvedCard`, `CardRef`,
+  `Combatant`, `CombatantExtras`, `CharacterDef`, `EnemyDef`, `BattleInput`, `BattleResult`,
+  `BattleEvent`, `PlayRecord`, `ReloadWindow`, `SideSnapshot`, `BattleView`, `SideView`,
+  `PassForecast`, …
 - `opsFor(card, conditionMet)`: the ops a card applies (for tooltips that want structured data).
 - `ContentError` (thrown by `loadContent`/`getCard` with an `errors: string[]` list).
 - `bonusErrors(bonus, path)`: validation messages for a starting bonus (empty when valid).
 
-All tunable numbers (starting energy, regen, reload, Block decay, Overtime, safety stop, draft
+All tunable numbers (starting energy, regen, reload, Block decay, Poison decay, Overtime, safety stop, draft
 weights, and the run's numbers under `run`, used by `src/run`) are in `content/rules.json`. Run `npm test` after changing rules or cards; the golden test
 (`tests/sim/__golden__/battle.json`) shows exactly what changed (`npx vitest -u` to accept).
