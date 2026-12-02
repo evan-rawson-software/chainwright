@@ -1,0 +1,23 @@
+[
+  {
+    "id": "kessa",
+    "name": "Kessa",
+    "title": "the Duelist",
+    "identity": "Fast cards and Links. Builds Chain and Might, then cashes them in. Burns energy quickly.",
+    "startingHealth": 60
+  },
+  {
+    "id": "orrin",
+    "name": "Orrin",
+    "title": "the Warden",
+    "identity": "Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.",
+    "startingHealth": 60
+  },
+  {
+    "id": "nettle",
+    "name": "Nettle",
+    "title": "the Apothecary",
+    "identity": "Poison. Stacks it, then cashes it in or lets it work while she hides behind smoke.",
+    "startingHealth": 60
+  }
+]
