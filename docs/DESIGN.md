@@ -53,8 +53,8 @@ These rules are normative. Where a number is *tuning*, the constant must live in
 - A card whose cost cannot be paid when it starts **fizzles**: nothing happens, no energy is spent,
   and its duration still passes. A fizzled card does not count as the previous card for Link or
   Echo, and it resets Chain to 0.
-- A card with cost "all" spends every whole point of energy the side has (keeping any fraction) and
-  needs at least 1 to avoid fizzling.
+- A card with cost "all" spends every whole point of energy the side has (keeping any fraction), up
+  to the card's stated limit if it has one, and needs at least 1 to avoid fizzling.
 
 ### 2.4 Pulses
 
@@ -108,6 +108,11 @@ All events at one millisecond resolve together, with neither side having priorit
 - Block, Poison, Might, Thorns and Chain are each capped at 9,999, and energy at 9,999 points. A
   gain that would pass the cap stops at it. This keeps every quantity inside a 32-bit integer, so
   runaway doubling cannot make two implementations disagree.
+
+### 2.9 Starting bonuses
+
+A combatant may begin a fight with Block, Might, Thorns or extra energy already in place. Elites and
+bosses use this to give each a distinct character without new card rules. The player has none.
 - No card in the current set uses randomness in combat. The seed and a small seeded generator exist
   for the draft and for future cards.
 - The simulation returns an event log and each side's schedule of card plays. A renderer needs no
@@ -284,6 +289,72 @@ Totals: 54 cards — 30 character cards (10 each: 5 common, 3 uncommon, 2 rare) 
 - **Rest sites:** heal, or upgrade one card.
 - **Events:** a short choice with a trade-off.
 
+### 5.1 The one-floor run (Stage 2)
+
+Stage 2 plays a single floor. Everything here is generated from the run's seed, so the same seed and
+the same choices always give the same run. All numbers are *tuning*.
+
+**Map**
+
+- The floor is 9 rows of nodes with the boss above them. Each row has 2 to 4 nodes in up to 4 lanes.
+- A node connects to 1 to 3 nodes in the next row, in its own lane or a neighbouring one. Connections
+  never cross. Every node can be reached from row 1 and leads on to the boss. Every row 9 node
+  connects to the boss.
+- The player starts by choosing any row 1 node, then moves along connections one row at a time.
+- Node types in this stage: normal combat, elite, rest site, boss. Events, shops and Rival nodes
+  arrive in later stages.
+- Row 1 is always normal combat. Row 9 is always rest sites. Elites appear only in rows 4 to 8. Rest
+  sites appear only in rows 3 to 7 (and row 9). Two elites are never directly connected, and neither
+  are two rest sites.
+- Other nodes are drawn with weights 60 normal combat, 20 elite, 20 rest site, subject to those
+  rules. A map has at least 2 elites and at least 2 rest sites below row 9.
+- The map shows every node's type, and the boss's name, from the start. It never shows which enemy
+  a combat or elite node holds.
+
+**Enemies**
+
+- Normal enemies come in three tiers by row: early (rows 1 to 3), middle (rows 4 to 6) and late
+  (rows 7 and 8). There are 3 normal enemies per tier, 3 elites and 2 bosses.
+- A combat node's enemy is drawn from its tier, never the same enemy as the player's previous fight.
+  One boss is chosen when the run starts.
+- Elites and bosses may have a starting bonus (section 2.9).
+
+**Fights and health**
+
+- The player starts the run at full health (60). Health carries from fight to fight. A fight's
+  result is fixed the moment it starts.
+- Losing a fight, or a draw, ends the run. Beating the boss wins it.
+
+**Rewards**
+
+- After each win the player picks 1 card from 3, or skips. The new card goes at the end of the deck.
+- Rarity odds (common / uncommon / rare): normal combat 60 / 30 / 10, elite 25 / 50 / 25. The boss
+  offers three rares.
+- The offers for a node are fixed by the seed and the node, so leaving and returning cannot change
+  them.
+
+**Rest sites**
+
+- Choose one: heal 30% of maximum health (rounded down), or remove one card from the deck. The deck
+  can never go below 1 card. Card upgrades arrive in Stage 3.
+
+**Deck**
+
+- The deck can be reordered from the map at any time. The map points out when the current order has
+  a card that will fizzle on its first pass.
+- The player's deck is recorded at each fight, ready for Rival nodes in Stage 4.
+
+**Saving**
+
+- The run is saved in the browser after every choice and can be continued later or abandoned.
+
+**Difficulty targets**
+
+- A normal combat is nearly always won, at a cost of about 8 to 12 health.
+- An elite costs about 15 to 20 health.
+- A simple automated player (sensible card order, simple picks and path) clears the floor about a
+  third of the time. The three characters' clear rates are within about 8 points of each other.
+
 ## 6. Asynchronous multiplayer
 
 - **Rival nodes:** optional nodes on the map, a few per floor. The opponent is a deck another
@@ -313,10 +384,11 @@ Each stage is a playable release on the GitHub Pages site.
    character select; the opening draft; the deck ordering screen; one blind battle against a
    scripted enemy on the combat screen; the result, then draft again.
 2. **Stage 2 — a one-floor run.** The branching map with normal combats, elites, rest sites and a
-   boss; a draft pick after each battle; health carried between fights; one life; the run saved in
-   the browser.
-3. **Stage 3 — the full run.** Gold, shops and events; card upgrades and removal; floors 2 and 3;
-   a much larger card pool; more enemy decks.
+   boss; a draft pick after each battle; health carried between fights; one life; card removal at
+   rest sites; the run saved in the browser. The run replaces Stage 1's single battle. Details in
+   section 5.1.
+3. **Stage 3 — the full run.** Gold, shops and events; card upgrades; floors 2 and 3; a much larger
+   card pool; more enemy decks.
 4. **Stage 4 — rivals.** Rival nodes, the bundled rival pool, run links, and submissions through
    GitHub.
 5. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
@@ -339,5 +411,18 @@ Each stage is a playable release on the GitHub Pages site.
   cards cannot show their text. Playback controls: pause, 1×, 2×, skip. They change how the fight
   is watched, not its outcome.
 - **Result:** who won, how long it took, and a button to start again.
+
+Added in Stage 2:
+
+- **Title:** continue a saved run, or start a new one.
+- **Map:** the floor's nodes and connections, with the player's position, the nodes reachable next,
+  the path taken so far and the boss's name. A bar across the top shows the character, health, row
+  and deck size, with a button to open the deck. Choosing a reachable node enters it.
+- **Reward:** after a win, three cards to choose from or skip.
+- **Rest site:** heal or remove a card. Removing shows the deck to choose from.
+- **Run summary:** after a loss or beating the boss: how far the run got, the fights won, the final
+  deck, and a button to start a new run.
+- The Stage 1 result screen becomes the after-fight screen, leading to the reward or to the run
+  summary.
 
 Card types are told apart by colour and by a written label: Attack orange, Guard blue, Skill green.
