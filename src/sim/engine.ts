@@ -101,6 +101,8 @@ interface Play {
   resolved: Resolved | null;
   ops: readonly Op[];
   linkResult: 'met' | 'failed' | null;
+  /** The deck position of the card played (for cardsBefore and nextCost). */
+  slot: number;
 }
 
 interface Hit {
@@ -173,10 +175,29 @@ export function opsFor(card: CardDef, conditionMet: boolean | null): readonly Op
   return c.mode === 'instead' ? c.effect : [...card.effect, ...c.effect];
 }
 
-function evalValue(v: Value, self: Side, enemy: Side, energySpent: number): number {
+/**
+ * A card's amount. `slot` is the deck position of the card being played (an Echo's own position),
+ * read by the positional refs cardsBefore and nextCost.
+ */
+function evalValue(v: Value, self: Side, enemy: Side, energySpent: number, slot: number): number {
   if (typeof v === 'number') return v;
   let base: number;
   switch (v.ref) {
+    case 'thorns':
+      base = self.thorns;
+      break;
+    case 'reloads':
+      // Passes are 1-based and the pass number goes up at each reload.
+      base = self.pass - 1;
+      break;
+    case 'cardsBefore':
+      base = slot;
+      break;
+    case 'nextCost': {
+      const next = slot + 1 < self.deck.length ? self.deck[slot + 1]! : null;
+      base = next && typeof next.cost === 'number' ? next.cost : 0;
+      break;
+    }
     case 'chain':
       base = self.chain;
       break;
@@ -379,6 +400,7 @@ export function runEngine(
         resolved,
         ops: resolved ? opsFor(resolved.card, resolved.conditionMet) : [],
         linkResult,
+        slot,
       });
       // Advance the schedule.
       s.prev = { type: card.type, fizzled, resolved };
@@ -407,37 +429,37 @@ export function runEngine(
         switch (op.op) {
           case 'block': {
             const before = s.block;
-            s.block = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
+            s.block = capped(before, evalValue(op.amount, s, p.enemy, spent, p.slot), cap);
             emit(s, { kind: 'gainBlock', amount: s.block - before, ...ref });
             break;
           }
           case 'energy': {
             const before = s.energy;
-            s.energy = capped(before, evalValue(op.amount, s, p.enemy, spent) * unit, energyCap);
+            s.energy = capped(before, evalValue(op.amount, s, p.enemy, spent, p.slot) * unit, energyCap);
             emit(s, { kind: 'gainEnergy', amount: s.energy - before, ...ref });
             break;
           }
           case 'might': {
             const before = s.might;
-            s.might = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
+            s.might = capped(before, evalValue(op.amount, s, p.enemy, spent, p.slot), cap);
             emit(s, { kind: 'gainMight', amount: s.might - before, ...ref });
             break;
           }
           case 'thorns': {
             const before = s.thorns;
-            s.thorns = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
+            s.thorns = capped(before, evalValue(op.amount, s, p.enemy, spent, p.slot), cap);
             emit(s, { kind: 'gainThorns', amount: s.thorns - before, ...ref });
             break;
           }
           case 'heal': {
-            const want = evalValue(op.amount, s, p.enemy, spent);
+            const want = evalValue(op.amount, s, p.enemy, spent, p.slot);
             const amount = Math.max(0, Math.min(want, s.maxHealth - s.health));
             s.health += amount;
             emit(s, { kind: 'heal', amount, ...ref });
             break;
           }
           case 'loseHealth': {
-            const amount = evalValue(op.amount, s, p.enemy, spent);
+            const amount = evalValue(op.amount, s, p.enemy, spent, p.slot);
             s.health -= amount;
             emit(s, { kind: 'loseHealth', amount, ...ref });
             break;
@@ -462,18 +484,18 @@ export function runEngine(
         switch (op.op) {
           case 'poison': {
             const before = e.poison;
-            e.poison = capped(before, evalValue(op.amount, s, e, spent), cap);
+            e.poison = capped(before, evalValue(op.amount, s, e, spent, p.slot), cap);
             emit(e, { kind: 'poisoned', amount: e.poison - before, source: s.id, ...ref });
             break;
           }
           case 'drainEnergy': {
-            const amount = Math.min(e.energy, evalValue(op.amount, s, e, spent) * unit);
+            const amount = Math.min(e.energy, evalValue(op.amount, s, e, spent, p.slot) * unit);
             e.energy -= amount;
             emit(e, { kind: 'energyDrained', amount, source: s.id, ...ref });
             break;
           }
           case 'removeBlock': {
-            const amount = Math.min(e.block, evalValue(op.amount, s, e, spent));
+            const amount = Math.min(e.block, evalValue(op.amount, s, e, spent, p.slot));
             e.block -= amount;
             emit(e, { kind: 'blockRemoved', amount, source: s.id, ...ref });
             break;
@@ -497,11 +519,11 @@ export function runEngine(
         emit(s, { kind: 'primed', primed: false, cardId: p.card.id, ...p.tag });
       }
       let bonus = 0;
-      for (const op of p.ops) if (op.op === 'damageBonus') bonus += evalValue(op.amount, s, p.enemy, spent);
+      for (const op of p.ops) if (op.op === 'damageBonus') bonus += evalValue(op.amount, s, p.enemy, spent, p.slot);
       const hits: Hit[] = [];
       for (const op of p.ops) {
         if (op.op !== 'damage') continue;
-        const perHit = evalValue(op.amount, s, p.enemy, spent) + bonus + s.might;
+        const perHit = evalValue(op.amount, s, p.enemy, spent, p.slot) + bonus + s.might;
         const amount = doubled ? perHit * 2 : perHit;
         const n = op.hits ?? 1;
         for (let i = 0; i < n; i++) hits.push({ amount, hitIndex: hits.length });

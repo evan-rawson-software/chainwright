@@ -101,7 +101,7 @@ describe('draft offers', () => {
   it('every card of the pool eventually appears', () => {
     const seen = new Set<string>();
     for (let seed = 0; seed < 300; seed++) for (const o of draftOffers(seed, 'orrin')) o.forEach((id) => seen.add(id));
-    expect(seen.size).toBe(34);
+    expect(seen.size).toBe(60); // Orrin's 24 cards and the 36 neutral cards
   });
 
   it('respects a custom number of picks', () => {

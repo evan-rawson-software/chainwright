@@ -176,6 +176,14 @@ A card may have one conditional line. Conditions are judged when the card starts
 - "Half your Block" rounds down. "Double your Block" and "Double the enemy's Poison" add an amount
   equal to the current value.
 - Healing cannot exceed maximum health. "Lose N health" ignores Block.
+- **Reload:** "for each Reload" counts how many times your deck has reloaded this fight: 0 on your
+  first pass, 1 on your second, and so on.
+- **Cards before:** "for each card before this one" counts the cards ahead of it in your deck,
+  fizzled or not: 0 for the first card. An Echo counts from its own position.
+- **Next card's cost:** "the next card's cost" is the cost of the card after this one in your deck:
+  0 for the last card or a card that costs "all". An Echo reads the card after itself.
+- **Your Thorns:** "your Thorns" is your Thorns when the card resolves, as "your Block" is your
+  Block.
 
 ### 3.5 Where ordering combos come from
 
@@ -208,6 +216,20 @@ Fast cards and Links. Builds Chain and Might, then cashes them in. Burns energy 
 | Crescendo | Uncommon | Attack | 2 | 1.2 | Deal 6 damage, plus 3 for each Chain. |
 | Thousand Cuts | Rare | Attack | 2 | 1.5 | Deal 2 damage six times. |
 | Bladesong | Rare | Skill | 2 | 1.0 | Gain 1 Might for each Chain. |
+| Feint | Common | Skill | 1 | 0.5 | Gain 3 Block. Link (after Attack): your next Attack deals double damage instead. |
+| Measured Step | Common | Skill | 0 | 0.8 | Gain 1 energy. Link (after Attack): gain 2 energy instead. |
+| Disengage | Common | Guard | 0 | 0.4 | Gain 2 Block. Link (after Attack): gain 4 Block instead. |
+| Measured Cut | Common | Attack | 1 | 1.2 | Deal 6 damage. Link (after Skill): deal 12 instead. |
+| Long Thrust | Common | Attack | 2 | 1.6 | Deal 9 damage. Link (after Attack): deal 15 instead. |
+| Tempo Cut | Common | Attack | 1 | 0.5 | Deal 3 damage, plus 1 for each card before this one. |
+| Flicker | Uncommon | Attack | 1 | 0.4 | Deal 2 damage twice. Opener: deal 4 damage twice instead. |
+| Battle Trance | Uncommon | Skill | 2 | 1.5 | Gain 1 Might, plus 1 for each Reload. |
+| Overhand Cut | Uncommon | Attack | 3 | 2.2 | Deal 14 damage. Link (after Skill): deal 22 instead. |
+| Crossguard | Uncommon | Guard | 1 | 0.8 | Gain 3 Block, plus 2 for each Chain. |
+| Coiled Stance | Uncommon | Guard | 0 | 0.6 | Gain 2 Block, plus twice the next card's cost. |
+| Unbroken Line | Rare | Attack | 2 | 1.0 | Deal 3 damage for each card before this one. |
+| Masterstroke | Rare | Attack | 3 | 2.0 | Deal 12 damage. Link (after Attack): deal 12 damage twice instead. |
+| Killing Intent | Rare | Skill | 2 | 1.0 | Your next Attack deals double damage. Link (after Attack): gain 1 Might. |
 
 ### 4.2 Orrin, the Warden
 
@@ -225,6 +247,20 @@ Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.
 | Stand Fast | Uncommon | Guard | 1 | 1.0 | Gain 5 Block. Closer: gain 12 Block instead. |
 | Avalanche | Rare | Attack | 3 | 3.0 | Deal 22 damage. |
 | Bulwark | Rare | Skill | 2 | 2.0 | Double your Block. |
+| Bramble Guard | Common | Guard | 1 | 1.2 | Gain 7 Block and 1 Thorns. |
+| Barbed Retort | Common | Attack | 1 | 1.0 | Deal 5 damage, plus twice your Thorns. |
+| Hold Ground | Common | Guard | 1 | 1.5 | Gain 8 Block, plus 2 for each Reload. |
+| Set Feet | Common | Guard | 0 | 0.6 | Gain Block equal to five times the next card's cost. |
+| Thornhide | Common | Skill | 1 | 1.0 | Gain 1 Thorns. Opener: gain 3 Thorns instead. |
+| Shoulder Check | Common | Attack | 1 | 1.0 | Deal 6 damage. If you have Block: gain 4 Block. |
+| Spined Bulwark | Uncommon | Skill | 0 | 1.0 | Gain 1 Thorns for each 4 Block you have. |
+| Long Siege | Uncommon | Attack | 2 | 2.0 | Deal 10 damage, plus 4 for each Reload. |
+| Rampart | Uncommon | Guard | 2 | 1.8 | Gain 12 Block. Closer: gain 20 Block instead. |
+| Bristle | Uncommon | Skill | 0 | 0.8 | Gain 1 Thorns. If you have Block: gain 2 Thorns instead. |
+| Briar Maul | Uncommon | Attack | 2 | 2.0 | Deal 10 damage, plus three times your Thorns. |
+| Last Bastion | Rare | Guard | 1 | 1.0 | Gain 4 Block for each card before this one. |
+| Briar Crown | Rare | Skill | 2 | 2.0 | Gain 2 Thorns, plus 2 for each Reload. |
+| Briarwall | Rare | Guard | 1 | 1.5 | Gain 4 Block, plus four times your Thorns. |
 
 ### 4.3 Nettle, the Apothecary
 
@@ -242,6 +278,20 @@ Poison. Stacks it, then cashes it in or lets it work while she hides behind smok
 | Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 5 instead. |
 | Plague Bloom | Rare | Skill | 1 | 1.0 | Double the enemy's Poison. |
 | Black Draught | Rare | Skill | 0 | 1.0 | Lose 3 health. Gain 4 energy. |
+| Needle Spray | Common | Attack | 1 | 0.6 | Deal 1 damage three times and apply 3 Poison. |
+| Tincture | Common | Skill | 1 | 1.0 | Apply 2 Poison, plus twice the next card's cost. |
+| Slow Brew | Common | Skill | 1 | 1.5 | Apply 3 Poison, plus 2 for each Reload. |
+| Bitter Smoke | Common | Guard | 1 | 1.2 | Gain 5 Block. If the enemy is Poisoned: gain 8 Block instead. |
+| Thornapple Dart | Common | Attack | 0 | 0.5 | Deal 3 damage. If the enemy is Poisoned: apply 1 Poison. |
+| Distill | Common | Skill | 0 | 0.8 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
+| Seeping Wound | Uncommon | Attack | 1 | 1.0 | Deal 5 damage. Link (after Skill): apply 4 Poison. |
+| Concentrate | Uncommon | Skill | 1 | 1.2 | Apply 2 Poison, plus half the enemy's Poison. |
+| Cumulative Dose | Uncommon | Skill | 1 | 1.0 | Apply 2 Poison, plus 1 for each card before this one. |
+| Creeping Rot | Uncommon | Attack | 1 | 0.8 | Deal 4 damage and apply 1 Poison. Link (after Attack): apply 3 more Poison. |
+| Miasmic Veil | Uncommon | Guard | 2 | 2.0 | Gain 8 Block and apply Poison equal to half your Block. |
+| Long Infusion | Rare | Skill | 2 | 3.0 | Apply 6 Poison, plus 4 for each Reload. |
+| Bloodroot Tonic | Rare | Skill | 0 | 1.0 | Lose 2 health. Gain 2 energy, plus 1 for each Reload. |
+| Final Dose | Rare | Attack | 2 | 1.5 | Deal 6 damage. Closer: deal damage equal to five times the enemy's Poison instead. |
 
 ### 4.4 Neutral cards
 
@@ -273,9 +323,21 @@ Available to every character. They carry the shared grammar: basics, energy and 
 | Overload | Rare | Attack | all | 1.0 | Spend all your energy, up to 6. Deal 4 damage for each energy spent. |
 | Arc Lance | Rare | Attack | 3 | 2.0 | Deal 18 damage. Link (after Skill): gain 2 energy. |
 | Grand Finale | Rare | Attack | 2 | 1.5 | Deal 8 damage. Closer: deal 20 instead. |
+| Rear Guard | Common | Guard | 1 | 1.0 | Gain 3 Block, plus 1 for each card before this one. |
+| Patient Strike | Common | Attack | 1 | 1.2 | Deal 6 damage, plus 2 for each Reload. |
+| Hunker | Common | Guard | 2 | 2.0 | Gain 13 Block. |
+| Parting Shot | Common | Attack | 0 | 0.5 | Deal 2 damage. Closer: deal 6 instead. |
+| Counterblow | Common | Attack | 1 | 1.0 | Deal 5 damage. If you have Block: deal 8 instead. |
+| Wind-Up | Uncommon | Skill | 0 | 0.8 | Gain energy equal to the next card's cost. |
+| Long March | Uncommon | Attack | 1 | 1.5 | Deal 3 damage, plus 2 for each card before this one. |
+| Catch Breath | Uncommon | Skill | 0 | 1.0 | Gain 1 energy. Closer: gain 3 energy instead. |
+| Field Dressing | Uncommon | Skill | 1 | 1.0 | Heal 3, plus 1 for each Reload. |
+| Procession | Rare | Skill | 0 | 1.0 | Gain 1 energy, plus 1 for each 2 cards before this one. |
+| Grand Overture | Rare | Skill | 0 | 1.5 | Gain 1 energy. Opener: gain 5 energy instead. |
+| Long Game | Rare | Attack | 1 | 1.0 | Deal 4 damage for each Reload. |
 
-Totals: 54 cards — 30 character cards (10 each: 5 common, 3 uncommon, 2 rare) and 24 neutral
-(12 common, 8 uncommon, 4 rare).
+Totals: 108 cards — 72 character cards (24 each: 11 common, 8 uncommon, 5 rare) and 36 neutral
+(17 common, 12 uncommon, 7 rare).
 
 ### 4.5 Upgrades
 
@@ -339,6 +401,60 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Overload+ | all | 1.0 | Spend all your energy, up to 8. Deal 5 damage for each energy spent. |
 | Arc Lance+ | 2 | 2.0 | Deal 18 damage. Link (after Skill): gain 2 energy. |
 | Grand Finale+ | 2 | 1.5 | Deal 8 damage. Closer: deal 26 instead. |
+| Feint+ | 1 | 0.5 | Gain 5 Block. Link (after Attack): your next Attack deals double damage instead. |
+| Measured Step+ | 0 | 0.5 | Gain 1 energy. Link (after Attack): gain 2 energy instead. |
+| Disengage+ | 0 | 0.4 | Gain 3 Block. Link (after Attack): gain 6 Block instead. |
+| Measured Cut+ | 1 | 1.2 | Deal 7 damage. Link (after Skill): deal 15 instead. |
+| Long Thrust+ | 2 | 1.6 | Deal 11 damage. Link (after Attack): deal 19 instead. |
+| Tempo Cut+ | 1 | 0.5 | Deal 4 damage, plus 1 for each card before this one. |
+| Flicker+ | 1 | 0.4 | Deal 2 damage twice. Opener: deal 5 damage twice instead. |
+| Battle Trance+ | 1 | 1.5 | Gain 1 Might, plus 1 for each Reload. |
+| Overhand Cut+ | 2 | 2.2 | Deal 14 damage. Link (after Skill): deal 22 instead. |
+| Crossguard+ | 1 | 0.8 | Gain 3 Block, plus 3 for each Chain. |
+| Coiled Stance+ | 0 | 0.6 | Gain 2 Block, plus three times the next card's cost. |
+| Unbroken Line+ | 2 | 1.0 | Deal 4 damage for each card before this one. |
+| Masterstroke+ | 2 | 2.0 | Deal 12 damage. Link (after Attack): deal 12 damage twice instead. |
+| Killing Intent+ | 1 | 1.0 | Your next Attack deals double damage. Link (after Attack): gain 1 Might. |
+| Bramble Guard+ | 1 | 1.2 | Gain 9 Block and 1 Thorns. |
+| Barbed Retort+ | 1 | 1.0 | Deal 5 damage, plus three times your Thorns. |
+| Hold Ground+ | 1 | 1.5 | Gain 9 Block, plus 3 for each Reload. |
+| Set Feet+ | 0 | 0.6 | Gain Block equal to six times the next card's cost. |
+| Thornhide+ | 1 | 0.6 | Gain 1 Thorns. Opener: gain 3 Thorns instead. |
+| Shoulder Check+ | 1 | 1.0 | Deal 8 damage. If you have Block: gain 6 Block. |
+| Spined Bulwark+ | 0 | 1.0 | Gain 1 Thorns for each 3 Block you have. |
+| Long Siege+ | 2 | 2.0 | Deal 12 damage, plus 5 for each Reload. |
+| Rampart+ | 2 | 1.8 | Gain 14 Block. Closer: gain 24 Block instead. |
+| Bristle+ | 0 | 0.5 | Gain 1 Thorns. If you have Block: gain 2 Thorns instead. |
+| Briar Maul+ | 2 | 2.0 | Deal 10 damage, plus four times your Thorns. |
+| Last Bastion+ | 1 | 1.0 | Gain 5 Block for each card before this one. |
+| Briar Crown+ | 1 | 2.0 | Gain 2 Thorns, plus 2 for each Reload. |
+| Briarwall+ | 1 | 1.5 | Gain 4 Block, plus five times your Thorns. |
+| Needle Spray+ | 1 | 0.6 | Deal 1 damage three times and apply 4 Poison. |
+| Tincture+ | 1 | 1.0 | Apply 3 Poison, plus twice the next card's cost. |
+| Slow Brew+ | 1 | 1.5 | Apply 3 Poison, plus 3 for each Reload. |
+| Bitter Smoke+ | 1 | 1.2 | Gain 6 Block. If the enemy is Poisoned: gain 10 Block instead. |
+| Thornapple Dart+ | 0 | 0.5 | Deal 4 damage. If the enemy is Poisoned: apply 1 Poison. |
+| Distill+ | 0 | 0.5 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
+| Seeping Wound+ | 1 | 1.0 | Deal 6 damage. Link (after Skill): apply 5 Poison. |
+| Concentrate+ | 1 | 1.2 | Apply 3 Poison, plus half the enemy's Poison. |
+| Cumulative Dose+ | 1 | 1.0 | Apply 4 Poison, plus 1 for each card before this one. |
+| Creeping Rot+ | 1 | 0.8 | Deal 4 damage and apply 1 Poison. Link (after Attack): apply 4 more Poison. |
+| Miasmic Veil+ | 2 | 2.0 | Gain 11 Block and apply Poison equal to half your Block. |
+| Long Infusion+ | 2 | 2.0 | Apply 6 Poison, plus 4 for each Reload. |
+| Bloodroot Tonic+ | 0 | 1.0 | Lose 1 health. Gain 2 energy, plus 1 for each Reload. |
+| Final Dose+ | 1 | 1.5 | Deal 6 damage. Closer: deal damage equal to five times the enemy's Poison instead. |
+| Rear Guard+ | 1 | 1.0 | Gain 5 Block, plus 1 for each card before this one. |
+| Patient Strike+ | 1 | 1.2 | Deal 7 damage, plus 3 for each Reload. |
+| Hunker+ | 2 | 2.0 | Gain 17 Block. |
+| Parting Shot+ | 0 | 0.5 | Deal 3 damage. Closer: deal 8 instead. |
+| Counterblow+ | 1 | 1.0 | Deal 6 damage. If you have Block: deal 10 instead. |
+| Wind-Up+ | 0 | 0.5 | Gain energy equal to the next card's cost. |
+| Long March+ | 1 | 1.0 | Deal 3 damage, plus 2 for each card before this one. |
+| Catch Breath+ | 0 | 1.0 | Gain 1 energy. Closer: gain 4 energy instead. |
+| Field Dressing+ | 1 | 1.0 | Heal 3, plus 2 for each Reload. |
+| Procession+ | 0 | 0.5 | Gain 1 energy, plus 1 for each 2 cards before this one. |
+| Grand Overture+ | 0 | 1.5 | Gain 1 energy. Opener: gain 6 energy instead. |
+| Long Game+ | 1 | 1.0 | Deal 5 damage for each Reload. |
 
 ## 5. Run structure
 
