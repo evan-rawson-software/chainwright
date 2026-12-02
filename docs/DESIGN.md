@@ -392,6 +392,7 @@ the same choices always give the same run. All numbers are *tuning*.
 - A combat node's enemy is drawn from its tier, never the same enemy as the player's previous fight.
   One boss is chosen when the run starts.
 - Elites and bosses may have a starting bonus (section 2.9).
+- From Part B, an enemy's deck may contain upgraded cards.
 
 **Fights and health**
 
@@ -456,6 +457,8 @@ from 5.1, this section wins. All numbers are *tuning*.
   and the node, each card can be bought once, and a bought card goes to the end of the deck.
 - A shop also sells card removal, once per visit: 60 gold, rising by 20 each time it is bought in
   the run. The deck can never go below 1 card.
+- From Part B, a shop also sells one card upgrade per visit, for a card that is not yet upgraded:
+  80 gold.
 
 **Rest sites** (replaces 5.1)
 
