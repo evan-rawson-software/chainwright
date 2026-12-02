@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { applyAction, createRun } from '../../src/run';
 import { defaultContent } from '../../src/sim';
 import { createRunStore, type KeyValueStore } from '../../src/ui/storage';
-import { beforeWrite, onStorageChange, seenAfterSave, type Seen } from '../../src/ui/sync';
+import { beforeWrite, confirmStillApplies, onStorageChange, seenAfterSave, type Seen } from '../../src/ui/sync';
 import { advanceTo } from '../run/helpers';
 
 describe('beforeWrite / onStorageChange', () => {
@@ -85,5 +85,21 @@ describe('two tabs over one save (the review’s reproduction)', () => {
     expect(data.has('chainwright.run')).toBe(false);
     expect(a.write(createRun(6, 'orrin'))).toBe(false);
     expect(a.run).toBeNull();
+  });
+});
+
+describe('confirmStillApplies', () => {
+  it('a confirmed dialog acts only on the run it was opened for', () => {
+    const atRest = advanceTo(createRun(31337, 'kessa'), 'rest', defaultContent, {
+      path: (_s, o) => o.find((n) => n.type === 'rest') ?? o[0]!,
+    });
+    const moved = applyAction(atRest, { type: 'restHeal' });
+    expect(confirmStillApplies(true, atRest, atRest)).toBe(true);
+    expect(confirmStillApplies(false, atRest, atRest)).toBe(false);
+    // Reloaded from another tab (a different state, even if deeply equal) or changed here.
+    expect(confirmStillApplies(true, atRest, structuredClone(atRest))).toBe(false);
+    expect(confirmStillApplies(true, atRest, moved)).toBe(false);
+    expect(confirmStillApplies(true, atRest, null)).toBe(false);
+    expect(confirmStillApplies<typeof atRest | null>(true, null, null)).toBe(true);
   });
 });

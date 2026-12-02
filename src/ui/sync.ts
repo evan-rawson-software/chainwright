@@ -32,3 +32,11 @@ export function seenAfterSave(seen: Seen, result: SaveResult): Seen {
   if (result.ok) return result.text;
   return result.removed ? null : seen;
 }
+
+/**
+ * Whether a confirmed dialog may act: only if the run shown now is the one it was opened for (the
+ * same state object; any action or reload from another tab replaces it).
+ */
+export function confirmStillApplies<T>(confirmed: boolean, openedFor: T, now: T): boolean {
+  return confirmed && openedFor === now;
+}

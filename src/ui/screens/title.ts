@@ -1,7 +1,6 @@
 // Title: continue the saved run, or start a new one (asking first when that would replace it).
 
 import type { App } from '../app';
-import { confirmDialog } from '../confirm';
 import { h } from '../dom';
 import { runBrief } from '../runView';
 
@@ -12,7 +11,7 @@ export function renderTitle(root: HTMLElement, app: App): void {
 
   const newRun = async (): Promise<void> => {
     if (!brief.over) {
-      const ok = await confirmDialog({
+      const ok = await app.confirm({
         title: 'Start a new run?',
         text: `Your saved run (${brief.character}, ${brief.row.toLowerCase()}, health ${brief.health.replace(/ /g, '\u00a0')}) will be lost once you choose a character.`,
         confirm: 'Start a new run',

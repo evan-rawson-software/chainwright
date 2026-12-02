@@ -5,11 +5,11 @@
 
 import { createRun, tryApplyAction, type RunAction, type RunState } from '../run';
 import type { CharacterId, Content } from '../sim';
-import { confirmDialog } from './confirm';
+import { confirmDialog, type ConfirmOptions } from './confirm';
 import { h } from './dom';
 import { parseSeedParam, randomSeed, seedHref } from './seed';
 import type { RunStore } from './storage';
-import { beforeWrite, onStorageChange, seenAfterSave, type Seen } from './sync';
+import { beforeWrite, confirmStillApplies, onStorageChange, seenAfterSave, type Seen } from './sync';
 import { renderAfterFight } from './screens/afterFight';
 import { renderArrange } from './screens/arrange';
 import { renderCombat } from './screens/combat';
@@ -49,6 +49,12 @@ export interface App {
   newRun(characterId: CharacterId): void;
   /** Ask, then delete the run and go back to character select. */
   abandon(): Promise<void>;
+  /**
+   * A confirm dialog for a choice about the run on screen. True only if the player confirmed and
+   * that run is still the current one. Any screen change (including catching up with another tab)
+   * closes it as cancelled. Every confirm-then-act path uses this.
+   */
+  confirm(opts: ConfirmOptions): Promise<boolean>;
   /** The deck screen; Back returns to the phase's screen. */
   showDeck(): void;
   /** The after-fight screen for the fight just finished. */
@@ -70,6 +76,8 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
   let warnedSave = false;
   /** The save text this tab last read or wrote (see sync.ts). */
   let seen: Seen = null;
+  /** Aborted (and replaced) whenever the screen changes: open confirm dialogs close as cancelled. */
+  let dialogs = new AbortController();
 
   const noticeText = h('p', { class: 'notice__text' });
   const notice = h(
@@ -88,7 +96,13 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
   const seedLine = h('p', { class: 'seedline' });
   root.replaceChildren(h('div', { class: 'notice-wrap' }, notice), main, h('footer', { class: 'footer' }, seedLine));
 
+  const cancelDialogs = (): void => {
+    dialogs.abort();
+    dialogs = new AbortController();
+  };
+
   const show = (render: (el: HTMLElement) => Cleanup | void, title: string, showSeed = true): void => {
+    cancelDialogs();
     if (cleanup) cleanup();
     cleanup = undefined;
     main.replaceChildren();
@@ -148,6 +162,7 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
 
   /** Replace this tab's run with the stored one and show it. */
   const resync = (): void => {
+    cancelDialogs(); // a dialog was opened for the run being replaced (show() does this too)
     const loaded = store.load({ keepUnreadable: true });
     switch (loaded.kind) {
       case 'ok':
@@ -265,19 +280,22 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       app.go();
     },
     async abandon() {
-      const asked = run;
-      if (!asked) return;
-      const ok = await confirmDialog({
+      if (!run) return;
+      const ok = await app.confirm({
         title: 'Abandon this run?',
         text: 'The run ends here and its save is deleted. This cannot be undone.',
         confirm: 'Abandon run',
         cancel: 'Keep playing',
         danger: true,
       });
-      // The run may have been reloaded from another tab while the dialog was open.
-      if (!ok || run !== asked || !mayWrite()) return;
+      if (!ok || !mayWrite()) return;
       commit(null);
       app.showSelect();
+    },
+    async confirm(opts) {
+      const openedFor = run;
+      const ok = await confirmDialog(opts, dialogs.signal);
+      return confirmStillApplies(ok, openedFor, run);
     },
     showDeck() {
       show((el) => renderArrange(el, app), 'Your deck');

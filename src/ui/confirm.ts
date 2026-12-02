@@ -11,9 +11,16 @@ export interface ConfirmOptions {
   danger?: boolean;
 }
 
-/** Resolves true when the player confirms, false when they cancel or press Escape. */
-export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
+/**
+ * Resolves true when the player confirms, false when they cancel or press Escape, or when `signal`
+ * aborts (the dialog then closes at once). Screens use app.confirm, which also checks the run.
+ */
+export function confirmDialog(opts: ConfirmOptions, signal?: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve(false);
+      return;
+    }
     const titleId = `confirm-title-${Math.floor(performance.now())}`;
     const cancelBtn = h('button', { class: 'btn', text: opts.cancel ?? 'Cancel', attrs: { type: 'button', value: 'cancel' } });
     const okBtn = h('button', {
@@ -39,6 +46,7 @@ export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
     cancelBtn.addEventListener('click', () => finish(false));
     okBtn.addEventListener('click', () => finish(true));
     dialog.addEventListener('close', () => finish(false));
+    signal?.addEventListener('abort', () => finish(false), { once: true });
     document.body.append(dialog);
     dialog.showModal();
     // The safe choice gets focus first.

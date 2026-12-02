@@ -4,7 +4,6 @@ import { canRemoveCard, currentNode, restHealAmount } from '../../run';
 import { getCard } from '../../sim';
 import type { App } from '../app';
 import { cardLabel, costBadge } from '../cards';
-import { confirmDialog } from '../confirm';
 import { h } from '../dom';
 import { formatSeconds, typeLabel } from '../format';
 import { runBar } from '../runBar';
@@ -45,7 +44,7 @@ export function renderRest(root: HTMLElement, app: App): void {
     if (busy) return;
     const card = getCard(run.deck[slot]!, content);
     busy = true;
-    const ok = await confirmDialog({
+    const ok = await app.confirm({
       title: `Remove ${card.name}?`,
       text: `${card.name} (position ${slot + 1}) leaves your deck for the rest of the run. Your deck goes from ${run.deck.length} cards to ${run.deck.length - 1}, and you do not heal.`,
       confirm: `Remove ${card.name}`,
