@@ -1,0 +1,414 @@
+// Combat: run the battle once, then replay it with a requestAnimationFrame clock and stateAt.
+
+import {
+  defaultContent,
+  getCard,
+  getCharacter,
+  pickEnemy,
+  simulateBattle,
+  stateAt,
+  type BattleResult,
+  type CardDef,
+  type PlayRecord,
+  type SideId,
+  type SideView,
+} from '../../sim';
+import type { App } from '../app';
+import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
+import { buildLog, floatsFor, visibleLog, type FloatLabel, type LogEntry } from '../battleLog';
+import { h, prefersReducedMotion, setText } from '../dom';
+import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
+import { clampLabelX, fitPxPerMs, layoutRow, playsByPass } from '../layout';
+
+const LOG_LINES = 9;
+/** Largest frame step, so a backgrounded tab does not jump the fight forward in one go. */
+const MAX_FRAME_MS = 100;
+/** Floats are skipped when more than this many events arrive in one frame (e.g. after Skip). */
+const MAX_FLOAT_EVENTS = 40;
+
+type Pick = { side: SideId; slot: number };
+
+interface Lane {
+  root: HTMLElement;
+  update(v: SideView): void;
+  layout(pxPerMs: number): void;
+  addFloats(labels: FloatLabel[], v: SideView): void;
+  playAt(pass: number, slot: number): PlayRecord | undefined;
+}
+
+function makeLane(
+  side: SideId,
+  result: BattleResult,
+  label: string,
+  onPoint: (p: Pick | null, pin: boolean) => void,
+): Lane {
+  const deck: CardDef[] = result.input[side].deck.map((id) => getCard(id));
+  const schedule = result.schedule[side];
+  const byPass = playsByPass(schedule.plays);
+  const reloadMs = defaultContent.rules.reloadMs;
+  const tiles: Tile[] = deck.map((c) => tile(c));
+  const states: string[] = deck.map(() => '');
+  const reloadEl = reloadSegment(reloadMs);
+  const playhead = h('div', { class: 'playhead', attrs: { 'aria-hidden': 'true' } });
+  const phLabel = h('div', { class: `playhead__label playhead__label--${side}`, attrs: { 'aria-hidden': 'true' } });
+  const floats = h('div', { class: 'floats', attrs: { 'aria-hidden': 'true' } });
+  const track = h('div', { class: 'lane__track', attrs: { role: 'group', 'aria-label': label } }, ...tiles.map((t) => t.el), reloadEl);
+  const root = h('div', { class: `lane lane--${side}` }, track, playhead, phLabel, floats);
+  let px = 0.1;
+  let width = 0;
+  let reloadActive = false;
+  let lastPass = 0;
+
+  tiles.forEach((t, slot) => {
+    const pick = { side, slot };
+    t.el.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse') onPoint(pick, false);
+    });
+    t.el.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') onPoint(null, false);
+    });
+    t.el.addEventListener('focus', () => onPoint(pick, false));
+    t.el.addEventListener('blur', () => onPoint(null, false));
+    t.el.addEventListener('click', () => onPoint(pick, true));
+  });
+
+  const lane: Lane = {
+    root,
+    playAt(pass, slot) {
+      return byPass[pass - 1]?.[slot];
+    },
+    layout(pxPerMs) {
+      px = pxPerMs;
+      const lay = layoutRow(
+        deck.map((c) => c.durationMs),
+        reloadMs,
+        px,
+      );
+      width = lay.width;
+      track.style.width = `${lay.width}px`;
+      root.style.setProperty('--sec', `${1000 * px}px`);
+      tiles.forEach((t, i) => t.setWidth(lay.cards[i]!.left, lay.cards[i]!.width));
+      reloadEl.style.left = `${lay.reload.left}px`;
+      reloadEl.style.width = `${lay.reload.width}px`;
+      reloadEl.classList.toggle('reload--narrow', lay.reload.width < 110);
+      states.fill(''); // force headers to refresh for the new densities
+    },
+    update(v) {
+      const pass = v.position.pass;
+      const plays = byPass[pass - 1] ?? [];
+      tiles.forEach((t, slot) => {
+        const p = plays[slot];
+        const triggered = !!p && p.index < v.playsTriggered;
+        const state = !triggered ? 'up' : p.fizzled ? 'fz' : 'done';
+        const key = `${state}:${t.density}`;
+        if (states[slot] === key) return;
+        states[slot] = key;
+        t.el.classList.toggle('is-done', state !== 'up');
+        t.el.classList.toggle('is-fizzled', state === 'fz');
+        if (state === 'fz' && p) {
+          const need = t.card.cost === 'all' ? 1 : t.card.cost;
+          t.setHeader(t.density === 'full' && t.el.offsetWidth >= 200 ? `Fizzled · needed ${need}, had ${formatEnergy(p.energyBefore)}` : 'Fizzled');
+        } else {
+          t.setHeader(typeLabel(t.card.type));
+        }
+        const status = state === 'up' ? 'upcoming' : state === 'fz' ? 'fizzled' : 'triggered';
+        t.el.setAttribute('aria-label', `${t.card.name}, ${typeLabel(t.card.type)}, ${status}`);
+      });
+      const inReload = v.position.phase === 'reload';
+      if (inReload !== reloadActive) {
+        reloadActive = inReload;
+        reloadEl.classList.toggle('is-active', inReload);
+      }
+      if (pass !== lastPass) {
+        lastPass = pass;
+        root.dataset.pass = String(pass);
+      }
+      const x = v.position.passElapsedMs * px;
+      playhead.style.transform = `translateX(${x - 1}px)`;
+      setText(phLabel, formatSeconds(v.position.passElapsedMs));
+      phLabel.style.transform = `translateX(${clampLabelX(x + 6, 40, Math.max(width, root.clientWidth))}px)`;
+    },
+    addFloats(labels, v) {
+      const x0 = v.position.passElapsedMs * px;
+      const max = Math.max(width, root.clientWidth);
+      const rows = Math.max(1, Math.floor((root.clientHeight - 8) / 24));
+      labels.forEach((l) => {
+        // Use the first free row so labels never overlap; if all are taken, replace the oldest.
+        const taken = new Set([...floats.children].map((c) => Number((c as HTMLElement).dataset.row)));
+        let i = 0;
+        while (i < rows && taken.has(i)) i++;
+        if (i >= rows) {
+          const oldest = floats.firstElementChild as HTMLElement | null;
+          i = Number(oldest?.dataset.row ?? 0);
+          oldest?.remove();
+        }
+        const el = h('div', { class: `float float--${l.tone}`, text: l.text });
+        el.style.left = `${clampLabelX(x0 + 8, 96, max)}px`;
+        el.dataset.row = String(i);
+        el.style.top = `${6 + i * 24}px`;
+        el.addEventListener('animationend', () => el.remove());
+        floats.append(el);
+      });
+    },
+  };
+  return lane;
+}
+
+interface StatusBar {
+  root: HTMLElement;
+  update(v: SideView): void;
+}
+
+function makeStatus(side: SideId, name: string, sub: (v: SideView) => string): StatusBar {
+  const subEl = h('div', { class: 'status__sub' });
+  const fill = h('div', { class: 'hbar__fill' });
+  const hnum = h('span', { class: 'status__num' });
+  const block = h('span', { class: 'status__num status__num--block' });
+  const energy = h('span', { class: 'status__num status__num--energy' });
+  const chips = h('div', { class: 'chips' });
+  let chipKey: string | null = null;
+  const root = h(
+    'section',
+    { class: `status status--${side}`, attrs: { 'aria-label': side === 'a' ? 'You' : `Enemy: ${name}` } },
+    h('div', { class: 'status__who' }, h('h2', { class: 'status__name', text: name }), subEl),
+    h(
+      'div',
+      { class: 'status__health' },
+      h('span', { class: 'status__k', text: 'Health' }),
+      h('div', { class: 'hbar', attrs: { 'aria-hidden': 'true' } }, fill),
+      hnum,
+    ),
+    h('div', { class: 'status__kv' }, h('span', { class: 'status__k', text: 'Block' }), block),
+    h('div', { class: 'status__kv' }, h('span', { class: 'status__k', text: 'Energy' }), energy),
+    h('div', { class: 'status__kv status__kv--chips' }, h('span', { class: 'status__k', text: 'Statuses' }), chips),
+  );
+  return {
+    root,
+    update(v) {
+      setText(subEl, sub(v));
+      const hp = Math.max(0, v.health);
+      fill.style.width = `${(100 * hp) / v.maxHealth}%`;
+      setText(hnum, `${hp} / ${v.maxHealth}`);
+      setText(block, String(v.block));
+      setText(energy, formatEnergy(v.energy));
+      const list: [string, string][] = [];
+      if (v.might) list.push(['might', `Might ${v.might}`]);
+      if (v.thorns) list.push(['thorns', `Thorns ${v.thorns}`]);
+      if (v.poison) list.push(['poison', `Poison ${v.poison}`]);
+      if (v.primed) list.push(['primed', 'Primed']);
+      if (v.chain) list.push(['chain', `Chain ${v.chain}`]);
+      const key = list.map((l) => l[1]).join('|');
+      if (key !== chipKey) {
+        chipKey = key;
+        chips.replaceChildren(
+          ...(list.length ? list.map(([k, t]) => h('span', { class: `chip chip--${k}`, text: t })) : [h('span', { class: 'muted small', text: 'None' })]),
+        );
+      }
+    },
+  };
+}
+
+export function renderCombat(root: HTMLElement, app: App): () => void {
+  const run = app.run!;
+  root.classList.add('screen--combat');
+  const character = getCharacter(run.characterId);
+  const enemy = pickEnemy(run.seed);
+  const result = simulateBattle({
+    seed: run.seed,
+    a: { deck: run.deck, health: character.startingHealth, maxHealth: character.startingHealth },
+    b: { deck: enemy.deck, health: enemy.health, maxHealth: enemy.health },
+  });
+  const events = result.events;
+  const names = { a: 'You', b: enemy.name } as const;
+  const log: LogEntry[] = buildLog(events, { names, plays: { a: result.schedule.a.plays, b: result.schedule.b.plays } });
+  const reduced = prefersReducedMotion();
+
+  // ----- playback state -----
+  let t = 0;
+  let speed = 1;
+  let paused = false;
+  let last: number | null = null;
+  let raf = 0;
+  let lastEventCount = -1;
+  let ended = false;
+
+  // ----- controls -----
+  const clock = h('div', { class: 'clock', attrs: { 'aria-hidden': 'true' } });
+  const pauseBtn = h('button', { class: 'btn', text: 'Pause', attrs: { type: 'button' }, on: { click: () => setPaused(!paused) } });
+  const speed1 = h('button', { class: 'btn btn--toggle', text: '1×', attrs: { type: 'button', 'aria-label': 'Normal speed', 'aria-pressed': 'true' }, on: { click: () => setSpeed(1) } });
+  const speed2 = h('button', { class: 'btn btn--toggle', text: '2×', attrs: { type: 'button', 'aria-label': 'Double speed', 'aria-pressed': 'false' }, on: { click: () => setSpeed(2) } });
+  const skipBtn = h('button', { class: 'btn', text: 'Skip', attrs: { type: 'button', 'aria-label': 'Skip to the end of the fight' }, on: { click: () => skip() } });
+  const resultBtn = h('button', { class: 'btn btn--primary', text: 'See result', attrs: { type: 'button' }, on: { click: () => app.showResult(result, enemy) } });
+  resultBtn.hidden = true;
+  const controls = h('div', { class: 'controls', attrs: { role: 'group', 'aria-label': 'Playback' } }, pauseBtn, speed1, speed2, skipBtn, resultBtn);
+  const announce = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
+
+  // ----- detail -----
+  let hover: Pick | null = null;
+  let pinned: Pick | null = null;
+  let detailKey = '';
+  const detailBody = h('div', { class: 'detail-wrap' });
+  const detailStatus = h('p', { class: 'detail__status' });
+  const onPoint = (p: Pick | null, pin: boolean): void => {
+    if (pin) pinned = p;
+    else hover = p;
+    renderDetail(stateAt(result, t));
+  };
+
+  const laneB = makeLane('b', result, `${enemy.name}'s deck`, onPoint);
+  const laneA = makeLane('a', result, 'Your deck', onPoint);
+  const lanes = { a: laneA, b: laneB };
+  const passMs = (s: SideId): number => result.schedule[s].passLengthMs;
+  const statusB = makeStatus('b', enemy.name, (v) => `Enemy · pass ${v.position.pass}`);
+  const statusA = makeStatus(
+    'a',
+    'You',
+    (v) => `${run.deck.length} cards · ${formatSeconds(passMs('a'))} per pass · pass ${v.position.pass}`,
+  );
+
+  const logList = h('ol', { class: 'log', attrs: { 'aria-label': 'What just happened, newest first' } });
+  const logPanel = h('section', { class: 'panel logpanel', attrs: { 'aria-label': 'What just happened' } }, h('h2', { class: 'eyebrow', text: 'What just happened' }), logList);
+  const detailPanel = h(
+    'section',
+    { class: 'panel detailpanel', attrs: { 'aria-label': 'Card detail' } },
+    h('h2', { class: 'eyebrow', text: 'Card detail' }),
+    detailBody,
+    detailStatus,
+    h('p', { class: 'muted small detail__hint', text: 'Point at, focus or tap any card in either row to read it here.' }),
+  );
+
+  root.append(
+    app.header(`${character.name} vs ${enemy.name}`, clock, controls),
+    statusB.root,
+    laneB.root,
+    logPanel,
+    detailPanel,
+    laneA.root,
+    statusA.root,
+    announce,
+  );
+
+  // ----- rendering -----
+  const relayout = (): void => {
+    const w = laneA.root.clientWidth;
+    const px = fitPxPerMs(w, [passMs('a'), passMs('b')]);
+    laneA.layout(px);
+    laneB.layout(px);
+    render(true);
+  };
+
+  const describePick = (p: Pick, v: ReturnType<typeof stateAt>): string => {
+    const sv = v[p.side];
+    const play = lanes[p.side].playAt(sv.position.pass, p.slot);
+    const whose = p.side === 'a' ? 'Your card' : `${enemy.name}'s card`;
+    const where = `${whose}, position ${p.slot + 1}`;
+    if (!play || play.index >= sv.playsTriggered) return `${where}. Upcoming this pass.`;
+    const at = formatSeconds(play.startMs);
+    if (play.fizzled) {
+      const card = getCard(play.cardId);
+      const need = card.cost === 'all' ? 1 : card.cost;
+      return `${where}. Fizzled at ${at}: needed ${need} energy, had ${formatEnergy(play.energyBefore)}.`;
+    }
+    const card = getCard(play.cardId);
+    let extra = '';
+    if (play.echo) extra = ` Repeated ${getCard(play.echo.cardId).name}.`;
+    else if (card.conditional && play.conditionMet !== null) {
+      extra = ` ${conditionName(card.conditional.condition)} ${play.conditionMet ? 'triggered' : 'did not trigger'}.`;
+    }
+    return `${where}. Triggered at ${at}.${extra}`;
+  };
+
+  const renderDetail = (v: ReturnType<typeof stateAt>): void => {
+    let p = hover ?? pinned;
+    if (!p) p = { side: 'a', slot: v.a.position.slot };
+    const card = getCard(result.input[p.side].deck[p.slot]!);
+    const key = `${p.side}:${p.slot}`;
+    if (key !== detailKey) {
+      detailKey = key;
+      detailBody.replaceChildren(cardDetail(card));
+    }
+    setText(detailStatus, describePick(p, v));
+  };
+
+  const renderLog = (eventCount: number): void => {
+    const lines = visibleLog(log, eventCount, LOG_LINES);
+    logList.replaceChildren(
+      ...lines.map((l, i) =>
+        h(
+          'li',
+          { class: `log__line log__line--${l.tone}${i === 0 ? ' is-new' : ''}${l.side ? ` log__line--${l.side}` : ''}` },
+          h('span', { class: 'log__t', text: formatSeconds(l.t) }),
+          h('span', { class: 'log__who', text: l.who }),
+          h('span', { class: 'log__text', text: l.text }),
+        ),
+      ),
+    );
+  };
+
+  const render = (force = false): void => {
+    const v = stateAt(result, t);
+    setText(clock, formatClock(v.t));
+    laneA.update(v.a);
+    laneB.update(v.b);
+    statusA.update(v.a);
+    statusB.update(v.b);
+    if (v.eventCount !== lastEventCount || force) {
+      if (lastEventCount >= 0 && !reduced && v.eventCount > lastEventCount && v.eventCount - lastEventCount <= MAX_FLOAT_EVENTS) {
+        const fl = floatsFor(events, lastEventCount, v.eventCount);
+        laneA.addFloats(fl.filter((f) => f.side === 'a'), v.a);
+        laneB.addFloats(fl.filter((f) => f.side === 'b'), v.b);
+      }
+      lastEventCount = v.eventCount;
+      renderLog(v.eventCount);
+    }
+    renderDetail(v);
+    if (v.winner && !ended) end(v.winner);
+  };
+
+  const end = (winner: BattleResult['winner']): void => {
+    ended = true;
+    pauseBtn.disabled = true;
+    skipBtn.hidden = true;
+    resultBtn.hidden = false;
+    const text = winner === 'a' ? 'You win.' : winner === 'b' ? `${enemy.name} wins.` : 'Draw.';
+    announce.textContent = `Fight over. ${text}`;
+    root.classList.add('is-ended');
+    const active = document.activeElement;
+    if (!active || active === document.body || active === skipBtn || active === pauseBtn) resultBtn.focus();
+  };
+
+  const frame = (now: number): void => {
+    if (last !== null && !paused && !ended) {
+      t = Math.min(result.endMs, t + Math.min(now - last, MAX_FRAME_MS) * speed);
+      render();
+    }
+    last = now;
+    raf = requestAnimationFrame(frame);
+  };
+
+  const setPaused = (p: boolean): void => {
+    paused = p;
+    pauseBtn.textContent = p ? 'Resume' : 'Pause';
+    root.classList.toggle('is-paused', p);
+  };
+  const setSpeed = (s: number): void => {
+    speed = s;
+    speed1.setAttribute('aria-pressed', String(s === 1));
+    speed2.setAttribute('aria-pressed', String(s === 2));
+  };
+  const skip = (): void => {
+    t = result.endMs;
+    render();
+  };
+
+  const ro = new ResizeObserver(() => relayout());
+  ro.observe(laneA.root);
+  relayout();
+  announce.textContent = `Fight started against ${enemy.name}.`;
+  raf = requestAnimationFrame(frame);
+
+  return () => {
+    cancelAnimationFrame(raf);
+    ro.disconnect();
+  };
+}
