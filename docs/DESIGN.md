@@ -278,18 +278,18 @@ Poison. Stacks it, then cashes it in or lets it work while she hides behind smok
 | Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 4 instead. |
 | Plague Bloom | Rare | Skill | 1 | 1.0 | Double the enemy's Poison. |
 | Black Draught | Rare | Skill | 0 | 1.0 | Lose 3 health. Gain 4 energy. |
-| Needle Spray | Common | Attack | 1 | 0.6 | Deal 1 damage three times and apply 3 Poison. |
-| Tincture | Common | Skill | 1 | 1.0 | Apply 2 Poison, plus twice the next card's cost. |
-| Slow Brew | Common | Skill | 1 | 1.5 | Apply 3 Poison, plus 2 for each Reload. |
+| Needle Spray | Common | Attack | 1 | 0.6 | Deal 1 damage three times and apply 2 Poison. |
+| Tincture | Common | Skill | 1 | 1.0 | Apply 1 Poison, plus the next card's cost. |
+| Slow Brew | Common | Skill | 1 | 1.5 | Apply 2 Poison, plus 1 for each Reload. |
 | Bitter Smoke | Common | Guard | 1 | 1.2 | Gain 5 Block. If the enemy is Poisoned: gain 8 Block instead. |
-| Thornapple Dart | Common | Attack | 0 | 0.5 | Deal 3 damage. If the enemy is Poisoned: apply 1 Poison. |
+| Thornapple Dart | Common | Attack | 0 | 0.5 | Deal 2 damage. If the enemy is Poisoned: apply 1 Poison. |
 | Distill | Common | Skill | 0 | 0.8 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
-| Seeping Wound | Uncommon | Attack | 1 | 1.0 | Deal 5 damage. Link (after Skill): apply 4 Poison. |
-| Concentrate | Uncommon | Skill | 1 | 1.2 | Apply 2 Poison, plus half the enemy's Poison. |
-| Cumulative Dose | Uncommon | Skill | 1 | 1.0 | Apply 2 Poison, plus 1 for each card before this one. |
-| Creeping Rot | Uncommon | Attack | 1 | 0.8 | Deal 4 damage and apply 1 Poison. Link (after Attack): apply 3 more Poison. |
-| Miasmic Veil | Uncommon | Guard | 2 | 2.0 | Gain 8 Block and apply Poison equal to half your Block. |
-| Long Infusion | Rare | Skill | 2 | 3.0 | Apply 6 Poison, plus 4 for each Reload. |
+| Seeping Wound | Uncommon | Attack | 1 | 1.0 | Deal 5 damage. Link (after Skill): apply 2 Poison. |
+| Concentrate | Uncommon | Skill | 1 | 1.2 | Apply 1 Poison, plus half the enemy's Poison. |
+| Cumulative Dose | Uncommon | Skill | 1 | 1.0 | Apply 1 Poison, plus 1 for each 2 cards before this one. |
+| Creeping Rot | Uncommon | Attack | 1 | 0.8 | Deal 4 damage and apply 1 Poison. Link (after Attack): apply 1 more Poison. |
+| Miasmic Veil | Uncommon | Guard | 2 | 2.0 | Gain 8 Block and apply 1 Poison for each 4 Block you have. |
+| Long Infusion | Rare | Skill | 2 | 3.0 | Apply 3 Poison, plus 2 for each Reload. |
 | Bloodroot Tonic | Rare | Skill | 0 | 1.0 | Lose 2 health. Gain 2 energy, plus 1 for each Reload. |
 | Final Dose | Rare | Attack | 2 | 1.5 | Deal 6 damage. Closer: deal damage equal to five times the enemy's Poison instead. |
 
@@ -429,18 +429,18 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Last Bastion+ | 1 | 1.0 | Gain 5 Block for each card before this one. |
 | Briar Crown+ | 1 | 2.0 | Gain 2 Thorns, plus 2 for each Reload. |
 | Briarwall+ | 1 | 1.5 | Gain 4 Block, plus five times your Thorns. |
-| Needle Spray+ | 1 | 0.6 | Deal 1 damage three times and apply 4 Poison. |
-| Tincture+ | 1 | 1.0 | Apply 3 Poison, plus twice the next card's cost. |
-| Slow Brew+ | 1 | 1.5 | Apply 3 Poison, plus 3 for each Reload. |
+| Needle Spray+ | 1 | 0.6 | Deal 1 damage three times and apply 3 Poison. |
+| Tincture+ | 1 | 1.0 | Apply 2 Poison, plus the next card's cost. |
+| Slow Brew+ | 1 | 1.5 | Apply 3 Poison, plus 1 for each Reload. |
 | Bitter Smoke+ | 1 | 1.2 | Gain 6 Block. If the enemy is Poisoned: gain 10 Block instead. |
-| Thornapple Dart+ | 0 | 0.5 | Deal 4 damage. If the enemy is Poisoned: apply 1 Poison. |
+| Thornapple Dart+ | 0 | 0.5 | Deal 3 damage. If the enemy is Poisoned: apply 1 Poison. |
 | Distill+ | 0 | 0.5 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
-| Seeping Wound+ | 1 | 1.0 | Deal 6 damage. Link (after Skill): apply 5 Poison. |
-| Concentrate+ | 1 | 1.2 | Apply 3 Poison, plus half the enemy's Poison. |
-| Cumulative Dose+ | 1 | 1.0 | Apply 4 Poison, plus 1 for each card before this one. |
-| Creeping Rot+ | 1 | 0.8 | Deal 4 damage and apply 1 Poison. Link (after Attack): apply 4 more Poison. |
-| Miasmic Veil+ | 2 | 2.0 | Gain 11 Block and apply Poison equal to half your Block. |
-| Long Infusion+ | 2 | 2.0 | Apply 6 Poison, plus 4 for each Reload. |
+| Seeping Wound+ | 1 | 1.0 | Deal 6 damage. Link (after Skill): apply 3 Poison. |
+| Concentrate+ | 1 | 1.2 | Apply 2 Poison, plus half the enemy's Poison. |
+| Cumulative Dose+ | 1 | 1.0 | Apply 2 Poison, plus 1 for each 2 cards before this one. |
+| Creeping Rot+ | 1 | 0.8 | Deal 5 damage and apply 1 Poison. Link (after Attack): apply 2 more Poison. |
+| Miasmic Veil+ | 2 | 2.0 | Gain 11 Block and apply 1 Poison for each 4 Block you have. |
+| Long Infusion+ | 2 | 2.0 | Apply 3 Poison, plus 2 for each Reload. |
 | Bloodroot Tonic+ | 0 | 1.0 | Lose 1 health. Gain 2 energy, plus 1 for each Reload. |
 | Final Dose+ | 1 | 1.5 | Deal 6 damage. Closer: deal damage equal to five times the enemy's Poison instead. |
 | Rear Guard+ | 1 | 1.0 | Gain 5 Block, plus 1 for each card before this one. |

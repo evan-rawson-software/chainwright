@@ -54,7 +54,7 @@ describe('for each Reload', () => {
       return (evs(r, kind, side, p.startMs)[0] as { amount: number }).amount;
     };
     expect(second(['hold-ground'], 'gainBlock')).toBe(8 + 2);
-    expect(second(['slow-brew'], 'poisoned', 'b')).toBe(3 + 2);
+    expect(second(['slow-brew'], 'poisoned', 'b')).toBe(2 + 1);
     expect(second(['battle-trance'], 'gainMight')).toBe(1 + 1);
     expect(second(['briar-crown'], 'gainThorns')).toBe(2 + 2);
     expect(second(['bloodroot-tonic'], 'gainEnergy')).toBe((2 + 1) * 1000);
@@ -110,7 +110,9 @@ describe('for each card before this one', () => {
   it('drives Block, Poison, energy and multiples (Rear Guard, Cumulative Dose, Procession, Last Bastion, Unbroken Line)', () => {
     const deck = ['jab', 'jab', 'jab', 'jab', 'rear-guard'];
     expect(evs(fight(deck, IDLE), 'gainBlock', 'a', 4000)[0]!.amount).toBe(3 + 4);
-    expect(evs(fight(['jab', 'jab', 'cumulative-dose'], IDLE), 'poisoned', 'b', 2000)[0]!.amount).toBe(2 + 2);
+    // 1, plus 1 for each 2 cards before: floor(4 / 2) = 2 at slot 4, floor(3 / 2) = 1 at slot 3
+    expect(evs(fight(['jab', 'jab', 'jab', 'jab', 'cumulative-dose'], IDLE), 'poisoned', 'b', 4000)[0]!.amount).toBe(1 + 2);
+    expect(evs(fight(['jab', 'jab', 'jab', 'cumulative-dose'], IDLE), 'poisoned', 'b', 3000)[0]!.amount).toBe(1 + 1);
     // floor(5 / 2) = 2, plus 1
     expect(evs(fight(['jab', 'jab', 'jab', 'jab', 'jab', 'procession'], IDLE), 'gainEnergy', 'a', 5000)[0]!.amount).toBe(3000);
     expect(evs(fight(['jab', 'jab', 'jab', 'last-bastion'], IDLE), 'gainBlock', 'a', 3000)[0]!.amount).toBe(12);
@@ -154,8 +156,8 @@ describe('the next card’s cost', () => {
   it('scales Block and Poison (Set Feet, Coiled Stance, Tincture)', () => {
     expect(evs(fight(['set-feet', 'hammer-swing'], IDLE), 'gainBlock', 'a', 0)[0]!.amount).toBe(10);
     expect(evs(fight(['coiled-stance', 'hammer-swing'], IDLE), 'gainBlock', 'a', 0)[0]!.amount).toBe(2 + 4);
-    expect(evs(fight(['tincture', 'miasma'], IDLE), 'poisoned', 'b', 0)[0]!.amount).toBe(2 + 4);
-    expect(evs(fight(['tincture'], IDLE), 'poisoned', 'b', 0)[0]!.amount).toBe(2);
+    expect(evs(fight(['tincture', 'miasma'], IDLE), 'poisoned', 'b', 0)[0]!.amount).toBe(1 + 2);
+    expect(evs(fight(['tincture'], IDLE), 'poisoned', 'b', 0)[0]!.amount).toBe(1);
   });
 });
 
@@ -271,5 +273,31 @@ describe('2.8 cap and determinism with the new cards', () => {
       }
       expect(after(r1, 'a', r1.endMs).block).toBeLessThanOrEqual(CAP);
     }
+  });
+});
+
+// The Part B Poison cards as retuned for Poison dropping by 1 each pulse (DESIGN.md 4.3, 4.5).
+describe('retuned Poison cards', () => {
+  it('Miasmic Veil applies 1 Poison for each 4 Block after its own Block', () => {
+    expect(evs(fight(['miasmic-veil'], IDLE), 'poisoned', 'b', 0)[0]!.amount).toBe(2); // 8 Block
+    expect(evs(solo(['miasmic-veil'], { bonus: { block: 4 } }), 'poisoned', 'b', 0)[0]!.amount).toBe(3); // 12 Block
+    expect(evs(solo([{ cardId: 'miasmic-veil', upgraded: true }], { bonus: { block: 1 } }), 'poisoned', 'b', 0)[0]!.amount).toBe(3); // 12 Block
+  });
+
+  it('Creeping Rot and Creeping Rot+ add their Link Poison after an Attack', () => {
+    // The base and the Link line each apply their Poison.
+    const total = (x: BattleResult, t: number) => evs(x, 'poisoned', 'b', t).reduce((n, e) => n + (e as { amount: number }).amount, 0);
+    const r = fight(['jab', 'creeping-rot'], IDLE);
+    expect(total(r, 1000)).toBe(1 + 1);
+    const u = fight(['jab', { cardId: 'creeping-rot', upgraded: true }] as unknown as string[], IDLE);
+    expect(hitsOn(u, 'b', 1000)).toEqual([5]);
+    expect(total(u, 1000)).toBe(1 + 2);
+    expect(total(fight(['creeping-rot'], IDLE), 0)).toBe(1);
+  });
+
+  it('Long Infusion applies 3, plus 2 for each Reload', () => {
+    const r = fight(['long-infusion'], IDLE, { bHealth: 999, bMax: 999 });
+    const at = plays(r, 'a').slice(0, 2).map((p) => evs(r, 'poisoned', 'b', p.startMs)[0]!.amount);
+    expect(at).toEqual([3, 5]);
   });
 });
