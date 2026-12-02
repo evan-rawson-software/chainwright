@@ -1,10 +1,12 @@
 // forecastPass: the player's own first pass with no enemy interference (deck ordering screen).
 
-import { defaultContent, validateDeck } from './content';
+import { ContentError } from './content';
+import { extrasErrors, reloadMsOf, splitExtrasArgs, validateDeck } from './deck';
 import { capped, runEngine } from './engine';
-import type { Content, EchoInfo } from './types';
+import type { CardRef, CombatantExtras, Content, DeckEntry, EchoInfo } from './types';
 
-export interface ForecastCard {
+/** `instance` is present when the card is upgraded or has a duration change (see CardRef). */
+export interface ForecastCard extends CardRef {
   slot: number;
   cardId: string;
   startMs: number;
@@ -27,7 +29,7 @@ export interface EnergyPoint {
 }
 
 export interface PassForecast {
-  /** Sum of durations plus the reload. */
+  /** Sum of effective durations plus the reload (the player's own reload when given). */
   passLengthMs: number;
   /** When the reload starts (end of the last card). */
   reloadStartMs: number;
@@ -46,17 +48,33 @@ const FORECAST_HEALTH = 1_000_000_000;
  * Forecast the first pass of a deck on its own: per card, the energy it starts with, whether it
  * fizzles and whether its conditional line triggers; plus the energy curve across the reload.
  * Own Block, Poison on the (inert) enemy, pulses and energy gains are all simulated; nothing from
- * an enemy is. Throws on an invalid deck.
+ * an enemy is. Deck entries may be plain ids or instances. Pass the player's extras (starting
+ * bonus, reloadMs: the same fields as a Combatant) so the forecast matches what simulateBattle
+ * would do for them. Throws on an invalid deck or extras.
+ *
+ *   forecastPass(deck)                                   // no bonus, rules reload
+ *   forecastPass(deck, { bonus: { energy: 1 }, reloadMs: 2500 })
+ *   forecastPass(deck, content)                          // the old form, still valid
  */
-export function forecastPass(deck: readonly string[], content: Content = defaultContent): PassForecast {
+export function forecastPass(deck: readonly DeckEntry[], content?: Content): PassForecast;
+export function forecastPass(deck: readonly DeckEntry[], extras: CombatantExtras, content?: Content): PassForecast;
+export function forecastPass(
+  deck: readonly DeckEntry[],
+  extrasOrContent?: CombatantExtras | Content,
+  maybeContent?: Content,
+): PassForecast {
+  const { extras, content } = splitExtrasArgs(extrasOrContent, maybeContent);
   const v = validateDeck(deck, undefined, content);
   if (!v.ok) throw new Error(`Invalid deck:\n  ${v.errors.join('\n  ')}`);
+  const extraErrors = extrasErrors(extras, 'extras', content);
+  if (extraErrors.length) throw new ContentError(extraErrors);
   const cards = v.value;
+  const reloadMs = reloadMsOf(extras, content);
   const reloadStartMs = cards.reduce((s, c) => s + c.durationMs, 0);
-  const passLengthMs = reloadStartMs + content.rules.reloadMs;
+  const passLengthMs = reloadStartMs + reloadMs;
   const out = runEngine(
-    { cards, health: FORECAST_HEALTH, maxHealth: FORECAST_HEALTH },
-    { cards: [], health: FORECAST_HEALTH, maxHealth: FORECAST_HEALTH },
+    { cards, reloadMs, health: FORECAST_HEALTH, maxHealth: FORECAST_HEALTH, bonus: extras.bonus },
+    { cards: [], reloadMs: content.rules.reloadMs, health: FORECAST_HEALTH, maxHealth: FORECAST_HEALTH },
     content,
     { stopMs: passLengthMs - 1, safetyStop: false },
   );
@@ -73,7 +91,7 @@ export function forecastPass(deck: readonly string[], content: Content = default
 
   const regen = content.rules.energyRegenPerMs;
   const energyCap = content.rules.statCap * content.rules.energyUnitsPerEnergy;
-  const curve: EnergyPoint[] = [{ t: 0, energy: content.rules.startingEnergy }];
+  const curve: EnergyPoint[] = [{ t: 0, energy: out.initial.a.energy }];
   // Regeneration up to point t; if it reaches the cap on the way, add the corner where it levels off.
   const regenTo = (t: number, energy: number): void => {
     const last = curve[curve.length - 1]!;
@@ -97,6 +115,7 @@ export function forecastPass(deck: readonly string[], content: Content = default
       fizzles: p.fizzled,
       conditionMet: p.conditionMet,
       echo: p.echo,
+      ...(p.instance ? { instance: p.instance } : {}),
     };
   });
   const last = curve[curve.length - 1]!;

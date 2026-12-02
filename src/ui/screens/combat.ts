@@ -4,6 +4,7 @@ import { currentBattle, currentEnemy } from '../../run';
 import {
   getCard,
   getCharacter,
+  resolveCard,
   stateAt,
   type BattleResult,
   type CardDef,
@@ -42,7 +43,7 @@ function makeLane(
   onPoint: (p: Pick | null, pin: boolean) => void,
   content: Content,
 ): Lane {
-  const deck: CardDef[] = result.input[side].deck.map((id) => getCard(id, content));
+  const deck: CardDef[] = result.input[side].deck.map((entry) => resolveCard(entry, content));
   const schedule = result.schedule[side];
   const byPass = playsByPass(schedule.plays);
   const reloadMs = content.rules.reloadMs;
@@ -326,7 +327,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   const renderDetail = (v: ReturnType<typeof stateAt>): void => {
     let p = hover ?? pinned;
     if (!p) p = { side: 'a', slot: v.a.position.slot };
-    const card = getCard(result.input[p.side].deck[p.slot]!, content);
+    const card = resolveCard(result.input[p.side].deck[p.slot]!, content);
     const key = `${p.side}:${p.slot}`;
     if (key !== detailKey) {
       detailKey = key;

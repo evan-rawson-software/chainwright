@@ -140,7 +140,59 @@ function checkCard(c: unknown, i: number, rules: Rules | null, errors: string[])
     return;
   }
   const p = isStr(c.id) ? `card "${c.id}"` : path;
-  checkKeys(c, ['id', 'name', 'owner', 'rarity', 'type', 'cost', 'durationMs', 'text', 'spendLimit', 'effect', 'conditional'], p, errors);
+  const before = errors.length;
+  checkCardBody(c, p, rules, errors, true);
+  // DESIGN.md 2.10: every card has exactly one upgrade. Check it only once the base card is sound.
+  if (errors.length === before) checkUpgrade(c, p, rules, errors);
+}
+
+/** The fields an upgrade may change (plus text, which it always states in full). */
+const UPGRADE_FIELDS = ['cost', 'durationMs', 'spendLimit', 'effect', 'conditional'] as const;
+
+function checkUpgrade(c: Rec, p: string, rules: Rules | null, errors: string[]): void {
+  const up = c.upgrade;
+  const u = `${p}.upgrade`;
+  if (up === undefined) {
+    errors.push(`${u}: required (every card has exactly one upgrade)`);
+    return;
+  }
+  if (!isRec(up)) {
+    errors.push(`${u}: expected an object`);
+    return;
+  }
+  const before = errors.length;
+  checkKeys(up, [...UPGRADE_FIELDS, 'text'], u, errors);
+  if (!isStr(up.text)) errors.push(`${u}.text: required (the full upgraded text)`);
+  const same = (k: string): boolean => JSON.stringify(up[k]) === JSON.stringify(c[k]);
+  for (const k of UPGRADE_FIELDS) {
+    if (up[k] !== undefined && same(k)) errors.push(`${u}.${k}: same as the base card (list only what changes)`);
+  }
+  if (!UPGRADE_FIELDS.some((k) => up[k] !== undefined)) {
+    errors.push(`${u}: changes nothing (needs at least one of ${UPGRADE_FIELDS.join(', ')})`);
+  }
+  if (up.cost !== undefined && (up.cost === 'all') !== (c.cost === 'all')) {
+    errors.push(`${u}.cost: cannot change to or from "all"`);
+  }
+  if (up.conditional !== undefined) {
+    const base = c.conditional;
+    const cond = isRec(up.conditional) ? up.conditional.condition : undefined;
+    if (!isRec(base)) errors.push(`${u}.conditional: the base card has no conditional line (an upgrade never adds a keyword)`);
+    else if (isRec(cond) && isRec(base.condition)) {
+      // Same keyword; only an energy threshold may change.
+      const keyOf = (x: Rec): string => JSON.stringify({ ...x, amount: x.kind === 'energyAtLeast' ? 0 : x.amount });
+      if (keyOf(cond) !== keyOf(base.condition)) errors.push(`${u}.conditional.condition: must keep the base card's keyword`);
+    }
+  }
+  if (errors.length !== before) return;
+  // The upgraded card must be a valid card in its own right.
+  const merged: Rec = { ...c, ...up };
+  delete merged.upgrade;
+  checkCardBody(merged, u, rules, errors, false);
+}
+
+function checkCardBody(c: Rec, p: string, rules: Rules | null, errors: string[], allowUpgrade: boolean): void {
+  const keys = ['id', 'name', 'owner', 'rarity', 'type', 'cost', 'durationMs', 'text', 'spendLimit', 'effect', 'conditional'];
+  checkKeys(c, allowUpgrade ? [...keys, 'upgrade'] : keys, p, errors);
   if (!isStr(c.id) || !ID_RE.test(c.id)) errors.push(`${p}.id: must be kebab-case`);
   if (!isStr(c.name)) errors.push(`${p}.name: required`);
   if (!isOneOf(OWNERS, c.owner)) errors.push(`${p}.owner: must be one of ${OWNERS.join(', ')}`);
@@ -303,11 +355,15 @@ function checkRules(r: unknown, errors: string[]): r is Rules {
     ['safetyStopMs', isPosInt],
     ['minDurationMs', isPosInt],
     ['durationStepMs', isPosInt],
+    ['minReloadMs', isPosInt],
     ['statCap', isPosInt],
   ];
   checkKeys(r, [...ints.map(([k]) => k), 'draft', 'run'], 'rules', errors);
   checkRunRules(r.run, errors);
   for (const [k, pred] of ints) if (!pred(r[k])) errors.push(`rules.${k}: invalid`);
+  if (isPosInt(r.minReloadMs) && isNonNegInt(r.reloadMs) && r.reloadMs < r.minReloadMs) {
+    errors.push('rules.reloadMs: must be at least rules.minReloadMs');
+  }
   // Capped energy (statCap points in units) must fit a signed 32-bit integer (DESIGN.md 2.8).
   if (isPosInt(r.statCap) && isPosInt(r.energyUnitsPerEnergy) && r.statCap * r.energyUnitsPerEnergy > 0x7fffffff) {
     errors.push('rules.statCap: statCap * energyUnitsPerEnergy must fit a 32-bit integer');
@@ -459,40 +515,4 @@ export function getEnemy(id: string, content: Content = defaultContent): EnemyDe
 /** The cards a character can draft: their own cards, then the neutral cards, in content order. */
 export function cardPool(characterId: CharacterId, content: Content = defaultContent): CardDef[] {
   return content.cards.filter((c) => c.owner === characterId || c.owner === 'neutral');
-}
-
-/**
- * Check a deck: at least one card, every id known, and (when a character is given) every card
- * owned by that character or neutral. Never throws.
- */
-export function validateDeck(
-  deck: readonly string[],
-  characterId?: CharacterId,
-  content: Content = defaultContent,
-): ValidationResult<CardDef[]> {
-  const errors: string[] = [];
-  if (!Array.isArray(deck) || deck.length === 0) errors.push('deck: needs at least one card');
-  const out: CardDef[] = [];
-  (Array.isArray(deck) ? deck : []).forEach((id, i) => {
-    const c = typeof id === 'string' ? content.cardById.get(id) : undefined;
-    if (!c) {
-      errors.push(`deck[${i}]: unknown card id "${String(id)}"`);
-      return;
-    }
-    if (characterId !== undefined && c.owner !== 'neutral' && c.owner !== characterId) {
-      errors.push(`deck[${i}]: "${id}" belongs to ${c.owner}, not ${characterId}`);
-    }
-    out.push(c);
-  });
-  if (characterId !== undefined && !content.characterById.has(characterId)) {
-    errors.push(`unknown character id "${characterId}"`);
-  }
-  return errors.length ? { ok: false, errors } : { ok: true, value: out };
-}
-
-/** Sum of card durations plus the reload: the length of one pass in ms. */
-export function passLengthMs(deck: readonly string[], content: Content = defaultContent): number {
-  let total = content.rules.reloadMs;
-  for (const id of deck) total += getCard(id, content).durationMs;
-  return total;
 }

@@ -5,6 +5,7 @@
 import type {
   BattleEvent,
   CardDef,
+  CardInstance,
   CardType,
   Condition,
   Content,
@@ -12,6 +13,7 @@ import type {
   Op,
   PlayRecord,
   ReloadWindow,
+  ResolvedCard,
   Rules,
   SideId,
   SideSnapshot,
@@ -25,7 +27,7 @@ const NEVER = Number.MAX_SAFE_INTEGER;
 
 /** The effect a non-fizzled card resolved with: what an Echo copies. */
 interface Resolved {
-  card: CardDef;
+  card: ResolvedCard;
   conditionMet: boolean | null;
   /** Whole energy spent by the original play (used by cost "all"). */
   energySpent: number;
@@ -39,7 +41,8 @@ interface PrevCard {
 
 interface Side {
   id: SideId;
-  deck: CardDef[];
+  deck: ResolvedCard[];
+  reloadMs: number;
   maxHealth: number;
   health: number;
   block: number;
@@ -61,7 +64,10 @@ interface Side {
 }
 
 export interface EngineSide {
-  cards: CardDef[];
+  /** The deck's effective cards (resolveCard), in order. */
+  cards: ResolvedCard[];
+  /** This side's reload in ms (already validated). */
+  reloadMs: number;
   health: number;
   maxHealth: number;
   bonus?: StartingBonus;
@@ -88,7 +94,9 @@ export interface EngineOptions {
 interface Play {
   side: Side;
   enemy: Side;
-  card: CardDef;
+  card: ResolvedCard;
+  /** { instance } when the card is not a plain id, else {}: spread into every event naming it. */
+  tag: { instance?: CardInstance };
   fizzled: boolean;
   resolved: Resolved | null;
   ops: readonly Op[];
@@ -107,6 +115,7 @@ function makeSide(id: SideId, s: EngineSide, rules: Rules): Side {
   return {
     id,
     deck: s.cards,
+    reloadMs: s.reloadMs,
     maxHealth: s.maxHealth,
     health: s.health,
     block: capped(0, bonus.block ?? 0, cap),
@@ -146,6 +155,11 @@ function snap(s: Side): SideSnapshot {
  */
 export function capped(value: number, gain: number, cap: number): number {
   return value >= cap ? value : Math.min(value + gain, cap);
+}
+
+/** { instance } for a card that is not a plain id, else {} (so plain results stay unchanged). */
+function tagOf(card: ResolvedCard): { instance?: CardInstance } {
+  return typeof card.entry === 'string' ? {} : { instance: card.entry };
 }
 
 function isEcho(card: CardDef): boolean {
@@ -278,7 +292,7 @@ export function runEngine(
     // Reloads beginning now: fresh start for ordering effects.
     for (const s of sides) {
       if (s.reloadAtMs === t) {
-        const endR = t + rules.reloadMs;
+        const endR = t + s.reloadMs;
         s.reloads.push({ pass: s.pass, startMs: t, endMs: endR });
         emit(s, { kind: 'reload', pass: s.pass, endMs: endR });
         setChain(s, 0, 'reload');
@@ -318,7 +332,7 @@ export function runEngine(
         if (isEcho(card)) {
           const prev = s.prev;
           resolved = prev && !prev.fizzled ? prev.resolved : null;
-          echo = resolved ? { cardId: resolved.card.id, conditionMet: resolved.conditionMet } : null;
+          echo = resolved ? { cardId: resolved.card.id, conditionMet: resolved.conditionMet, ...tagOf(resolved.card) } : null;
         } else {
           if (card.conditional) {
             conditionMet = evalCondition(card.conditional.condition, s, enemy, slot, unit);
@@ -328,6 +342,7 @@ export function runEngine(
         }
       }
       const endMsPlay = t + card.durationMs;
+      const tag = tagOf(card);
       const play: PlayRecord = {
         index: s.plays.length,
         cardId: card.id,
@@ -340,6 +355,7 @@ export function runEngine(
         energyBefore,
         energySpent: spentUnits,
         echo,
+        ...tag,
       };
       s.plays.push(play);
       emit(s, {
@@ -352,11 +368,13 @@ export function runEngine(
         conditionMet,
         energySpent: spentUnits,
         echo,
+        ...tag,
       });
       plays.push({
         side: s,
         enemy,
         card,
+        tag,
         fizzled,
         resolved,
         ops: resolved ? opsFor(resolved.card, resolved.conditionMet) : [],
@@ -367,7 +385,7 @@ export function runEngine(
       if (slot === s.deck.length - 1) {
         s.slot = 0;
         s.reloadAtMs = endMsPlay;
-        s.nextCardMs = endMsPlay + rules.reloadMs;
+        s.nextCardMs = endMsPlay + s.reloadMs;
       } else {
         s.slot = slot + 1;
         s.nextCardMs = endMsPlay;
@@ -384,49 +402,49 @@ export function runEngine(
       if (p.linkResult === 'met') setChain(s, s.chain + 1, 'link');
       else if (p.linkResult === 'failed') setChain(s, 0, 'linkFailed');
       const spent = p.resolved?.energySpent ?? 0;
-      const cardId = p.card.id;
+      const ref = { cardId: p.card.id, ...p.tag };
       for (const op of p.ops) {
         switch (op.op) {
           case 'block': {
             const before = s.block;
             s.block = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
-            emit(s, { kind: 'gainBlock', amount: s.block - before, cardId });
+            emit(s, { kind: 'gainBlock', amount: s.block - before, ...ref });
             break;
           }
           case 'energy': {
             const before = s.energy;
             s.energy = capped(before, evalValue(op.amount, s, p.enemy, spent) * unit, energyCap);
-            emit(s, { kind: 'gainEnergy', amount: s.energy - before, cardId });
+            emit(s, { kind: 'gainEnergy', amount: s.energy - before, ...ref });
             break;
           }
           case 'might': {
             const before = s.might;
             s.might = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
-            emit(s, { kind: 'gainMight', amount: s.might - before, cardId });
+            emit(s, { kind: 'gainMight', amount: s.might - before, ...ref });
             break;
           }
           case 'thorns': {
             const before = s.thorns;
             s.thorns = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
-            emit(s, { kind: 'gainThorns', amount: s.thorns - before, cardId });
+            emit(s, { kind: 'gainThorns', amount: s.thorns - before, ...ref });
             break;
           }
           case 'heal': {
             const want = evalValue(op.amount, s, p.enemy, spent);
             const amount = Math.max(0, Math.min(want, s.maxHealth - s.health));
             s.health += amount;
-            emit(s, { kind: 'heal', amount, cardId });
+            emit(s, { kind: 'heal', amount, ...ref });
             break;
           }
           case 'loseHealth': {
             const amount = evalValue(op.amount, s, p.enemy, spent);
             s.health -= amount;
-            emit(s, { kind: 'loseHealth', amount, cardId });
+            emit(s, { kind: 'loseHealth', amount, ...ref });
             break;
           }
           case 'prime':
             s.primed = true;
-            emit(s, { kind: 'primed', primed: true, cardId });
+            emit(s, { kind: 'primed', primed: true, ...ref });
             break;
           default:
             break;
@@ -439,25 +457,25 @@ export function runEngine(
       const s = p.side;
       const e = p.enemy;
       const spent = p.resolved?.energySpent ?? 0;
-      const cardId = p.card.id;
+      const ref = { cardId: p.card.id, ...p.tag };
       for (const op of p.ops) {
         switch (op.op) {
           case 'poison': {
             const before = e.poison;
             e.poison = capped(before, evalValue(op.amount, s, e, spent), cap);
-            emit(e, { kind: 'poisoned', amount: e.poison - before, source: s.id, cardId });
+            emit(e, { kind: 'poisoned', amount: e.poison - before, source: s.id, ...ref });
             break;
           }
           case 'drainEnergy': {
             const amount = Math.min(e.energy, evalValue(op.amount, s, e, spent) * unit);
             e.energy -= amount;
-            emit(e, { kind: 'energyDrained', amount, source: s.id, cardId });
+            emit(e, { kind: 'energyDrained', amount, source: s.id, ...ref });
             break;
           }
           case 'removeBlock': {
             const amount = Math.min(e.block, evalValue(op.amount, s, e, spent));
             e.block -= amount;
-            emit(e, { kind: 'blockRemoved', amount, source: s.id, cardId });
+            emit(e, { kind: 'blockRemoved', amount, source: s.id, ...ref });
             break;
           }
           default:
@@ -476,7 +494,7 @@ export function runEngine(
       if (p.card.type === 'attack' && s.primed) {
         doubled = true;
         s.primed = false;
-        emit(s, { kind: 'primed', primed: false, cardId: p.card.id });
+        emit(s, { kind: 'primed', primed: false, cardId: p.card.id, ...p.tag });
       }
       let bonus = 0;
       for (const op of p.ops) if (op.op === 'damageBonus') bonus += evalValue(op.amount, s, p.enemy, spent);
@@ -502,6 +520,7 @@ export function runEngine(
           hitIndex: h.hitIndex,
           amount: h.amount,
           ...r,
+          ...v.p.tag,
         });
         // A hit "lands" when it deals more than 0 (before Block).
         if (h.amount > 0 && v.thorns > 0) {

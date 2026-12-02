@@ -277,6 +277,69 @@ Available to every character. They carry the shared grammar: basics, energy and 
 Totals: 54 cards — 30 character cards (10 each: 5 common, 3 uncommon, 2 rare) and 24 neutral
 (12 common, 8 uncommon, 4 rare).
 
+### 4.5 Upgrades
+
+Every card has exactly one upgraded version (section 2.10), written with a plus sign after its name.
+An upgrade keeps the card's owner, rarity, type and keyword and changes only what this table shows;
+the base card's row in sections 4.1 to 4.4 still holds for everything else. All numbers are *tuning*.
+
+| Card | Cost | Duration | Effect |
+|---|---|---|---|
+| Quick Jab+ | 1 | 0.5 | Deal 5 damage. Link (after Attack): deal 4 more. |
+| Lunge+ | 1 | 0.8 | Deal 6 damage. Opener: deal 13 instead. |
+| Riposte+ | 1 | 0.5 | Deal 4 damage. Link (after Guard): deal 15 instead. |
+| Parry+ | 1 | 0.5 | Gain 11 Block. |
+| Flourish+ | 1 | 0.6 | Gain 1 Might. Link (after Attack): gain 3 Might instead. |
+| Flurry+ | 2 | 1.0 | Deal 4 damage four times. |
+| War Cry+ | 1 | 1.0 | Gain 3 Might. |
+| Crescendo+ | 2 | 1.2 | Deal 6 damage, plus 4 for each Chain. |
+| Thousand Cuts+ | 1 | 1.5 | Deal 2 damage six times. |
+| Bladesong+ | 1 | 1.0 | Gain 1 Might for each Chain. |
+| Brace+ | 0 | 0.5 | Gain 4 Block. |
+| Shield Wall+ | 1 | 1.2 | Gain 11 Block. |
+| Shield Bash+ | 1 | 1.0 | Deal damage equal to half your Block. Link (after Guard): deal damage equal to all of your Block plus 5 instead. |
+| Hammer Swing+ | 2 | 2.0 | Deal 13 damage and gain 7 Block. |
+| Spiked Plate+ | 1 | 1.5 | Gain 3 Thorns. |
+| Fortify+ | 2 | 2.0 | Gain 21 Block. |
+| Counterweight+ | 1 | 1.5 | Deal 8 damage. If you have Block: deal 16 instead. |
+| Stand Fast+ | 1 | 1.0 | Gain 7 Block. Closer: gain 16 Block instead. |
+| Avalanche+ | 2 | 3.0 | Deal 22 damage. |
+| Bulwark+ | 2 | 1.0 | Double your Block. |
+| Toxic Dart+ | 1 | 0.5 | Deal 2 damage and apply 3 Poison. |
+| Envenom+ | 1 | 1.0 | Apply 6 Poison. |
+| Fester+ | 1 | 1.0 | Apply 3 Poison. Link (after Skill): apply 9 Poison instead. |
+| Smoke Veil+ | 1 | 1.0 | Gain 7 Block and apply 2 Poison. |
+| Lancet+ | 1 | 0.8 | Deal 5 damage. If the enemy is Poisoned: deal 10 instead. |
+| Catalyst+ | 2 | 1.5 | Deal damage equal to four times the enemy's Poison. |
+| Miasma+ | 2 | 2.0 | Apply 10 Poison. |
+| Leech Vial+ | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 7 instead. |
+| Plague Bloom+ | 1 | 0.5 | Double the enemy's Poison. |
+| Black Draught+ | 0 | 1.0 | Lose 3 health. Gain 5 energy. |
+| Jab+ | 0 | 1.0 | Deal 4 damage. |
+| Strike+ | 1 | 1.0 | Deal 8 damage. |
+| Guard+ | 1 | 1.0 | Gain 8 Block. |
+| Focus+ | 0 | 0.6 | Gain 1 energy. |
+| Heavy Blow+ | 2 | 2.0 | Deal 18 damage. |
+| Quick Step+ | 0 | 0.3 | Gain 3 Block. |
+| Slam+ | 1 | 1.5 | Deal 11 damage. |
+| Deep Breath+ | 0 | 2.0 | Gain 3 energy and 3 Block. |
+| Twin Strike+ | 1 | 1.0 | Deal 4 damage twice. |
+| Shove+ | 1 | 0.7 | Deal 4 damage. The enemy loses 6 Block. |
+| Opening Gambit+ | 1 | 1.0 | Deal 5 damage. Opener: deal 14 instead. |
+| Last Word+ | 1 | 1.0 | Deal 5 damage. Closer: deal 14 instead. |
+| Charge Up+ | 0 | 1.5 | Gain 4 energy. |
+| Prime+ | 1 | 0.3 | Your next Attack deals double damage. |
+| Short Circuit+ | 1 | 1.0 | Deal 4 damage. The enemy loses 2 energy. |
+| Second Wind+ | 1 | 1.0 | Heal 6. |
+| Whetstone+ | 1 | 0.6 | Gain 1 Might. |
+| Reckless Swing+ | 1 | 1.0 | Deal 14 damage. Lose 2 health. |
+| Follow Through+ | 1 | 0.8 | Deal 4 damage. Link (after Attack): gain 2 energy. |
+| Bide+ | 1 | 2.0 | Gain 7 Block. If you have 3 or more energy: gain 14 Block instead. |
+| Echo+ | 1 | 0.3 | Repeat the effect of the card before this one. |
+| Overload+ | all | 1.0 | Spend all your energy, up to 8. Deal 5 damage for each energy spent. |
+| Arc Lance+ | 2 | 2.0 | Deal 18 damage. Link (after Skill): gain 2 energy. |
+| Grand Finale+ | 2 | 1.5 | Deal 8 damage. Closer: deal 26 instead. |
+
 ## 5. Run structure
 
 - **Character:** choose one at the start of a run.
