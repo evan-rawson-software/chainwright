@@ -116,6 +116,7 @@ describe('cards.json matches DESIGN.md section 4', () => {
     };
     walk(card.effect);
     if (card.conditional) walk(card.conditional);
+    if (card.spendLimit !== undefined) out.push(card.spendLimit);
     return out.sort((x, y) => x - y);
   };
 
@@ -150,19 +151,26 @@ describe('characters and enemies', () => {
     for (const c of defaultContent.characters) expect(design).toContain(c.identity);
   });
 
-  it('has the six named enemies with 4–8 card decks of known cards', () => {
-    expect(defaultContent.enemies.map((e) => e.name)).toEqual([
-      'Rust Warden',
-      'Gutter Fencer',
-      'Bog Witch',
-      'Scrap Golem',
-      'Cinder Acolyte',
-      'Pale Sentinel',
+  it('keeps the six Stage 1 enemies as the early and middle tiers', () => {
+    const tier = (t: string) => defaultContent.enemies.filter((e) => e.kind === 'normal' && e.tier === t).map((e) => e.name);
+    expect(tier('early')).toEqual(['Rust Warden', 'Gutter Fencer', 'Bog Witch']);
+    expect(tier('middle')).toEqual(['Scrap Golem', 'Cinder Acolyte', 'Pale Sentinel']);
+  });
+
+  it('has 3 normal enemies per tier, 3 elites and 2 bosses, all with known cards and a plan (DESIGN.md 5.1)', () => {
+    const count = (kind: string, tier?: string) =>
+      defaultContent.enemies.filter((e) => e.kind === kind && (tier === undefined || e.tier === tier)).length;
+    expect([count('normal', 'early'), count('normal', 'middle'), count('normal', 'late'), count('elite'), count('boss')]).toEqual([
+      3, 3, 3, 3, 2,
     ]);
     for (const e of defaultContent.enemies) {
       expect(e.deck.length).toBeGreaterThanOrEqual(4);
-      expect(e.deck.length).toBeLessThanOrEqual(8);
       expect(validateDeck(e.deck).ok).toBe(true);
+      expect(e.plan.length).toBeGreaterThan(10);
+      if (e.kind !== 'normal') {
+        expect(e.tier, e.id).toBeUndefined();
+        expect(e.bonus, `${e.id} has a starting bonus`).toBeDefined();
+      }
     }
   });
 
@@ -233,6 +241,37 @@ describe('validation', () => {
     reject((c) => (c.cards[1].id = c.cards[0].id), /duplicate/);
     reject((c) => c.enemies[0].deck.push('missing-card'), /unknown card id "missing-card"/);
     reject((c) => (c.enemies[0].deck = []), /non-empty/);
+  });
+
+  it('rejects bad enemy kinds, tiers and starting bonuses', () => {
+    reject((c) => (c.enemies[0].kind = 'minion'), /kind/);
+    reject((c) => delete c.enemies[0].tier, /needs a tier/);
+    reject((c) => (c.enemies[0].tier = 'final'), /needs a tier/);
+    reject((c) => (c.enemies[9].tier = 'late'), /only normal enemies have a tier/);
+    reject((c) => (c.enemies[9].bonus = { block: -1 }), /bonus.block/);
+    reject((c) => (c.enemies[9].bonus = { shield: 3 }), /unknown field "shield"/);
+    reject((c) => (c.enemies[9].bonus = 5), /bonus: expected an object/);
+    reject((c) => (c.enemies = c.enemies.filter((e: { kind: string }) => e.kind !== 'boss')), /at least 1 boss/);
+    reject((c) => (c.enemies = c.enemies.filter((e: { tier?: string }) => e.tier !== 'late')), /tier "late"/);
+  });
+
+  it('rejects a bad spend limit', () => {
+    const overload = (c: ReturnType<typeof base>) => c.cards.find((x: { id: string }) => x.id === 'overload');
+    reject((c) => (overload(c).spendLimit = 0), /spendLimit/);
+    reject((c) => (c.cards[0].spendLimit = 3), /only allowed with cost "all"/);
+  });
+
+  it('rejects bad run rules', () => {
+    reject((c) => (c.rules.run.rows = 2), /rules.run.rows/);
+    reject((c) => (c.rules.run.maxNodesPerRow = 5), /maxNodesPerRow <= lanes/);
+    reject((c) => (c.rules.run.eliteRows = { from: 6, to: 4 }), /eliteRows/);
+    reject((c) => (c.rules.run.restRows = { from: 1, to: 4 }), /restRows/);
+    reject((c) => (c.rules.run.tierRows.late = { from: 6, to: 8 }), /row 6 must be in exactly one tier/);
+    reject((c) => (c.rules.run.tierRows.late = { from: 8, to: 8 }), /row 7 must be in exactly one tier/);
+    reject((c) => (c.rules.run.restHealPercent = 101), /restHealPercent/);
+    reject((c) => (c.rules.run.rewardRarityWeights.boss = { common: 0, uncommon: 0, rare: 0 }), /rewardRarityWeights.boss/);
+    reject((c) => (c.rules.run.nodeWeights.combat = 0), /nodeWeights/);
+    reject((c) => delete c.rules.run, /rules.run/);
   });
 
   it('validateDeck: non-empty, known ids, and owned by the character or neutral', () => {

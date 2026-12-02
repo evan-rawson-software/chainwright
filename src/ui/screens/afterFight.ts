@@ -1,0 +1,69 @@
+// After a fight: the outcome, health before and after, the enemy and its plan, then on to the
+// reward (after a win) or the run summary (after a loss or a draw).
+
+import { currentFight } from '../../run';
+import { getCard, getEnemy } from '../../sim';
+import type { App } from '../app';
+import { h } from '../dom';
+import { formatClock } from '../format';
+import { fightOutcome, healthLine } from '../runView';
+
+export function renderAfterFight(root: HTMLElement, app: App): void {
+  const run = app.run!;
+  const content = app.content;
+  root.classList.add('screen--result');
+  const record = currentFight(run);
+  if (!record) {
+    // Nothing to show (e.g. the run moved on): go to wherever the run is.
+    queueMicrotask(() => app.go());
+    return;
+  }
+  const enemy = getEnemy(record.enemyId, content);
+  const o = fightOutcome(record, run.map.rows, content);
+  const stat = (k: string, v: string): HTMLElement[] => [h('dt', { text: k }), h('dd', { text: v })];
+  const next =
+    run.phase === 'reward'
+      ? h('button', {
+          class: 'btn btn--primary btn--big',
+          text: record.nodeType === 'boss' ? "Claim the boss's reward" : 'Choose a reward',
+          attrs: { type: 'button' },
+          on: { click: () => app.go() },
+        })
+      : h('button', {
+          class: 'btn btn--primary btn--big',
+          text: 'See the run summary',
+          attrs: { type: 'button' },
+          on: { click: () => app.go() },
+        });
+
+  root.append(
+    app.header(`After the fight · ${o.where}`),
+    h(
+      'section',
+      { class: `panel result result--${o.won ? 'win' : 'loss'}` },
+      h('p', { class: 'result__verdict', text: o.verdict, attrs: { 'data-autofocus': '', tabindex: '-1' } }),
+      h('p', { class: 'result__line', text: `${o.line} The fight lasted ${formatClock(record.endMs)}.` }),
+      h(
+        'dl',
+        { class: 'summary result__stats' },
+        ...stat('Health before', healthLine(o.healthBefore, o.maxHealth)),
+        ...stat('Health after', healthLine(o.healthAfter, o.maxHealth)),
+        ...stat('Health lost', String(o.lost)),
+      ),
+      h(
+        'div',
+        { class: 'result__enemy' },
+        h('h2', { class: 'eyebrow', text: 'Your opponent' }),
+        h('p', { class: 'result__enemyname', text: enemy.name }),
+        h('p', { text: enemy.plan }),
+        h('p', { class: 'muted small', text: `Their deck: ${enemy.deck.map((id) => getCard(id, content).name).join(', ')}.` }),
+      ),
+      h(
+        'div',
+        { class: 'result__actions' },
+        next,
+        h('button', { class: 'btn btn--big', text: 'Watch the fight again', attrs: { type: 'button' }, on: { click: () => app.watchAgain() } }),
+      ),
+    ),
+  );
+}

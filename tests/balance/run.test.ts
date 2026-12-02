@@ -1,0 +1,33 @@
+// Whole-run difficulty guard on the real content: the sensible bot of scripts/lib/bots.ts plays a
+// fixed set of seeded runs. The bands are deliberately wide (the target is about a third of runs
+// cleared, DESIGN.md 5.1); they catch the floor becoming unwinnable or trivial again, not small
+// tuning changes. Run `npm run balance:run` for the full report.
+import { describe, expect, it } from 'vitest';
+import { CHARACTERS, playBotRun, runSeed, type RunSummary } from '../../scripts/lib/bots';
+
+const RUNS_PER_CHARACTER = 10;
+
+describe('whole-run difficulty (sensible bot, real content)', () => {
+  const runs: RunSummary[] = CHARACTERS.flatMap((c) =>
+    Array.from({ length: RUNS_PER_CHARACTER }, (_, i) => playBotRun(runSeed(1, i), c, 'sensible')),
+  );
+
+  it('clears the floor sometimes, but not almost always', () => {
+    const cleared = runs.filter((r) => r.victory).length / runs.length;
+    expect(cleared).toBeGreaterThanOrEqual(0.1);
+    expect(cleared).toBeLessThanOrEqual(0.7);
+  });
+
+  it('nearly always wins normal fights, and runs do not die early', () => {
+    const normal = runs.flatMap((r) => r.fights).filter((f) => f.nodeType === 'combat');
+    expect(normal.filter((f) => f.won).length / normal.length).toBeGreaterThanOrEqual(0.85);
+    const earlyDeaths = runs.filter((r) => !r.victory && r.fights[r.fights.length - 1]!.row <= 3).length;
+    expect(earlyDeaths / runs.length).toBeLessThanOrEqual(0.15);
+  });
+
+  it('every character reaches the boss in some runs', () => {
+    for (const c of CHARACTERS) {
+      expect(runs.some((r) => r.character === c && r.fights.some((f) => f.nodeType === 'boss')), c).toBe(true);
+    }
+  });
+});

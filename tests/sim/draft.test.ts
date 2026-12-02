@@ -110,10 +110,10 @@ describe('draft offers', () => {
 });
 
 describe('pickEnemy', () => {
-  it('is deterministic and reaches every enemy', () => {
+  it('is deterministic and reaches every normal enemy, never an elite or boss', () => {
     expect(pickEnemy(77)).toBe(pickEnemy(77));
     const seen = new Set<string>();
-    for (let s = 0; s < 200; s++) seen.add(pickEnemy(s).id);
-    expect(seen.size).toBe(defaultContent.enemies.length);
+    for (let s = 0; s < 400; s++) seen.add(pickEnemy(s).id);
+    expect([...seen].sort()).toEqual(defaultContent.enemies.filter((e) => e.kind === 'normal').map((e) => e.id).sort());
   });
 });

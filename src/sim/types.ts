@@ -71,6 +71,11 @@ export interface CardDef {
   durationMs: number;
   /** Display text, exactly as in the design. */
   text: string;
+  /**
+   * Only with cost "all": the most whole energy the card spends (DESIGN.md 2.3). Absent means no
+   * limit.
+   */
+  spendLimit?: number;
   effect: Op[];
   conditional?: Conditional;
 }
@@ -83,19 +88,74 @@ export interface CharacterDef {
   startingHealth: number;
 }
 
+/**
+ * What a combatant has in place when a fight starts (DESIGN.md 2.9). Every field is optional and
+ * absent means 0. Block, Might and Thorns are plain amounts; energy is extra whole energy on top of
+ * rules.startingEnergy. Each is capped like any gain (DESIGN.md 2.8).
+ */
+export interface StartingBonus {
+  block?: number;
+  might?: number;
+  thorns?: number;
+  energy?: number;
+}
+
+export type EnemyTier = 'early' | 'middle' | 'late';
+export type EnemyKind = 'normal' | 'elite' | 'boss';
+
 export interface EnemyDef {
   id: string;
   name: string;
+  /** normal enemies have a tier; elites and bosses do not. */
+  kind: EnemyKind;
+  tier?: EnemyTier;
   health: number;
+  /** One line describing how the enemy plays. */
   plan: string;
   deck: string[];
+  bonus?: StartingBonus;
 }
 
 export interface DraftRules {
   offerSize: number;
   openingPicks: number;
   poolWeights: { character: number; neutral: number };
-  rarityWeights: { common: number; uncommon: number; rare: number };
+  rarityWeights: RarityWeights;
+}
+
+export interface RarityWeights {
+  common: number;
+  uncommon: number;
+  rare: number;
+}
+
+/** An inclusive range of map rows (1-based). */
+export interface RowRange {
+  from: number;
+  to: number;
+}
+
+/** Tunable numbers of the one-floor run (DESIGN.md 5.1), used by src/run. */
+export interface RunRules {
+  /** Rows of ordinary nodes; the boss sits above the last one. The first row is all normal combat, the last all rest sites. */
+  rows: number;
+  /** Lanes (columns) per row. */
+  lanes: number;
+  minNodesPerRow: number;
+  maxNodesPerRow: number;
+  /** Weights for the type of a node in rows 2..rows-1, subject to the placement rules. */
+  nodeWeights: { combat: number; elite: number; rest: number };
+  eliteRows: RowRange;
+  restRows: RowRange;
+  /** Minimum elites and rest sites, not counting the last row. */
+  minElites: number;
+  minRests: number;
+  /** Which rows draw normal enemies from which tier. Must cover every combat row. */
+  tierRows: Record<EnemyTier, RowRange>;
+  /** Rest site heal, percent of maximum health, rounded down. */
+  restHealPercent: number;
+  /** Reward rarity odds by node type. */
+  rewardRarityWeights: { combat: RarityWeights; elite: RarityWeights; boss: RarityWeights };
 }
 
 /** Every tunable constant lives here (loaded from content/rules.json). */
@@ -117,6 +177,7 @@ export interface Rules {
    */
   statCap: number;
   draft: DraftRules;
+  run: RunRules;
 }
 
 export interface Content {
@@ -138,6 +199,8 @@ export interface Combatant {
   deck: readonly string[];
   health: number;
   maxHealth: number;
+  /** Block, Might, Thorns or extra energy in place at time 0 (DESIGN.md 2.9). Absent means none. */
+  bonus?: StartingBonus;
 }
 
 export interface BattleInput {

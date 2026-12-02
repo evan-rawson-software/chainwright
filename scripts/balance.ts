@@ -9,22 +9,21 @@ import {
   createRng,
   defaultContent,
   draftOffers,
-  forecastPass,
+  enemyCombatant,
   getCard,
   shuffled,
   simulateBattle,
-  type CharacterId,
   type EnemyDef,
 } from '../src/sim';
+import { CHARACTERS, forecastOrder } from './lib/bots';
 
 const DECKS_PER_CHARACTER = Number(process.env.DECKS ?? 300);
-const CHARACTERS: CharacterId[] = ['kessa', 'orrin', 'nettle'];
 const RARITY_SCORE = { common: 1, uncommon: 2, rare: 3 } as const;
 
 type Picker = 'first' | 'greedy';
 type Order = 'random' | 'sensible';
 
-function draftDeck(seed: number, character: CharacterId, picker: Picker): string[] {
+function draftDeck(seed: number, character: (typeof CHARACTERS)[number], picker: Picker): string[] {
   return draftOffers(seed, character).map((offer) => {
     if (picker === 'first') return offer[0]!;
     let best = offer[0]!;
@@ -33,31 +32,10 @@ function draftDeck(seed: number, character: CharacterId, picker: Picker): string
   });
 }
 
-function orderScore(deck: string[]): number {
-  const f = forecastPass(deck);
-  let s = 0;
-  for (const c of f.cards) {
-    if (c.fizzles) s -= 10;
-    else if (c.conditionMet === true) s += 3;
-    else if (c.conditionMet === false) s -= 1;
-  }
-  return s;
-}
-
 function orderDeck(deck: string[], seed: number, order: Order): string[] {
   const rng = createRng(seed, 100);
   if (order === 'random') return shuffled(rng, deck);
-  let best = deck;
-  let bestScore = orderScore(deck);
-  for (let i = 0; i < 40; i++) {
-    const cand = shuffled(rng, deck);
-    const s = orderScore(cand);
-    if (s > bestScore) {
-      best = cand;
-      bestScore = s;
-    }
-  }
-  return best;
+  return forecastOrder(deck, rng, 40);
 }
 
 interface Tally {
@@ -102,7 +80,7 @@ for (const character of CHARACTERS) {
         const r = simulateBattle({
           seed,
           a: { deck, health, maxHealth: health },
-          b: { deck: enemy.deck, health: enemy.health, maxHealth: enemy.health },
+          b: enemyCombatant(enemy), // includes an elite's or boss's starting bonus
         });
         const won = r.winner === 'a';
         const safe = r.endReason === 'safetyStop';
@@ -118,12 +96,13 @@ for (const character of CHARACTERS) {
 const pct = (t: Tally | undefined): string => (t ? `${((100 * t.wins) / t.fights).toFixed(1)}%` : '-');
 const secs = (t: Tally | undefined): string => (t ? `${(t.totalMs / t.fights / 1000).toFixed(1)}s` : '-');
 const pad = (s: string, n: number): string => s.padEnd(n);
+const LABEL = 30;
 const padL = (s: string, n: number): string => s.padStart(n);
 
 console.log(`Chainwright balance: ${DECKS_PER_CHARACTER} seeded drafts x ${CHARACTERS.length} characters x ${enemies.length} enemies per column`);
 console.log('Win rate of the player (draws count as losses); avg = average fight length.\n');
 const header =
-  pad('enemy', 16) +
+  pad('enemy', LABEL) +
   padL('hp', 4) +
   combos.map(([p, o]) => padL(key(p, o), 17)).join('') +
   padL('avg (first/rnd)', 17) +
@@ -135,14 +114,14 @@ const rowFor = (label: string, hp: string, id: string): string => {
   const sumMs = all.reduce((s, t) => s + t.totalMs, 0);
   const sumN = all.reduce((s, t) => s + t.fights, 0);
   return (
-    pad(label, 16) +
+    pad(label, LABEL) +
     padL(hp, 4) +
     all.map((t) => padL(pct(t), 17)).join('') +
     padL(secs(all[0]), 17) +
     padL(`${(sumMs / sumN / 1000).toFixed(1)}s`, 11)
   );
 };
-for (const e of enemies) console.log(rowFor(e.name, String(e.health), e.id));
+for (const e of enemies) console.log(rowFor(`${e.name} (${e.tier ?? e.kind})`, String(e.health), e.id));
 console.log('-'.repeat(header.length));
 console.log(rowFor('OVERALL', '', '*'));
 console.log('');

@@ -4,6 +4,7 @@
 export type * from './types';
 export {
   ContentError,
+  bonusErrors,
   cardPool,
   defaultContent,
   getCard,
@@ -16,8 +17,8 @@ export {
   type RawContent,
   type ValidationResult,
 } from './content';
-export { simulateBattle, stateAt, type BattleView, type SideView, type SidePosition } from './battle';
+export { enemyCombatant, simulateBattle, stateAt, type BattleView, type SideView, type SidePosition } from './battle';
 export { forecastPass, type ForecastCard, type EnergyPoint, type PassForecast } from './forecast';
-export { draftOffers, generateOffer, pickEnemy, RNG_STREAM } from './draft';
+export { draftOffers, generateOffer, generateOfferWith, pickEnemy, RNG_STREAM } from './draft';
 export { createRng, nextInt, nextU32, pickWeighted, shuffled, type Rng } from './rng';
 export { opsFor } from './engine';

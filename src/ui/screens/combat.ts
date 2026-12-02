@@ -1,14 +1,13 @@
 // Combat: run the battle once, then replay it with a requestAnimationFrame clock and stateAt.
 
+import { currentBattle, currentEnemy } from '../../run';
 import {
-  defaultContent,
   getCard,
   getCharacter,
-  pickEnemy,
-  simulateBattle,
   stateAt,
   type BattleResult,
   type CardDef,
+  type Content,
   type PlayRecord,
   type SideId,
   type SideView,
@@ -41,11 +40,12 @@ function makeLane(
   result: BattleResult,
   label: string,
   onPoint: (p: Pick | null, pin: boolean) => void,
+  content: Content,
 ): Lane {
-  const deck: CardDef[] = result.input[side].deck.map((id) => getCard(id));
+  const deck: CardDef[] = result.input[side].deck.map((id) => getCard(id, content));
   const schedule = result.schedule[side];
   const byPass = playsByPass(schedule.plays);
-  const reloadMs = defaultContent.rules.reloadMs;
+  const reloadMs = content.rules.reloadMs;
   const tiles: Tile[] = deck.map((c) => tile(c));
   const states: string[] = deck.map(() => '');
   const reloadEl = reloadSegment(reloadMs);
@@ -208,19 +208,20 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string): S
   };
 }
 
-export function renderCombat(root: HTMLElement, app: App): () => void {
+/**
+ * Replay the run's current fight (stored at startFight). In a live fight the end button sends
+ * finishFight and moves on; in review (watching again after the fight) it just goes back.
+ */
+export function renderCombat(root: HTMLElement, app: App, opts: { review: boolean }): () => void {
   const run = app.run!;
+  const content = app.content;
   root.classList.add('screen--combat');
-  const character = getCharacter(run.characterId);
-  const enemy = pickEnemy(run.seed);
-  const result = simulateBattle({
-    seed: run.seed,
-    a: { deck: run.deck, health: character.startingHealth, maxHealth: character.startingHealth },
-    b: { deck: enemy.deck, health: enemy.health, maxHealth: enemy.health },
-  });
+  const character = getCharacter(run.characterId, content);
+  const enemy = currentEnemy(run, content)!;
+  const result = currentBattle(run, content)!;
   const events = result.events;
   const names = { a: 'You', b: enemy.name } as const;
-  const log: LogEntry[] = buildLog(events, { names, plays: { a: result.schedule.a.plays, b: result.schedule.b.plays } });
+  const log: LogEntry[] = buildLog(events, { names, plays: { a: result.schedule.a.plays, b: result.schedule.b.plays }, content });
   const reduced = prefersReducedMotion();
 
   // ----- playback state -----
@@ -238,8 +239,12 @@ export function renderCombat(root: HTMLElement, app: App): () => void {
   const speed1 = h('button', { class: 'btn btn--toggle', text: '1×', attrs: { type: 'button', 'aria-label': 'Normal speed', 'aria-pressed': 'true' }, on: { click: () => setSpeed(1) } });
   const speed2 = h('button', { class: 'btn btn--toggle', text: '2×', attrs: { type: 'button', 'aria-label': 'Double speed', 'aria-pressed': 'false' }, on: { click: () => setSpeed(2) } });
   const skipBtn = h('button', { class: 'btn', text: 'Skip', attrs: { type: 'button', 'aria-label': 'Skip to the end of the fight' }, on: { click: () => skip() } });
-  const resultBtn = h('button', { class: 'btn btn--primary', text: 'See result', attrs: { type: 'button' }, on: { click: () => app.showResult(result, enemy) } });
-  resultBtn.hidden = true;
+  const finish = (): void => {
+    if (opts.review) app.showAfterFight();
+    else if (app.act({ type: 'finishFight' })) app.showAfterFight();
+  };
+  const resultBtn = h('button', { class: 'btn btn--primary', text: opts.review ? 'Back' : 'See result', attrs: { type: 'button' }, on: { click: finish } });
+  resultBtn.hidden = !opts.review;
   const controls = h('div', { class: 'controls', attrs: { role: 'group', 'aria-label': 'Playback' } }, pauseBtn, speed1, speed2, skipBtn, resultBtn);
   const announce = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
 
@@ -252,18 +257,18 @@ export function renderCombat(root: HTMLElement, app: App): () => void {
   const onPoint = (p: Pick | null, pin: boolean): void => {
     if (pin) pinned = p;
     else hover = p;
-    renderDetail(stateAt(result, t));
+    renderDetail(stateAt(result, t, content));
   };
 
-  const laneB = makeLane('b', result, `${enemy.name}'s deck`, onPoint);
-  const laneA = makeLane('a', result, 'Your deck', onPoint);
+  const laneB = makeLane('b', result, `${enemy.name}'s deck`, onPoint, content);
+  const laneA = makeLane('a', result, 'Your deck', onPoint, content);
   const lanes = { a: laneA, b: laneB };
   const passMs = (s: SideId): number => result.schedule[s].passLengthMs;
   const statusB = makeStatus('b', enemy.name, (v) => `Enemy · pass ${v.position.pass}`);
   const statusA = makeStatus(
     'a',
     'You',
-    (v) => `${run.deck.length} cards · ${formatSeconds(passMs('a'))} per pass · pass ${v.position.pass}`,
+    (v) => `${result.input.a.deck.length} cards · ${formatSeconds(passMs('a'))} per pass · pass ${v.position.pass}`,
   );
 
   const logList = h('ol', { class: 'log', attrs: { 'aria-label': 'What just happened, newest first' } });
@@ -278,7 +283,7 @@ export function renderCombat(root: HTMLElement, app: App): () => void {
   );
 
   root.append(
-    app.header(`${character.name} vs ${enemy.name}`, clock, controls),
+    app.header(`${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}`, clock, controls),
     statusB.root,
     laneB.root,
     logPanel,
@@ -305,13 +310,13 @@ export function renderCombat(root: HTMLElement, app: App): () => void {
     if (!play || play.index >= sv.playsTriggered) return `${where}. Upcoming this pass.`;
     const at = formatSeconds(play.startMs);
     if (play.fizzled) {
-      const card = getCard(play.cardId);
+      const card = getCard(play.cardId, content);
       const need = card.cost === 'all' ? 1 : card.cost;
       return `${where}. Fizzled at ${at}: needed ${need} energy, had ${formatEnergy(play.energyBefore)}.`;
     }
-    const card = getCard(play.cardId);
+    const card = getCard(play.cardId, content);
     let extra = '';
-    if (play.echo) extra = ` Repeated ${getCard(play.echo.cardId).name}.`;
+    if (play.echo) extra = ` Repeated ${getCard(play.echo.cardId, content).name}.`;
     else if (card.conditional && play.conditionMet !== null) {
       extra = ` ${conditionName(card.conditional.condition)} ${play.conditionMet ? 'triggered' : 'did not trigger'}.`;
     }
@@ -321,7 +326,7 @@ export function renderCombat(root: HTMLElement, app: App): () => void {
   const renderDetail = (v: ReturnType<typeof stateAt>): void => {
     let p = hover ?? pinned;
     if (!p) p = { side: 'a', slot: v.a.position.slot };
-    const card = getCard(result.input[p.side].deck[p.slot]!);
+    const card = getCard(result.input[p.side].deck[p.slot]!, content);
     const key = `${p.side}:${p.slot}`;
     if (key !== detailKey) {
       detailKey = key;
@@ -346,7 +351,7 @@ export function renderCombat(root: HTMLElement, app: App): () => void {
   };
 
   const render = (force = false): void => {
-    const v = stateAt(result, t);
+    const v = stateAt(result, t, content);
     setText(clock, formatClock(v.t));
     laneA.update(v.a);
     laneB.update(v.b);

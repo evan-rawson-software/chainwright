@@ -1,14 +1,15 @@
 // Character select: the three characters, their identity, and a look at their card pools.
 
-import { defaultContent, type CharacterDef, type CharacterId } from '../../sim';
+import type { CharacterDef, CharacterId } from '../../sim';
 import type { App } from '../app';
 import { fullCard } from '../cards';
 import { h } from '../dom';
 
 export function renderSelect(root: HTMLElement, app: App): void {
   root.classList.add('screen--select');
-  const characters = defaultContent.characters;
-  const neutral = defaultContent.cards.filter((c) => c.owner === 'neutral');
+  const content = app.content;
+  const characters = content.characters;
+  const neutral = content.cards.filter((c) => c.owner === 'neutral');
 
   const poolSection = h('section', { class: 'panel pool', attrs: { id: 'pool', 'aria-label': 'Card pool' } });
   poolSection.hidden = true;
@@ -26,12 +27,12 @@ export function renderSelect(root: HTMLElement, app: App): void {
     }
     for (const [id, b] of toggles) {
       b.setAttribute('aria-expanded', String(id === openId));
-      b.textContent = id === openId ? 'Hide cards' : `See ${defaultContent.characterById.get(id)!.name}'s cards`;
+      b.textContent = id === openId ? 'Hide cards' : `See ${content.characterById.get(id)!.name}'s cards`;
     }
   };
 
   const renderPool = (c: CharacterDef): void => {
-    const own = defaultContent.cards.filter((card) => card.owner === c.id);
+    const own = content.cards.filter((card) => card.owner === c.id);
     const neutralGrid = h('div', { class: 'pool__grid', attrs: { id: 'neutral-grid' } }, ...neutral.map((card) => fullCard(card, { size: 'small' })));
     neutralGrid.hidden = true;
     const neutralToggle = h('button', {
@@ -72,7 +73,7 @@ export function renderSelect(root: HTMLElement, app: App): void {
       { class: 'panel char', attrs: { 'aria-labelledby': `char-${c.id}` } },
       h('h2', { class: 'char__name', attrs: { id: `char-${c.id}` } }, c.name, ' ', h('span', { class: 'char__title', text: c.title })),
       h('p', { class: 'char__identity', text: c.identity }),
-      h('p', { class: 'char__stats muted', text: `${c.startingHealth} health · 10 cards of their own` }),
+      h('p', { class: 'char__stats muted', text: `${c.startingHealth} health · ${content.cards.filter((card) => card.owner === c.id).length} cards of their own` }),
       h(
         'div',
         { class: 'char__actions' },
@@ -80,20 +81,27 @@ export function renderSelect(root: HTMLElement, app: App): void {
           class: 'btn btn--primary',
           text: `Play as ${c.name}`,
           attrs: { type: 'button' },
-          on: { click: () => app.startRun(c.id) },
+          on: { click: () => app.newRun(c.id) },
         }),
         toggle,
       ),
     );
   });
 
+  // Reached from the title's New run: the saved run stays until a character is chosen.
+  const saved = app.run && app.run.phase !== 'over' ? app.run : null;
+  const back = saved
+    ? h('button', { class: 'btn', text: 'Back to my saved run', attrs: { type: 'button' }, on: { click: () => app.showTitle() } })
+    : null;
+
   root.append(
-    app.header('Choose a character'),
+    app.header('Choose a character', null, back),
     h(
       'p',
       { class: 'lede' },
-      'Draft six cards, put them in order, then watch your deck fight on its own. Cards always play in the order you set, so the game is building a chain that works.',
+      'Draft six cards, put them in order, then climb a floor of fights to its boss. Your deck fights on its own and cards always play in the order you set, so the game is building a chain that works. Health carries from fight to fight, and one loss ends the run.',
     ),
+    saved ? h('p', { class: 'warnline', text: 'Choosing a character starts a new run and replaces your saved one.' }) : '',
     h('div', { class: 'chars' }, ...cards),
     poolSection,
   );

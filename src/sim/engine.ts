@@ -15,6 +15,7 @@ import type {
   Rules,
   SideId,
   SideSnapshot,
+  StartingBonus,
   Value,
   Winner,
 } from './types';
@@ -63,6 +64,7 @@ export interface EngineSide {
   cards: CardDef[];
   health: number;
   maxHealth: number;
+  bonus?: StartingBonus;
 }
 
 export interface EngineOutput {
@@ -99,16 +101,19 @@ interface Hit {
 }
 
 function makeSide(id: SideId, s: EngineSide, rules: Rules): Side {
+  // DESIGN.md 2.9: a starting bonus is in place at time 0, capped like any gain (2.8).
+  const cap = rules.statCap;
+  const bonus = s.bonus ?? {};
   return {
     id,
     deck: s.cards,
     maxHealth: s.maxHealth,
     health: s.health,
-    block: 0,
-    energy: rules.startingEnergy,
+    block: capped(0, bonus.block ?? 0, cap),
+    energy: capped(rules.startingEnergy, (bonus.energy ?? 0) * rules.energyUnitsPerEnergy, cap * rules.energyUnitsPerEnergy),
     energyAt: 0,
-    might: 0,
-    thorns: 0,
+    might: capped(0, bonus.might ?? 0, cap),
+    thorns: capped(0, bonus.thorns ?? 0, cap),
     poison: 0,
     primed: false,
     chain: 0,
@@ -295,8 +300,10 @@ export function runEngine(
       let spentUnits: number;
       let fizzled: boolean;
       if (card.cost === 'all') {
+        // Every whole point, up to the card's stated limit (DESIGN.md 2.3).
         fizzled = s.energy < unit;
-        spentUnits = fizzled ? 0 : Math.floor(s.energy / unit) * unit;
+        const points = Math.floor(s.energy / unit);
+        spentUnits = fizzled ? 0 : (card.spendLimit === undefined ? points : Math.min(points, card.spendLimit)) * unit;
       } else {
         spentUnits = card.cost * unit;
         fizzled = s.energy < spentUnits;
