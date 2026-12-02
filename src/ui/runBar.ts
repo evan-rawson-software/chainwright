@@ -1,11 +1,11 @@
-// The run's status bar (map, before a fight, reward, rest): character, health, row, deck, fizzles,
+// The run's status bar (map, before a fight, reward, rest): character, health, gold, floor and row, deck, fizzles,
 // and the Open deck button. Rendering only; the words come from runView.
 
-import { currentRow, deckFizzles, floorCount, playerExtras, REORDER_PHASES } from '../run';
+import { deckFizzles, playerExtras, REORDER_PHASES } from '../run';
 import { getCharacter } from '../sim';
 import type { App } from './app';
 import { h } from './dom';
-import { deckLine, extrasSummary, fizzleFlag, healthLine, healthPercent, rowLabel } from './runView';
+import { deckLine, extrasSummary, fizzleFlag, healthLine, healthPercent, placeBar } from './runView';
 
 export function runBar(app: App, opts: { openDeck?: boolean; health?: number } = {}): HTMLElement {
   const run = app.run!;
@@ -14,7 +14,7 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
   const fizzles = fizzleFlag(deckFizzles(run, app.content).length);
   const canOpen = (opts.openDeck ?? true) && REORDER_PHASES.includes(run.phase);
   const extras = extrasSummary(run, app.content);
-  const floors = floorCount(app.content);
+  const place = placeBar(run, app.content);
   return h(
     'section',
     { class: 'panel runbar', attrs: { 'aria-label': 'Your run' } },
@@ -41,19 +41,11 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
       h('span', { class: 'runbar__k', text: 'Gold' }),
       h('span', { class: 'runbar__num', text: String(run.gold) }),
     ),
-    floors > 1
-      ? h(
-          'div',
-          { class: 'runbar__row' },
-          h('span', { class: 'runbar__k', text: 'Floor' }),
-          h('span', { class: 'runbar__num', text: `${run.floor} of ${floors}` }),
-        )
-      : null,
     h(
       'div',
-      { class: 'runbar__row' },
-      h('span', { class: 'runbar__k', text: 'Row' }),
-      h('span', { class: 'runbar__num', text: rowLabel(currentRow(run), run.map.rows).replace(/^Row /, '') }),
+      { class: 'runbar__row runbar__place' },
+      h('span', { class: 'runbar__k', text: place.label }),
+      h('span', { class: 'runbar__num', text: place.value }),
     ),
     extras.bonus || extras.reload
       ? h(

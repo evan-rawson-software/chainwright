@@ -1,6 +1,6 @@
 // Reward after a win: take one of three cards (it goes at the end of the deck) or skip.
 
-import { getNode } from '../../run';
+import { floorCount, getNode } from '../../run';
 import type { App } from '../app';
 import { fullCard } from '../cards';
 import { cardView } from '../cardView';
@@ -16,6 +16,8 @@ export function renderReward(root: HTMLElement, app: App): void {
   const reward = run.reward!;
   const node = getNode(run, reward.nodeId);
   const atBoss = node.type === 'boss';
+  const floors = floorCount(content);
+  const lastFloor = run.floor >= floors;
   // The offer appears where the after-fight button was: a double-click must not take a card.
   const guard = createPickGuard(() => performance.now());
 
@@ -33,7 +35,7 @@ export function renderReward(root: HTMLElement, app: App): void {
 
   const kind = atBoss ? 'The boss drops three rare cards.' : node.type === 'elite' ? 'Elites offer rarer cards.' : '';
   root.append(
-    app.header(atBoss ? 'Reward · The boss' : `Reward · Row ${node.row}`, null, h('span', { class: 'muted small hint', text: 'Take one card, or skip.' })),
+    app.header(`Reward · ${floors > 1 ? `Floor ${run.floor}, ` : ''}${atBoss ? 'the boss' : `row ${node.row}`}`.replace('· the', '· The'), null, h('span', { class: 'muted small hint', text: 'Take one card, or skip.' })),
     runBar(app),
     h(
       'p',
@@ -53,7 +55,8 @@ export function renderReward(root: HTMLElement, app: App): void {
       { class: 'reward__skip' },
       h('button', {
         class: 'btn btn--big',
-        text: atBoss ? 'Skip the card and finish the run' : 'Skip this reward',
+        // Only the last floor's boss ends the run; an earlier boss leads to the next floor.
+        text: atBoss ? (lastFloor ? 'Skip the card and finish the run' : `Skip the card and go on to floor ${run.floor + 1}`) : 'Skip this reward',
         attrs: { type: 'button' },
         on: { click: skip },
       }),

@@ -1,21 +1,34 @@
-// Run summary: victory or defeat, how far the run got, the fights won, what ended it, the final
-// deck, the seed, and a new run.
+// Run summary: victory or defeat, how far the run got (floor and row), each floor of the climb, the
+// fights won, what ended it, the final deck with its upgrades, the gold, the seed, and a new run.
 
 import type { App } from '../app';
 import { cardView, nameWithMarks } from '../cardView';
 import { h } from '../dom';
 import { seedHref } from '../seed';
-import { runSummary } from '../runView';
+import { runSummary, type FloorStat } from '../runView';
 import { deckSoFar } from './draft';
+
+function floorItem(f: FloorStat, endedHere: boolean): HTMLElement {
+  const state = f.cleared ? 'Boss beaten' : endedHere ? 'The run ended here' : f.reached ? 'Reached' : 'Not reached';
+  const cls = f.cleared ? 'is-cleared' : endedHere ? 'is-lost' : f.reached ? '' : 'is-unreached';
+  return h(
+    'li',
+    { class: `journey__floor ${cls}` },
+    h('span', { class: 'journey__state', text: `Floor ${f.floor} · ${state}` }),
+    h('span', null, h('span', { class: 'muted', text: 'Boss: ' }), h('span', { class: 'journey__name', text: f.boss })),
+    h('span', { class: 'muted small', text: f.reached ? `${f.fightsWon} of ${f.fightsFought} fight${f.fightsFought === 1 ? '' : 's'} won` : 'No fights' }),
+  );
+}
 
 export function renderSummary(root: HTMLElement, app: App): void {
   const run = app.run!;
   const s = runSummary(run, app.content);
   root.classList.add('screen--summary');
   const stat = (k: string, v: string): HTMLElement[] => [h('dt', { text: k }), h('dd', { text: v })];
+  const several = s.floors.length > 1;
   const line = s.victory
-    ? s.floor
-      ? `${s.character} beat the last boss and cleared every floor.`
+    ? several
+      ? `${s.character} climbed all ${s.floors.length} floors and beat ${s.lastBoss}, the last boss. The run is won.`
       : `${s.character} beat the boss and cleared the floor.`
     : s.draw
       ? `${s.character}'s run ended in a draw with ${s.endedBy}, which counts as a loss.`
@@ -26,6 +39,7 @@ export function renderSummary(root: HTMLElement, app: App): void {
     h(
       'section',
       { class: `panel result result--${s.victory ? 'win' : 'loss'}` },
+      several ? h('p', { class: 'eyebrow', text: s.victory ? `All ${s.floors.length} floors cleared` : `Fell on floor ${run.floor} of ${s.floors.length}` }) : null,
       h('p', { class: 'result__verdict', text: s.verdict, attrs: { 'data-autofocus': '', tabindex: '-1' } }),
       h('p', { class: 'result__line', text: line }),
       h(
@@ -33,16 +47,23 @@ export function renderSummary(root: HTMLElement, app: App): void {
         { class: 'summary result__stats' },
         ...stat('Reached', s.reached),
         ...stat('Fights won', `${s.fightsWon} of ${s.fightsFought}`),
-        ...(s.endedBy ? stat('Ended by', s.endedBy) : []),
-        ...(s.floor ? stat('Floor', s.floor) : []),
+        ...(s.endedBy ? stat('Ended by', s.endedAt ? `${s.endedBy} (${s.endedAt})` : s.endedBy) : []),
         ...stat('Health at the end', s.health),
         ...stat('Gold', String(s.gold)),
         ...stat('Seed', String(s.seed)),
       ),
+      several
+        ? h(
+            'div',
+            { class: 'result__enemy' },
+            h('h2', { class: 'eyebrow', text: 'The climb' }),
+            h('ol', { class: 'journey', attrs: { 'aria-label': 'Each floor of the run' } }, ...s.floors.map((f) => floorItem(f, !s.victory && f.floor === run.floor))),
+          )
+        : null,
       h(
         'div',
         { class: 'result__enemy' },
-        h('h2', { class: 'eyebrow', text: `Final deck · ${s.deck.length} card${s.deck.length === 1 ? '' : 's'}` }),
+        h('h2', { class: 'eyebrow', text: `Final deck · ${s.deckLine}` }),
         deckSoFar(s.deck, app, [], 'Final deck'),
         h('p', { class: 'muted small', text: s.deck.map((e) => nameWithMarks(cardView(e, app.content))).join(', ') }),
       ),

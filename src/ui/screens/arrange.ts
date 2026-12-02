@@ -86,16 +86,20 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
     h('div', { class: 'track__curve' }, h('h2', { class: 'eyebrow', text: 'Energy on the first pass' }), curveSvg),
   );
   const scroller = h('div', { class: 'scroller' }, track);
+  const rowHint = h('p', { class: 'muted small arrange__count' });
 
   const selectedBody = h('div', { class: 'selected__body' });
   const noteBox = h('div', { class: 'notebox' });
   const pos = h('span', { class: 'muted small' });
   const left = h('button', { class: 'btn', text: 'Move left', attrs: { type: 'button' }, on: { click: () => moveSelected(-1) } });
   const right = h('button', { class: 'btn', text: 'Move right', attrs: { type: 'button' }, on: { click: () => moveSelected(1) } });
+  // With a long deck, a card can go straight to either end.
+  const first = h('button', { class: 'btn', text: 'Move to start', attrs: { type: 'button' }, on: { click: () => moveSelectedTo('start') } });
+  const last = h('button', { class: 'btn', text: 'Move to end', attrs: { type: 'button' }, on: { click: () => moveSelectedTo('end') } });
   const selectedPanel = h(
     'section',
     { class: 'panel selected', attrs: { 'aria-label': 'Selected card' } },
-    h('div', { class: 'selected__main' }, h('h2', { class: 'eyebrow', text: 'Selected card' }), selectedBody, h('div', { class: 'selected__moves' }, left, right, pos)),
+    h('div', { class: 'selected__main' }, h('h2', { class: 'eyebrow', text: 'Selected card' }), selectedBody, h('div', { class: 'selected__moves' }, left, right, first, last, pos)),
     noteBox,
   );
   const summary = h('dl', { class: 'summary' });
@@ -114,8 +118,9 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
     h(
       'p',
       { class: 'lede' },
-      'Cards play left to right, then the deck reloads and starts again. Drag a card to move it, or select it and use the move buttons. With a card focused, Alt + arrow keys move it too. The new order is saved as you go and used in your next fight.',
+      'Cards play left to right, then the deck reloads and starts again. Drag a card to move it, or select it and use the move buttons. With a card focused, Alt + arrow keys move it too, and Alt + Home or End moves it to either end. The new order is saved as you go and used in your next fight.',
     ),
+    rowHint,
     scroller,
     h('div', { class: 'arrange__panels' }, selectedPanel, forecastPanel),
     live,
@@ -143,6 +148,8 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
     });
     reloadEl.style.left = `${layout.reload.left}px`;
     reloadEl.style.width = `${layout.reload.width}px`;
+    const n = items.length;
+    rowHint.textContent = `${n} card${n === 1 ? '' : 's'} in play order${layout.width > avail + 1 ? '. The row scrolls sideways to show them all.' : '.'}`;
     drawCurve();
   };
 
@@ -156,6 +163,7 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       items.map((i) => i.card),
       forecast,
       content,
+      extras,
     );
     // Put tiles in DOM order = play order, so Tab follows the row.
     for (const it of items) row.insertBefore(it.tile.el, reloadEl);
@@ -167,7 +175,7 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       t.el.setAttribute('aria-pressed', String(it.key === selected));
       if (n.fizzle) t.setMarker(`Has ${formatEnergy(n.fizzle.hadUnits)}, needs ${energyAmount(n.fizzle.needUnits)}`, 'off');
       else if (n.condition) t.setMarker(n.condition.label, n.condition.met ? 'on' : 'off');
-      else if (n.echo) t.setMarker(n.echo, n.why ? 'off' : 'on');
+      else if (n.echo) t.setMarker(n.value && !n.value.ok ? n.value.label : n.echo, n.why ? 'off' : 'on');
       else if (n.value) t.setMarker(n.value.label, n.value.ok ? 'on' : 'off');
       else t.setMarker('');
       const status = n.fizzle
@@ -232,6 +240,8 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       noteBox.hidden = true;
       left.disabled = true;
       right.disabled = true;
+      first.disabled = true;
+      last.disabled = true;
       pos.textContent = '';
       return;
     }
@@ -240,8 +250,12 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
     selectedBody.replaceChildren(cardDetail(it.card));
     left.disabled = i === 0;
     right.disabled = i === items.length - 1;
+    first.disabled = i === 0;
+    last.disabled = i === items.length - 1;
     left.setAttribute('aria-label', `Move ${it.card.name} left`);
     right.setAttribute('aria-label', `Move ${it.card.name} right`);
+    first.setAttribute('aria-label', `Move ${it.card.name} to the start`);
+    last.setAttribute('aria-label', `Move ${it.card.name} to the end`);
     pos.textContent = `Position ${i + 1} of ${items.length}`;
     if (n.why) {
       noteBox.hidden = false;
@@ -250,10 +264,10 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
         ? 'Will fizzle on the first pass'
         : n.condition && !n.condition.met
           ? `${n.condition.label} on the first pass`
-          : n.echo
-            ? 'Nothing to repeat on the first pass'
-            : n.value
-              ? n.value.label
+          : n.value && !n.value.ok
+            ? n.value.label
+            : n.echo
+              ? 'Nothing to repeat on the first pass'
               : 'On the first pass';
       noteBox.replaceChildren(h('h3', { class: 'notebox__title', text: title }), h('p', { text: n.why }));
     } else if (n.condition?.met || (n.echo && !n.why) || n.value?.ok) {
@@ -267,8 +281,8 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       noteBox.replaceChildren(
         h('h3', { class: 'notebox__title', text: title }),
         h('p', { text }),
-        // A met condition can sit on a card that also reads its place in the deck (DESIGN.md 3.4).
-        ...(n.condition?.met && n.value?.ok ? [h('p', { text: n.value.detail })] : []),
+        // A met condition, or an Echo, can sit on a card that also reads its place in the deck (DESIGN.md 3.4).
+        ...((n.condition?.met || n.echo) && n.value?.ok ? [h('p', { text: n.value.detail })] : []),
       );
     } else {
       noteBox.hidden = true;
@@ -328,6 +342,10 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
     if (selected === null) return;
     moveTo(selected, index(selected) + dir, false);
   };
+  const moveSelectedTo = (end: 'start' | 'end'): void => {
+    if (selected === null) return;
+    moveTo(selected, end === 'start' ? 0 : items.length - 1, false);
+  };
 
   const scrollIntoView = (el: HTMLElement): void => {
     const l = el.offsetLeft;
@@ -350,6 +368,13 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       select(it.key);
     });
     el.addEventListener('keydown', (e) => {
+      if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        const to = e.key === 'Home' ? 0 : items.length - 1;
+        if (e.altKey || e.shiftKey) moveTo(it.key, to, true);
+        else select(items[to]!.key, true);
+        return;
+      }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
       const i = index(it.key);

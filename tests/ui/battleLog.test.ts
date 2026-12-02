@@ -1,7 +1,8 @@
 // Turning the event log into sentences and floating feedback, and the forecast into markers.
 import { describe, expect, it } from 'vitest';
-import { forecastPass, getCard, type BattleResult } from '../../src/sim';
+import { forecastPass, getCard, simulateBattle, type BattleResult, type DeckEntry } from '../../src/sim';
 import { buildLog, floatsFor, visibleLog, type LogEntry } from '../../src/ui/battleLog';
+import { cardView } from '../../src/ui/cardView';
 import { forecastNotes, forecastSummary } from '../../src/ui/forecastView';
 import { fight } from '../sim/helpers';
 
@@ -44,6 +45,57 @@ describe('buildLog', () => {
     expect(echo.text).toBe('Echo (repeats Quick Jab, Link): 7 damage');
     const lonely = logOf(fight(['echo', 'strike'], ['jab'])).find((l) => l.text.startsWith('Echo'))!;
     expect(lonely.text).toBe('Echo: nothing to repeat');
+  });
+
+  // DESIGN.md 3.4: a card whose amounts read a value source says what it read; the amount is the
+  // simulation's own (from its events).
+  describe('value sources', () => {
+    const withDecks = (a: DeckEntry[], b: DeckEntry[], bHealth = 400): { r: BattleResult; log: LogEntry[] } => {
+      const r = simulateBattle({ seed: 1, a: { deck: a, health: 400, maxHealth: 400 }, b: { deck: b, health: bHealth, maxHealth: bHealth } });
+      const log = buildLog(r.events, { names: { a: 'You', b: 'Foe' }, plays: { a: r.schedule.a.plays, b: r.schedule.b.plays }, decks: { a, b } });
+      return { r, log };
+    };
+    const mine = (log: LogEntry[], name: string): LogEntry[] => log.filter((l) => l.who === 'You' && l.text.startsWith(name));
+
+    it('for each Reload: the count grows each pass, upgraded or not, and the damage is the simulation’s', () => {
+      const deck: DeckEntry[] = ['long-siege', { cardId: 'long-siege', upgraded: true, durationDeltaMs: -500 }];
+      const { r, log } = withDecks(deck, ['focus']);
+      const plain = mine(log, 'Long Siege (');
+      const up = mine(log, 'Long Siege+ (');
+      expect(plain.slice(0, 3).map((l) => l.reads)).toEqual([['no Reloads yet'], ['1 Reload'], ['2 Reloads']]);
+      expect(up.slice(0, 3).map((l) => l.reads)).toEqual([['no Reloads yet'], ['1 Reload'], ['2 Reloads']]);
+      // Long Siege: 10 plus 4 for each Reload; Long Siege+: 12 plus 5 (DESIGN.md numbers, read from the events).
+      const hits = (i: number): number => r.events.filter((e) => e.kind === 'hit' && e.source === 'a' && e.t === plain[i]!.t).reduce((s, e) => s + (e.kind === 'hit' ? e.amount : 0), 0);
+      expect(plain[0]!.text).toBe(`Long Siege (no Reloads yet): ${hits(0)} damage`);
+      expect(plain[2]!.text).toBe(`Long Siege (2 Reloads): ${hits(2)} damage`);
+      expect(hits(2)).toBeGreaterThan(hits(0));
+      expect(plain[2]!.effect).toBe(`${hits(2)} damage`);
+      expect(plain[2]!.playIndex).toBe(r.schedule.a.plays.find((p) => p.pass === 3 && p.slot === 0)!.index);
+    });
+    it('cards before, the next card’s cost (resolved: an upgrade can change it) and your Thorns', () => {
+      const deck: DeckEntry[] = ['spiked-plate', 'tempo-cut', 'wind-up', { cardId: 'battle-trance', upgraded: true }, 'barbed-retort', 'coiled-stance'];
+      const { log } = withDecks(deck, ['focus']);
+      expect(mine(log, 'Tempo Cut')[0]!.text).toMatch(/^Tempo Cut \(1 card before it\): \d+ damage$/);
+      expect(mine(log, 'Wind-Up')[0]!.reads).toEqual(['next card costs 1']);
+      expect(mine(log, 'Barbed Retort')[0]!.reads).toEqual(['2 Thorns']);
+      expect(mine(log, 'Coiled Stance')[0]!.reads).toEqual(['no next card (counts as 0)']);
+      // Without the decks, the next card's cost is left out rather than guessed.
+      const r = simulateBattle({ seed: 1, a: { deck, health: 400, maxHealth: 400 }, b: { deck: ['focus'], health: 400, maxHealth: 400 } });
+      const bare = buildLog(r.events, { names: { a: 'You', b: 'Foe' }, plays: { a: r.schedule.a.plays, b: r.schedule.b.plays } });
+      expect(mine(bare, 'Wind-Up')[0]!.reads).toEqual([]);
+      expect(mine(bare, 'Tempo Cut')[0]!.reads).toEqual(['1 card before it']);
+    });
+    it('an Echo reads its own place with the repeated card’s effect', () => {
+      const { log } = withDecks(['jab', 'tempo-cut', 'echo'], ['focus']);
+      expect(mine(log, 'Echo')[0]!.text).toMatch(/^Echo \(repeats Tempo Cut; 2 cards before it\): \d+ damage$/);
+      expect(mine(log, 'Tempo Cut')[0]!.reads).toEqual(['1 card before it']);
+    });
+    it('cards that read nothing, fizzles and other lines carry no readings', () => {
+      const { log } = withDecks(['strike', 'avalanche'], ['focus']);
+      for (const l of log) expect(l.reads).toEqual([]);
+      expect(log.find((l) => l.tone === 'fizzle')!.effect).toBeNull();
+      expect(log.find((l) => l.tone === 'pulse')!.playIndex).toBeNull();
+    });
   });
 
   it('reports reloads, poison, defeat; leaves out block decay', () => {
@@ -164,13 +216,41 @@ describe('forecast notes', () => {
     expect(n[0]!.why).toBe('It is first in the deck, so it counts no cards before it.');
     expect(n[3]).toMatchObject({ value: { label: '3 cards before', ok: true }, why: null });
     expect(n[4]).toMatchObject({ value: { label: 'Grows each Reload', ok: true }, why: null });
+    expect(n[4]!.value!.detail).toMatch(/^It counts 0 Reloads on the first pass, 1 on the second, 2 on the third/);
     expect(n[5]!.value!.detail).toBe('It counts the 5 cards ahead of it in your deck.');
     expect(forecastNotes([getCard('jab'), getCard('rear-guard')], forecastPass(['jab', 'rear-guard']))[1]!.value!.label).toBe('1 card before');
   });
-  it('Thorns and a met condition: Barbed Retort reads no place; a fizzle or a failed Link keeps its own reason', () => {
+  it('upgraded and duration-changed cards: the next card’s cost is its resolved cost, and a duration change reads nothing new', () => {
+    // Battle Trance+ costs 1 (Battle Trance costs 2): Wind-Up reads the upgraded cost.
+    const d = ['wind-up', { cardId: 'battle-trance', upgraded: true }, { cardId: 'tempo-cut', durationDeltaMs: 500 }] as const;
+    const cards = d.map((e) => cardView(e));
+    const n = forecastNotes(cards, forecastPass([...d]));
+    expect(n[0]!.value).toMatchObject({ label: 'Next costs 1', detail: 'The next card, Battle Trance+, costs 1.' });
+    expect(n[1]!.value!.label).toBe('Grows each Reload');
+    expect(n[2]!.value).toMatchObject({ label: '2 cards before', ok: true });
+  });
+  it('an Echo repeating a card that reads its place counts from its own place (DESIGN.md 3.4)', () => {
+    const d = ['jab', 'tempo-cut', 'echo'];
+    const n = forecastNotes(d.map((id) => getCard(id)), forecastPass(d));
+    expect(n[2]).toMatchObject({ echo: 'Echoes Tempo Cut', value: { label: '2 cards before', ok: true }, why: null });
+    expect(n[2]!.value!.detail).toBe('It repeats Tempo Cut from its own place. It counts the 2 cards ahead of it in your deck.');
+    // Echo last, repeating Coiled Stance: there is no card after the Echo, so it adds nothing.
+    const e = ['coiled-stance', 'echo'];
+    const m = forecastNotes(e.map((id) => getCard(id)), forecastPass(e));
+    expect(m[1]).toMatchObject({ echo: 'Echoes Coiled Stance', value: { label: 'No next card', ok: false } });
+    expect(m[1]!.why).toMatch(/^It repeats Coiled Stance from its own place\. It is last in the deck/);
+  });
+  it('Thorns and a met condition: Barbed Retort reads your Thorns; a fizzle or a failed Link keeps its own reason', () => {
     const d = ['barbed-retort', 'avalanche', 'tempo-cut'];
     const n = forecastNotes(d.map((id) => getCard(id)), forecastPass(d));
-    expect(n[0]!.value).toBeNull();
+    // Nothing gives Thorns: the reading adds nothing, and the note says why.
+    expect(n[0]!.value).toMatchObject({ label: 'No Thorns', ok: false });
+    expect(n[0]!.why).toMatch(/Nothing in your deck or your starting bonus gives you Thorns/);
+    // A Thorns card anywhere in the deck, or starting Thorns, makes it a plain reading.
+    const t = ['barbed-retort', 'spiked-plate'];
+    expect(forecastNotes(t.map((id) => getCard(id)), forecastPass(t))[0]).toMatchObject({ value: { label: 'Reads your Thorns', ok: true }, why: null });
+    const b = forecastNotes([getCard('barbed-retort')], forecastPass(['barbed-retort'], { bonus: { thorns: 2 } }), undefined, { bonus: { thorns: 2 } });
+    expect(b[0]!.value).toMatchObject({ label: 'Reads your Thorns', ok: true });
     expect(n[1]!.fizzle).not.toBeNull();
     expect(n[2]!.value).toMatchObject({ label: '2 cards before', ok: true });
     // A failed Link's reason wins over a value note.

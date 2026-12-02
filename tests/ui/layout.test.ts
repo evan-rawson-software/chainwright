@@ -7,6 +7,7 @@ import {
   dropIndex,
   energyY,
   fitPxPerMs,
+  followScroll,
   layoutRow,
   moveItem,
   playsByPass,
@@ -114,5 +115,24 @@ describe('playsByPass', () => {
     const by = playsByPass(r.schedule.a.plays);
     expect(by[0]!.map((p) => p.cardId)).toEqual(['strike', 'guard']);
     for (const [i, pass] of by.entries()) pass.forEach((p, slot) => expect([p.pass, p.slot]).toEqual([i + 1, slot]));
+  });
+});
+
+describe('followScroll (a deck row that scrolls in its own box keeps the playhead in view)', () => {
+  it('stays put while the playhead is well inside the view', () => {
+    expect(followScroll(500, 300, 400, 2000)).toBe(300);
+    expect(followScroll(345, 300, 400, 2000)).toBe(300);
+  });
+  it('jumps so the playhead sits a fifth of the way in when it nears or leaves the right edge', () => {
+    expect(followScroll(650, 300, 400, 2000)).toBe(570);
+    expect(followScroll(1990, 300, 400, 2000)).toBe(1600); // clamped to the end of the row
+  });
+  it('goes back to the start when a new pass begins', () => {
+    expect(followScroll(0, 1600, 400, 2000)).toBe(0);
+    expect(followScroll(30, 900, 400, 2000)).toBe(0);
+  });
+  it('is 0 when the row fits', () => {
+    expect(followScroll(900, 0, 1200, 1100)).toBe(0);
+    expect(followScroll(900, 50, 0, 1100)).toBe(0);
   });
 });

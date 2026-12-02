@@ -16,9 +16,15 @@ export function renderEncounter(root: HTMLElement, app: App): void {
   const node = currentNode(run)!;
   const isBoss = node.type === 'boss';
   const boss = bossOf(run, app.content);
-  const heading = isBoss ? `The boss: ${boss.name}` : `${node.type === 'elite' ? 'Elite fight' : 'Fight'}, row ${node.row}`;
+  const floors = floorCount(app.content);
+  const lastFloor = run.floor >= floors;
+  const heading = isBoss
+    ? `${floors > 1 && lastFloor ? 'The last boss' : 'The boss'}: ${boss.name}`
+    : `${node.type === 'elite' ? 'Elite fight' : 'Fight'}, row ${node.row} of ${run.map.rows}`;
   const lead = isBoss
-    ? `${boss.name} waits at the top of the floor. ${run.floor < floorCount(app.content) ? `Beat it to clear floor ${run.floor}.` : 'Beat it to win the run.'}`
+    ? `${boss.name} waits at the top of ${floors > 1 ? (lastFloor ? 'the last floor' : `floor ${run.floor} of ${floors}`) : 'the floor'}. ${
+        lastFloor ? 'Beat it to win the run.' : `Beat it to clear the floor and climb to floor ${run.floor + 1}, with your health restored to full.`
+      }`
     : node.type === 'elite'
       ? 'A tougher enemy waits here, and it may start with a bonus. You find out who when the fight starts.'
       : 'An enemy waits here. You find out who when the fight starts.';
@@ -30,7 +36,7 @@ export function renderEncounter(root: HTMLElement, app: App): void {
   };
 
   root.append(
-    app.header(`Floor ${run.floor} · ${nodeTypeName(node.type).replace(/^./, (c) => c.toUpperCase())}`),
+    app.header(`${floors > 1 ? `Floor ${run.floor} of ${floors} · ` : ''}${nodeTypeName(node.type).replace(/^./, (c) => c.toUpperCase())}`),
     runBar(app, { openDeck: false }),
     h(
       'section',

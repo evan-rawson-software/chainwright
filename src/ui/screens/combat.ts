@@ -21,13 +21,21 @@ import { bonusWords, shownFight } from '../runView';
 import { buildLog, floatsFor, visibleLog, type FloatLabel, type LogEntry } from '../battleLog';
 import { h, prefersReducedMotion, setText } from '../dom';
 import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
-import { clampLabelX, fitPxPerMs, layoutRow, playsByPass } from '../layout';
+import { clampLabelX, followScroll, layoutRow, playsByPass, pxPerMsWithMinimum } from '../layout';
+import { readRefsOfCard, readWords } from '../valueReads';
 
 const LOG_LINES = 9;
 /** Largest frame step, so a backgrounded tab does not jump the fight forward in one go. */
 const MAX_FRAME_MS = 100;
 /** Floats are skipped when more than this many events arrive in one frame (e.g. after Skip). */
 const MAX_FLOAT_EVENTS = 40;
+/**
+ * The shortest card is never drawn narrower than this (a touch target on a touch screen); a long
+ * deck's row then scrolls inside its own box and follows its playhead.
+ */
+const minCardPx = (): number => (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 44 : 24);
+/** After the player scrolls a row by hand, it does not follow the playhead for this long. */
+const HAND_SCROLL_MS = 2500;
 
 type Pick = { side: SideId; slot: number };
 
@@ -57,11 +65,37 @@ function makeLane(
   const phLabel = h('div', { class: `playhead__label playhead__label--${side}`, attrs: { 'aria-hidden': 'true' } });
   const floats = h('div', { class: 'floats', attrs: { 'aria-hidden': 'true' } });
   const track = h('div', { class: 'lane__track', attrs: { role: 'group', 'aria-label': label } }, ...tiles.map((t) => t.el), reloadEl);
-  const root = h('div', { class: `lane lane--${side}` }, track, playhead, phLabel, floats);
+  // The track scrolls inside its own box when the row is wider than the screen; the playhead, its
+  // label and the floats stay outside it, placed at the playhead's position minus the scroll.
+  const scroller = h('div', { class: 'lane__scroll' }, track);
+  const root = h('div', { class: `lane lane--${side}` }, scroller, playhead, phLabel, floats);
   let px = 0.1;
   let width = 0;
   let reloadActive = false;
   let lastPass = 0;
+  let lastX = 0;
+  let lastLabel = '';
+  /** The scrollLeft this code last set, to tell the player's own scrolling from ours. */
+  let setLeft = 0;
+  let handScrollAt = -Infinity;
+  const placeHead = (): void => {
+    const sl = scroller.scrollLeft;
+    const view = scroller.clientWidth || root.clientWidth;
+    const hx = lastX - sl;
+    playhead.style.transform = `translateX(${hx - 1}px)`;
+    const off = hx < -1 || hx > view + 1;
+    playhead.hidden = off;
+    phLabel.hidden = off;
+    phLabel.style.transform = `translateX(${clampLabelX(hx + 6, phLabel.offsetWidth || 90, view)}px)`;
+  };
+  scroller.addEventListener(
+    'scroll',
+    () => {
+      if (Math.abs(scroller.scrollLeft - setLeft) > 1) handScrollAt = performance.now();
+      placeHead();
+    },
+    { passive: true },
+  );
 
   tiles.forEach((t, slot) => {
     const pick = { side, slot };
@@ -90,6 +124,7 @@ function makeLane(
       );
       width = lay.width;
       track.style.width = `${lay.width}px`;
+      root.classList.toggle('is-scrolling', lay.width > scroller.clientWidth + 1);
       root.style.setProperty('--sec', `${1000 * px}px`);
       tiles.forEach((t, i) => t.setWidth(lay.cards[i]!.left, lay.cards[i]!.width));
       reloadEl.style.left = `${lay.reload.left}px`;
@@ -129,13 +164,25 @@ function makeLane(
         root.dataset.pass = String(pass);
       }
       const x = v.position.passElapsedMs * px;
-      playhead.style.transform = `translateX(${x - 1}px)`;
-      setText(phLabel, formatSeconds(v.position.passElapsedMs));
-      phLabel.style.transform = `translateX(${clampLabelX(x + 6, 40, Math.max(width, root.clientWidth))}px)`;
+      lastX = x;
+      // Follow the playhead in a row that scrolls, unless the player just scrolled it by hand.
+      if (width > scroller.clientWidth && performance.now() - handScrollAt > HAND_SCROLL_MS) {
+        const target = followScroll(x, scroller.scrollLeft, scroller.clientWidth, width);
+        if (Math.abs(target - scroller.scrollLeft) > 1) {
+          setLeft = target;
+          scroller.scrollLeft = target;
+        }
+      }
+      const text = `Pass ${pass} · ${formatSeconds(v.position.passElapsedMs)}`;
+      if (text !== lastLabel) {
+        lastLabel = text;
+        setText(phLabel, text);
+      }
+      placeHead();
     },
     addFloats(labels, v) {
-      const x0 = v.position.passElapsedMs * px;
-      const max = Math.max(width, root.clientWidth);
+      const x0 = v.position.passElapsedMs * px - scroller.scrollLeft;
+      const max = scroller.clientWidth || root.clientWidth;
       const rows = Math.max(1, Math.floor((root.clientHeight - 8) / 24));
       labels.forEach((l) => {
         // Use the first free row so labels never overlap; if all are taken, replace the oldest.
@@ -235,7 +282,15 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   const result = battleOf(record, content);
   const events = result.events;
   const names = { a: 'You', b: enemy.name } as const;
-  const log: LogEntry[] = buildLog(events, { names, plays: { a: result.schedule.a.plays, b: result.schedule.b.plays }, content });
+  const log: LogEntry[] = buildLog(events, {
+    names,
+    plays: { a: result.schedule.a.plays, b: result.schedule.b.plays },
+    content,
+    decks: { a: result.input.a.deck, b: result.input.b.deck },
+  });
+  // Each card play's line, for the detail panel: what the card read and did.
+  const playLines = new Map<string, LogEntry>();
+  for (const l of log) if (l.playIndex !== null && l.side) playLines.set(`${l.side}:${l.playIndex}`, l);
   const reduced = prefersReducedMotion();
 
   // ----- playback state -----
@@ -249,6 +304,11 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
 
   // ----- controls -----
   const clock = h('div', { class: 'clock', attrs: { 'aria-hidden': 'true' } });
+  // Overtime (DESIGN.md 2.4): shown from the simulation's first Overtime event, with its damage now.
+  const overtime = events.flatMap((e, i) => (e.kind === 'overtime' ? [{ i, t: e.t, damage: e.damage }] : []));
+  const otBadge = h('div', { class: 'overtime', attrs: { title: 'From now on, both sides lose more health every second, ignoring Block.' } });
+  otBadge.hidden = true;
+  let otShown = -1;
   const pauseBtn = h('button', { class: 'btn', text: 'Pause', attrs: { type: 'button' }, on: { click: () => setPaused(!paused) } });
   const speed1 = h('button', { class: 'btn btn--toggle', text: '1×', attrs: { type: 'button', 'aria-label': 'Normal speed', 'aria-pressed': 'true' }, on: { click: () => setSpeed(1) } });
   const speed2 = h('button', { class: 'btn btn--toggle', text: '2×', attrs: { type: 'button', 'aria-label': 'Double speed', 'aria-pressed': 'false' }, on: { click: () => setSpeed(2) } });
@@ -306,7 +366,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   );
 
   root.append(
-    app.header(`${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}`, clock, controls),
+    app.header(`${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}`, h('div', { class: 'clockwrap' }, clock, otBadge), controls),
     statusB.root,
     laneB.root,
     logPanel,
@@ -317,9 +377,12 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   );
 
   // ----- rendering -----
+  const shortestMs = Math.min(...(['a', 'b'] as const).flatMap((s) => result.input[s].deck.map((e) => resolveCard(e, content).durationMs)));
   const relayout = (): void => {
     const w = laneA.root.clientWidth;
-    const px = fitPxPerMs(w, [passMs('a'), passMs('b')]);
+    // Both rows share one scale (DESIGN.md 8); a long deck scrolls in its row rather than shrinking
+    // its cards to slivers.
+    const px = pxPerMsWithMinimum(w, Math.max(passMs('a'), passMs('b')), shortestMs, minCardPx());
     laneA.layout(px);
     laneB.layout(px);
     render(true);
@@ -327,22 +390,32 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
 
   const describePick = (p: Pick, v: ReturnType<typeof stateAt>): string => {
     const sv = v[p.side];
-    const play = lanes[p.side].playAt(sv.position.pass, p.slot);
+    const pass = sv.position.pass;
+    const play = lanes[p.side].playAt(pass, p.slot);
     const whose = p.side === 'a' ? 'Your card' : `${enemy.name}'s card`;
     const where = `${whose}, position ${p.slot + 1}`;
-    if (!play || play.index >= sv.playsTriggered) return `${where}. Upcoming this pass.`;
+    if (!play || play.index >= sv.playsTriggered) {
+      // A card that reads its place or the passes so far: say what it will read this pass.
+      const entry = result.input[p.side].deck[p.slot]!;
+      const refs = readRefsOfCard(resolveCard(entry, content)).filter((r) => r !== 'thorns');
+      const reads = readWords(refs, { pass, slot: p.slot, deck: result.input[p.side].deck, thorns: null, content });
+      return `${where}. Upcoming on pass ${pass}${reads.length ? `, with ${reads.join(', ')}` : ''}.`;
+    }
     const at = formatSeconds(play.startMs);
     const card = resolveCard(playedEntry(play), content);
     if (play.fizzled) {
       const need = card.cost === 'all' ? 1 : card.cost;
-      return `${where}. Fizzled at ${at}: needed ${need} energy, had ${formatEnergy(play.energyBefore)}.`;
+      return `${where}. Fizzled at ${at} on pass ${pass}: needed ${need} energy, had ${formatEnergy(play.energyBefore)}.`;
     }
     let extra = '';
     if (play.echo) extra = ` Repeated ${resolveCard(playedEntry(play.echo), content).name}.`;
     else if (card.conditional && play.conditionMet !== null) {
       extra = ` ${conditionName(card.conditional.condition)} ${play.conditionMet ? 'triggered' : 'did not trigger'}.`;
     }
-    return `${where}. Triggered at ${at}.${extra}`;
+    const line = playLines.get(`${p.side}:${play.index}`);
+    const reads = line && line.reads.length ? `, with ${line.reads.join(', ')}` : '';
+    const did = line?.effect ? ` It did: ${line.effect}.` : '';
+    return `${where}. Triggered at ${at} on pass ${pass}${reads}.${extra}${did}`;
   };
 
   const renderDetail = (v: ReturnType<typeof stateAt>): void => {
@@ -389,7 +462,21 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
       renderLog(v.eventCount);
     }
     renderDetail(v);
+    renderOvertime(v.eventCount);
     if (v.winner && !ended) end(v.winner);
+  };
+
+  const renderOvertime = (eventCount: number): void => {
+    let k = -1;
+    while (k + 1 < overtime.length && overtime[k + 1]!.i < eventCount) k++;
+    if (k === otShown) return;
+    const first = otShown < 0;
+    otShown = k;
+    otBadge.hidden = k < 0;
+    root.classList.toggle('is-overtime', k >= 0);
+    if (k < 0) return;
+    otBadge.textContent = `Overtime · ${overtime[k]!.damage} damage a second`;
+    if (first && !ended) announce.textContent = `Overtime: from ${formatSeconds(overtime[0]!.t)}, both sides lose health every second, more each time, ignoring Block.`;
   };
 
   const end = (winner: BattleResult['winner']): void => {

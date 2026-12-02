@@ -4,26 +4,32 @@ import {
   applyAction,
   createRun,
   currentFight,
+  currentNode,
   getNode,
   restHealAmount,
   selectableNodes,
   upgradeableSlots,
   type RunState,
 } from '../../src/run';
-import { defaultContent, passLengthMs } from '../../src/sim';
+import { defaultContent, loadContent, passLengthMs } from '../../src/sim';
 import {
   deckLine,
+  deckMakeup,
   describeNode,
   draftProgress,
   fightOutcome,
   fizzleFlag,
+  floorClearedView,
   healthLine,
   healthPercent,
+  mapTitle,
+  placeBar,
+  placeWords,
   rowLabel,
   runBrief,
   runSummary,
 } from '../../src/ui/runView';
-import { advanceTo, playRun, restFirst, STRONG, WEAK, withEnemies } from '../run/helpers';
+import { advanceTo, multiFloor, nextAction, playRun, restFirst, STRONG, WEAK, withEnemies } from '../run/helpers';
 
 describe('small labels', () => {
   it('rowLabel', () => {
@@ -54,21 +60,21 @@ describe('small labels', () => {
 describe('runBrief', () => {
   it('describes each phase with the row and health', () => {
     let run = createRun(42, 'nettle', WEAK);
-    expect(runBrief(run, WEAK)).toEqual({ character: 'Nettle', row: 'Not on the map yet', health: '60 / 60', doing: 'Opening draft, pick 1 of 6', over: false });
+    expect(runBrief(run, WEAK)).toEqual({ character: 'Nettle', where: 'Not on the map yet', health: '60 / 60', doing: 'Opening draft, pick 1 of 6', over: false });
     expect(draftProgress(run)).toBe('Pick 1 of 6');
     run = advanceTo(run, 'map', WEAK);
     expect(draftProgress(run)).toBeNull();
-    expect(runBrief(run, WEAK)).toMatchObject({ row: 'Not on the map yet', doing: 'Choosing a path' });
+    expect(runBrief(run, WEAK)).toMatchObject({ where: 'Choosing a first stop', doing: 'Choosing a first stop' });
     run = advanceTo(run, 'encounter', WEAK);
-    expect(runBrief(run, WEAK)).toMatchObject({ row: 'Row 1 of 9', doing: 'About to fight' });
+    expect(runBrief(run, WEAK)).toMatchObject({ where: 'Row 1 of 9', doing: 'About to fight' });
     run = advanceTo(run, 'fight', WEAK);
     expect(runBrief(run, WEAK).doing).toBe('In a fight');
     run = advanceTo(run, 'reward', WEAK);
     expect(runBrief(run, WEAK).doing).toBe('Choosing a reward');
     expect(runBrief({ ...run, health: 17 }, WEAK).health).toBe('17 / 60');
     const over = playRun(42, 'nettle', WEAK).state;
-    expect(runBrief(over, WEAK)).toMatchObject({ row: 'The boss', doing: 'Victory', over: true });
-    expect(runBrief(playRun(42, 'nettle', STRONG).state, STRONG)).toMatchObject({ row: 'Row 1 of 9', doing: 'Defeated', over: true });
+    expect(runBrief(over, WEAK)).toMatchObject({ where: 'The floor cleared', doing: 'Victory', over: true });
+    expect(runBrief(playRun(42, 'nettle', STRONG).state, STRONG)).toMatchObject({ where: 'Row 1 of 9', doing: 'Defeated', over: true });
   });
 });
 
@@ -133,7 +139,9 @@ describe('runSummary', () => {
   it('a victory: the boss reached, every fight won, no enemy ended it', () => {
     const { state } = playRun(11, 'kessa', WEAK, { path: restFirst, rest: (s) => (upgradeableSlots(s)[0] ?? 'heal') });
     const s = runSummary(state, WEAK);
-    expect(s).toMatchObject({ victory: true, verdict: 'Victory', reached: 'The boss', endedBy: null, draw: false, seed: 11, character: 'Kessa' });
+    expect(s).toMatchObject({ victory: true, verdict: 'Victory', reached: 'The floor cleared', endedBy: null, endedAt: null, draw: false, seed: 11, character: 'Kessa', floor: null });
+    expect(s.floors).toEqual([{ floor: 1, boss: WEAK.enemyById.get(state.bossId)!.name, reached: true, cleared: true, fightsWon: s.fightsWon, fightsFought: s.fightsFought }]);
+    expect(s.lastBoss).toBe(WEAK.enemyById.get(state.bossId)!.name);
     expect(s.fightsWon).toBe(state.history.length);
     expect(s.fightsFought).toBe(state.history.length);
     expect(s.deck).toEqual(state.deck);
@@ -142,7 +150,7 @@ describe('runSummary', () => {
     const { state } = playRun(11, 'kessa', STRONG);
     const s = runSummary(state, STRONG);
     const last = state.history[state.history.length - 1]!;
-    expect(s).toMatchObject({ victory: false, verdict: 'Defeat', reached: 'Row 1 of 9', fightsWon: 0, fightsFought: 1 });
+    expect(s).toMatchObject({ victory: false, verdict: 'Defeat', reached: 'Row 1 of 9', fightsWon: 0, fightsFought: 1, endedAt: 'Fight, row 1 of 9' });
     expect(s.endedBy).toBe(STRONG.enemyById.get(last.enemyId)!.name);
     expect(s.health).toBe(`${state.health} / 60`);
   });
@@ -156,5 +164,120 @@ describe('runSummary', () => {
     expect(s.fightsWon).toBe(2);
     expect(s.fightsFought).toBe(2);
     expect(s.reached).toBe(rowLabel(2, 9));
+  });
+});
+
+// Part B (DESIGN.md 5.2): a run of several floors, on the harness's kind of content (every enemy
+// weak and copied onto each floor), and one where floor 2 is deadly.
+describe('a run of several floors', () => {
+  const THREE = multiFloor(3);
+  const firstOf = (run: RunState): RunState => applyAction(run, { type: 'chooseNode', nodeId: selectableNodes(run)[0]! }, THREE);
+  const toFloorCleared = (seed: number): RunState => advanceTo(createRun(seed, 'kessa', THREE), 'floorCleared', THREE);
+
+  it('placeBar names the floor and the row, and the start of a floor reads naturally', () => {
+    let run = advanceTo(createRun(7, 'kessa', THREE), 'map', THREE);
+    expect(placeBar(run, THREE)).toEqual({ label: 'Floor', value: '1 of 3 · choosing a first stop' });
+    run = firstOf(run);
+    expect(placeBar(run, THREE)).toEqual({ label: 'Floor', value: '1 of 3 · row 1 of 9' });
+    run = toFloorCleared(7);
+    expect(placeBar(run, THREE)).toEqual({ label: 'Floor', value: '1 of 3 · cleared' });
+    run = applyAction(run, { type: 'nextFloor' }, THREE);
+    expect(placeBar(run, THREE)).toEqual({ label: 'Floor', value: '2 of 3 · choosing a first stop' });
+    const atBoss = advanceTo(run, 'encounter', THREE, { path: (_s, o) => o.find((n) => n.type === 'boss') ?? o[0]! });
+    for (let r = atBoss; r.phase !== 'floorCleared'; r = applyAction(r, nextAction(r, {}, THREE), THREE)) {
+      if (r.phase === 'encounter' && currentNode(r)!.type === 'boss') {
+        expect(placeBar(r, THREE)).toEqual({ label: 'Floor', value: '2 of 3 · the boss' });
+        break;
+      }
+    }
+  });
+  it('placeBar on a one-floor run keeps the row', () => {
+    let run = advanceTo(createRun(7, 'kessa', WEAK), 'map', WEAK);
+    expect(placeBar(run, WEAK)).toEqual({ label: 'Row', value: 'Choosing a first stop' });
+    run = applyAction(run, { type: 'chooseNode', nodeId: selectableNodes(run)[0]! }, WEAK);
+    expect(placeBar(run, WEAK)).toEqual({ label: 'Row', value: '1 of 9' });
+  });
+  it('placeWords for the title and the summary', () => {
+    const start = createRun(7, 'kessa', THREE);
+    expect(placeWords(start, THREE)).toBe('Not on the map yet');
+    const map = advanceTo(start, 'map', THREE);
+    expect(placeWords(map, THREE)).toBe('Floor 1 of 3, choosing a first stop');
+    expect(placeWords(firstOf(map), THREE)).toBe('Floor 1 of 3, row 1 of 9');
+    expect(placeWords(toFloorCleared(7), THREE)).toBe('Floor 1 of 3 cleared');
+    expect(runBrief(toFloorCleared(7), THREE)).toMatchObject({ where: 'Floor 1 of 3 cleared', doing: 'Floor 1 cleared, about to climb to floor 2' });
+    const won = playRun(7, 'kessa', THREE).state;
+    expect(placeWords(won, THREE)).toBe('All 3 floors cleared');
+  });
+  it('mapTitle names the floor and its boss', () => {
+    expect(mapTitle(2, 3, 'The Foundry Tyrant')).toBe('Floor 2 of 3 · Boss: The Foundry Tyrant');
+    expect(mapTitle(1, 1, 'The Mire Queen')).toBe('The floor · Boss: The Mire Queen');
+  });
+  it('describeNode: a boss before the last clears the floor; the last wins the run', () => {
+    const run = advanceTo(createRun(7, 'kessa', THREE), 'map', THREE);
+    expect(describeNode(run, getNode(run, 'boss'), THREE).text).toBe('Beat the boss to clear floor 1 of 3 and climb to floor 2.');
+    expect(describeNode({ ...run, floor: 3 }, getNode(run, 'boss'), THREE).text).toBe('The last boss: beat it to win the run.');
+  });
+  it('fightOutcome puts the floor in where, and names which boss was beaten', () => {
+    const run = advanceTo(advanceTo(createRun(3, 'orrin', THREE), 'encounter', THREE), 'reward', THREE);
+    const f = currentFight(run)!;
+    expect(fightOutcome(f, 9, THREE).where).toBe('Floor 1 · Fight, row 1 of 9');
+    const boss = { ...f, nodeType: 'boss' as const, row: 10, enemyId: run.bossIds[0]! };
+    expect(fightOutcome(boss, 9, THREE).where).toBe('Floor 1 · Boss');
+    expect(fightOutcome(boss, 9, THREE).line).toBe(`You beat ${THREE.enemyById.get(run.bossIds[0]!)!.name}, the boss of floor 1.`);
+    expect(fightOutcome({ ...boss, floor: 3 }, 9, THREE).line).toMatch(/, the last boss\.$/);
+    const one = currentFight(advanceTo(advanceTo(createRun(3, 'orrin', WEAK), 'encounter', WEAK), 'reward', WEAK))!;
+    expect(fightOutcome({ ...one, nodeType: 'boss', row: 10 }, 9, WEAK).line).toMatch(/, the boss\.$/);
+    expect(fightOutcome(one, 9, WEAK).where).toBe('Fight, row 1 of 9');
+  });
+  it('floorClearedView: health from the boss fight to full, the next boss, and what carries over', () => {
+    const run = toFloorCleared(7);
+    const v = floorClearedView(run, THREE)!;
+    expect(v).toMatchObject({ floor: 1, floors: 3, nextFloor: 2, nextIsLast: false, health: run.maxHealth });
+    expect(v.boss).toBe(THREE.enemyById.get(run.bossIds[0]!)!.name);
+    expect(v.nextBoss).toBe(THREE.enemyById.get(run.bossIds[1]!)!.name);
+    expect(v.fightsWon).toBe(run.history.filter((r) => r.floor === 1 && r.winner === 'a').length);
+    expect(v.healthText).toBe(`${run.maxHealth} / ${run.maxHealth} (already full)`);
+    // Hurt in the boss fight: the record's health after, then full.
+    const history = run.history.map((r, i) => (i === run.history.length - 1 ? { ...r, healthAfter: 23 } : r));
+    expect(floorClearedView({ ...run, history }, THREE)!.healthText).toBe(`23 / ${run.maxHealth} → ${run.maxHealth} / ${run.maxHealth}`);
+    expect(v.carries[0]).toBe(`Your deck: ${deckMakeup(run.deck)}, in the order you set`);
+    expect(v.carries).toContain(`${run.gold} gold`);
+    const withExtras: RunState = { ...run, bonus: { might: 1 }, reloadMs: 2500 };
+    expect(floorClearedView(withExtras, THREE)!.carries).toEqual(expect.arrayContaining(['Every fight starts with 1 Might', 'Your reload: 2.5s (usually 3.0s)']));
+    const next = applyAction(run, { type: 'nextFloor' }, THREE);
+    expect(floorClearedView(next, THREE)).toBeNull();
+    expect(floorClearedView({ ...toFloorCleared(7), floor: 2 }, THREE)!.nextIsLast).toBe(true);
+  });
+  it('runSummary of a three-floor victory: every floor cleared, its boss and fights', () => {
+    const { state } = playRun(7, 'kessa', THREE);
+    const s = runSummary(state, THREE);
+    expect(s).toMatchObject({ victory: true, reached: 'All 3 floors cleared', floor: 'Floor 3 of 3', endedBy: null });
+    expect(s.floors.map((f) => [f.floor, f.reached, f.cleared])).toEqual([[1, true, true], [2, true, true], [3, true, true]]);
+    expect(s.floors.map((f) => f.boss)).toEqual(state.bossIds.map((id) => THREE.enemyById.get(id)!.name));
+    expect(s.floors.reduce((n, f) => n + f.fightsWon, 0)).toBe(s.fightsWon);
+    expect(s.lastBoss).toBe(THREE.enemyById.get(state.bossIds[2]!)!.name);
+  });
+  it('runSummary of a defeat on floor 2: where, by whom, and the floors not reached', () => {
+    const deadly = loadContent({
+      cards: THREE.cards,
+      characters: THREE.characters,
+      enemies: THREE.enemies.map((e) => (e.floor === 2 ? { ...e, health: 999, deck: ['heavy-blow', 'deep-breath'] } : e)),
+      rules: THREE.rules,
+    });
+    const { state } = playRun(7, 'kessa', deadly);
+    const s = runSummary(state, deadly);
+    const last = state.history[state.history.length - 1]!;
+    expect(s.victory).toBe(false);
+    expect(s.reached).toBe('Floor 2 of 3, row 1 of 9');
+    expect(s.endedBy).toBe(deadly.enemyById.get(last.enemyId)!.name);
+    expect(s.endedAt).toBe('Floor 2 · Fight, row 1 of 9');
+    expect(s.floors.map((f) => [f.reached, f.cleared])).toEqual([[true, true], [true, false], [false, false]]);
+    expect(s.floors[1]).toMatchObject({ fightsWon: 0, fightsFought: 1 });
+  });
+  it('deckMakeup counts upgraded and duration-changed cards', () => {
+    expect(deckMakeup(['strike'])).toBe('1 card');
+    expect(deckMakeup(['strike', { cardId: 'guard', upgraded: true }, { cardId: 'jab', durationDeltaMs: 300 }, { cardId: 'jab', upgraded: true, durationDeltaMs: -300 }])).toBe(
+      '4 cards, 2 upgraded, 2 with a changed duration',
+    );
   });
 });
