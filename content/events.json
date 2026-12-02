@@ -1,0 +1,810 @@
+{
+  "vocabulary": {
+    "about": "Map events for Stage 3. An event is a short scene with two or three choices. Effects and requirements are data, in the same spirit as the effect ops in cards.json. All numbers are first-pass tuning.",
+    "rules": [
+      "An event is drawn when the player enters an event node. Every entry in the event's own `requires` must hold for it to be drawn.",
+      "A choice whose `requires` is not met is shown but disabled. Every event has at least one choice with no requirements.",
+      "A choice's effects resolve in the order listed. Its `outcome` text is shown as soon as the choice is made, before any fight it starts.",
+      "Anything random (chance outcomes, random cards, random targets) uses the run's seeded generator, keyed by the node like card rewards, so leaving and returning cannot change it.",
+      "Cards added by an event go to the end of the deck, as reward picks do.",
+      "A card-targeting effect has a `mode`. `choose` lets the player pick among eligible cards; `random` picks uniformly among eligible cards; `same` targets the card the previous card-targeting effect of this choice targeted. If fewer cards are eligible than `count`, it affects all of them; if none, it does nothing.",
+      "The deck can never go below 1 card."
+    ],
+    "cardFilter": {
+      "meaning": "Optional `filter` object on card-targeting effects and on deckHasCards. A card is eligible only if it matches every field given.",
+      "params": {
+        "type": "attack | guard | skill",
+        "owner": "a character id (kessa, orrin, nettle) or neutral",
+        "rarity": "common | uncommon | rare",
+        "minDurationMs": "the card's current duration is at least this",
+        "maxDurationMs": "the card's current duration is at most this",
+        "upgraded": "true or false: whether the card has already been upgraded"
+      }
+    },
+    "effects": {
+      "heal": {
+        "meaning": "Gain health, up to maximum health.",
+        "params": { "amount": "health gained" }
+      },
+      "loseHealth": {
+        "meaning": "Lose health. Every choice that uses it carries a healthAbove requirement, so an event never kills on its own.",
+        "params": { "amount": "health lost" }
+      },
+      "changeMaxHealth": {
+        "meaning": "Change maximum health. A gain raises current health by the same amount; a loss lowers current health only if it is now above the new maximum.",
+        "params": { "amount": "signed change" }
+      },
+      "gainGold": {
+        "meaning": "Gain gold.",
+        "params": { "amount": "gold gained" }
+      },
+      "loseGold": {
+        "meaning": "Pay gold. Every choice that uses it carries a goldAtLeast requirement.",
+        "params": { "amount": "gold paid" }
+      },
+      "addCard": {
+        "meaning": "Add a specific card to the end of the deck.",
+        "params": { "card": "a card id from cards.json" }
+      },
+      "addRandomCard": {
+        "meaning": "Add random cards. With choiceOf above 1, it is a draft pick instead: that many distinct cards are offered and the player takes one (no skip).",
+        "params": {
+          "count": "cards added (default 1)",
+          "choiceOf": "cards offered per pick (default 1: no choice)",
+          "rarity": "fixed rarity; omitted uses the draft's rarity weights",
+          "pool": "character (the run's character) | neutral; omitted uses the draft's pool weights",
+          "type": "attack | guard | skill; omitted means any"
+        }
+      },
+      "removeCard": {
+        "meaning": "Remove cards from the deck.",
+        "params": { "count": "default 1", "mode": "choose | random | same", "filter": "optional cardFilter" }
+      },
+      "upgradeCard": {
+        "meaning": "Upgrade cards. Only cards not already upgraded are eligible.",
+        "params": { "count": "default 1", "mode": "choose | random | same", "filter": "optional cardFilter" }
+      },
+      "duplicateCard": {
+        "meaning": "Copy a card. The copy, with any upgrade or duration change, is placed directly after the original.",
+        "params": { "mode": "choose | random | same", "filter": "optional cardFilter" }
+      },
+      "transformCard": {
+        "meaning": "Replace a card with a random different card drawn like a draft offer (pool and rarity weights), in the same place in the order. Upgrades and duration changes are lost.",
+        "params": { "mode": "choose | random | same", "filter": "optional cardFilter" }
+      },
+      "fight": {
+        "meaning": "Start a fight against an enemy drawn as for a combat or elite node in this row. Losing ends the run as usual. If won, the standard rewards (if any) are given, then the onWin effects.",
+        "params": {
+          "kind": "normal | elite",
+          "enemyBonus": "optional extra starting bonus for the enemy (block, might, thorns, energy), as in enemies.json",
+          "standardRewards": "true: the usual gold and card pick for that kind of fight; false: none",
+          "onWin": "effects applied after a win"
+        }
+      },
+      "chance": {
+        "meaning": "Resolve exactly one outcome, weighted, with the seeded generator. The odds are always stated in the choice summary.",
+        "params": { "outcomes": "list of { weight, effects, outcome }; weights sum to 100. The branch's outcome text follows the choice's." }
+      },
+      "startingBonus": {
+        "meaning": "For the rest of the run, the player starts every fight with this bonus. Bonuses from several events add together.",
+        "params": { "block": "optional", "might": "optional", "thorns": "optional", "energy": "optional, whole energy" },
+        "needsNewRule": true,
+        "newRule": "Section 2.9 says the player has no starting bonus. New rule: the run keeps a permanent player starting bonus (Block, Might, Thorns, energy), applied exactly as an enemy's bonus is. The simulation already supports it."
+      },
+      "changeReload": {
+        "meaning": "For the rest of the run, the player's reload takes this much more (or, if negative, less) time.",
+        "params": { "amountMs": "signed change in milliseconds, in 100ms steps" },
+        "needsNewRule": true,
+        "newRule": "The reload becomes a per-combatant value (default 3.0s from rules.json) passed into the simulation instead of one global constant, with a minimum of 1.0s. Enemies keep 3.0s."
+      },
+      "changeDuration": {
+        "meaning": "Permanently change one card's duration in this run's deck.",
+        "params": { "amountMs": "signed change in milliseconds, in 100ms steps", "mode": "choose | random | same", "filter": "optional cardFilter" },
+        "needsNewRule": true,
+        "newRule": "A card in the run's deck can carry a permanent duration modifier, stored with the card like an upgrade. The result stays in 0.1s steps with a minimum of 0.1s. It survives upgrades, is copied by duplicateCard, and is lost by transformCard."
+      }
+    },
+    "requirements": {
+      "character": {
+        "meaning": "The run's character is one of these.",
+        "params": { "ids": "list of character ids" }
+      },
+      "floor": {
+        "meaning": "The event node is on one of these floors.",
+        "params": { "floors": "list of floor numbers (1 to 3)" }
+      },
+      "goldAtLeast": {
+        "meaning": "The player has at least this much gold.",
+        "params": { "amount": "gold" }
+      },
+      "healthAbove": {
+        "meaning": "The player's current health is strictly above this.",
+        "params": { "amount": "health" }
+      },
+      "deckHasCards": {
+        "meaning": "The deck holds at least this many cards matching the filter (all cards if no filter).",
+        "params": { "atLeast": "count", "filter": "optional cardFilter" }
+      }
+    }
+  },
+
+  "events": [
+    {
+      "id": "banked-forge",
+      "name": "The Banked Forge",
+      "text": "A roadside forge sits under a slate roof, its fire banked low beneath the ash. A soot-black apprentice minds it for whoever pays. For nothing, he will let you work the bellows yourself, if you can stand the heat.",
+      "choices": [
+        {
+          "label": "Pay the apprentice",
+          "summary": "Pay 50 gold. Upgrade a card of your choice.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 50 },
+            { "kind": "deckHasCards", "atLeast": 1, "filter": { "upgraded": false } }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 50 },
+            { "op": "upgradeCard", "mode": "choose" }
+          ],
+          "outcome": "He works the piece through the afternoon and hands it back still warm, truer than before."
+        },
+        {
+          "label": "Work the bellows yourself",
+          "summary": "Lose 8 health. Upgrade a card of your choice.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 8 },
+            { "kind": "deckHasCards", "atLeast": 1, "filter": { "upgraded": false } }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 8 },
+            { "op": "upgradeCard", "mode": "choose" }
+          ],
+          "outcome": "The heat takes the skin off your knuckles, but the work holds."
+        },
+        {
+          "label": "Walk on",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "You leave the fire to the boy and the ash."
+        }
+      ]
+    },
+
+    {
+      "id": "rag-and-bone-cart",
+      "name": "The Rag-and-Bone Cart",
+      "text": "A cart piled with dented helms and odd boots blocks the lane. Its owner trades in anything a fighter has carried and asks no questions about where it came from. He eyes your kit as if he has already priced it.",
+      "choices": [
+        {
+          "label": "Trade a card",
+          "summary": "Choose a card. It becomes a random different card from your pool or the neutral pool, in the same place in your order. Any upgrade is lost.",
+          "effects": [
+            { "op": "transformCard", "mode": "choose" }
+          ],
+          "outcome": "He takes it, rummages under the tarpaulin, and hands you something else without a word."
+        },
+        {
+          "label": "Sell him two cards",
+          "summary": "Two random cards are removed from your deck. Gain 50 gold.",
+          "requires": [
+            { "kind": "deckHasCards", "atLeast": 8 }
+          ],
+          "effects": [
+            { "op": "removeCard", "count": 2, "mode": "random" },
+            { "op": "gainGold", "amount": 50 }
+          ],
+          "outcome": "He does the choosing. You get no say in it, but the purse is heavy."
+        },
+        {
+          "label": "Buy from under the tarpaulin",
+          "summary": "Pay 55 gold. Choose 1 of 3 random uncommon cards.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 55 }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 55 },
+            { "op": "addRandomCard", "choiceOf": 3, "rarity": "uncommon" }
+          ],
+          "outcome": "You turn over his stock until one piece sits right in your hand."
+        }
+      ]
+    },
+
+    {
+      "id": "drowned-shrine",
+      "name": "The Drowned Shrine",
+      "text": "Floodwater has risen to the knees of a stone saint at the edge of the fen. Coins glint on the sunken altar, left by travellers who wanted safe passage. The water is very cold.",
+      "choices": [
+        {
+          "label": "Take the coins",
+          "summary": "Gain 60 gold. Lose 5 maximum health.",
+          "effects": [
+            { "op": "gainGold", "amount": 60 },
+            { "op": "changeMaxHealth", "amount": -5 }
+          ],
+          "outcome": "The cold gets into your bones as you wade out, and it never quite leaves."
+        },
+        {
+          "label": "Leave an offering",
+          "summary": "Pay 40 gold. Gain 5 maximum health and 5 health.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 40 }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 40 },
+            { "op": "changeMaxHealth", "amount": 5 }
+          ],
+          "outcome": "You set your coins among the others. Something in your chest settles."
+        },
+        {
+          "label": "Keep to the causeway",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "You pass the saint by and do not look back."
+        }
+      ]
+    },
+
+    {
+      "id": "slag-pit-ring",
+      "name": "The Ring at Slag Pit",
+      "text": "Foundry hands have chalked a ring on the cooling slag and are taking bets by lamplight. Their fighter has been greased and plated for the evening's bouts. The pit boss offers you a purse to step in, or a place at the rail.",
+      "choices": [
+        {
+          "label": "Step into the ring",
+          "summary": "Fight a normal enemy that starts with 10 Block and 1 Might. If you win, gain 75 gold. No card reward.",
+          "effects": [
+            { "op": "fight", "kind": "normal", "enemyBonus": { "block": 10, "might": 1 }, "standardRewards": false,
+              "onWin": [{ "op": "gainGold", "amount": 75 }] }
+          ],
+          "outcome": "The crowd goes quiet as you duck under the rope."
+        },
+        {
+          "label": "Bet on the house fighter",
+          "summary": "Pay 30 gold. 50%: gain 70 gold. 50%: nothing.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 30 }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 30 },
+            { "op": "chance", "outcomes": [
+              { "weight": 50, "effects": [{ "op": "gainGold", "amount": 70 }],
+                "outcome": "The house fighter wins in the third bout. You collect." },
+              { "weight": 50, "effects": [],
+                "outcome": "The house fighter goes down hard, and your coin goes with him." }
+            ] }
+          ],
+          "outcome": "You press your coin into the bookmaker's hand and find a place at the rail."
+        },
+        {
+          "label": "Leave the pit",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "The cheering follows you a long way up the road."
+        }
+      ]
+    },
+
+    {
+      "id": "quartermasters-tent",
+      "name": "The Quartermaster's Tent",
+      "text": "A garrison quartermaster has pitched a canvas office at the crossroads, ledger open and scales ready. He buys surplus by the armful and issues standard kit to anyone who will sign for it. Whether you need it is no concern of his.",
+      "requires": [
+        { "kind": "floor", "floors": [2, 3] }
+      ],
+      "choices": [
+        {
+          "label": "Turn in surplus",
+          "summary": "Three random cards are removed from your deck. Gain 45 gold.",
+          "requires": [
+            { "kind": "deckHasCards", "atLeast": 10 }
+          ],
+          "effects": [
+            { "op": "removeCard", "count": 3, "mode": "random" },
+            { "op": "gainGold", "amount": 45 }
+          ],
+          "outcome": "He sweeps three pieces onto the scale before you can sort them, and counts out coin."
+        },
+        {
+          "label": "Sign for standard issue",
+          "summary": "Add 2 random common neutral cards to the end of your deck. Gain 5 maximum health and 5 health.",
+          "effects": [
+            { "op": "addRandomCard", "count": 2, "rarity": "common", "pool": "neutral" },
+            { "op": "changeMaxHealth", "amount": 5 }
+          ],
+          "outcome": "You sign. He hands over a bundle of plain kit and a sack of hard rations."
+        },
+        {
+          "label": "Decline",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "He shrugs and turns the page."
+        }
+      ]
+    },
+
+    {
+      "id": "overwound-spring",
+      "name": "The Overwound Spring",
+      "text": "In the wreck of a clocktower lies a mainspring still wound tight, humming when you touch it. A tinker on the steps offers to fit it to your harness, so that you reset faster after each pass. Worn, it would press that tension against your ribs for good.",
+      "requires": [
+        { "kind": "floor", "floors": [1, 2] }
+      ],
+      "choices": [
+        {
+          "label": "Fit the spring",
+          "summary": "For the rest of the run, your reload takes 2.5s instead of 3.0s. Lose 6 maximum health.",
+          "effects": [
+            { "op": "changeReload", "amountMs": -500 },
+            { "op": "changeMaxHealth", "amount": -6 }
+          ],
+          "outcome": "It bites as it catches. After that you hardly notice it, except for how quickly you are ready again."
+        },
+        {
+          "label": "Sell it for brass",
+          "summary": "Gain 50 gold.",
+          "effects": [
+            { "op": "gainGold", "amount": 50 }
+          ],
+          "outcome": "The tinker weighs it in both hands and pays without haggling."
+        }
+      ]
+    },
+
+    {
+      "id": "ember-kiln",
+      "name": "The Ember Kiln",
+      "text": "A brick kiln still breathes heat long after its keepers have gone. Those who stand in its smoke come away quick and restless, and a little hollow. A pail of live coals waits by the door.",
+      "requires": [
+        { "kind": "floor", "floors": [1, 2] }
+      ],
+      "choices": [
+        {
+          "label": "Breathe the smoke",
+          "summary": "For the rest of the run, start every fight with 1 extra energy. Lose 7 maximum health.",
+          "effects": [
+            { "op": "startingBonus", "energy": 1 },
+            { "op": "changeMaxHealth", "amount": -7 }
+          ],
+          "outcome": "Your heart runs fast and stays that way."
+        },
+        {
+          "label": "Take the pail of coals",
+          "summary": "Add Charge Up (cost 0, 1.5s: gain 3 energy) to the end of your deck.",
+          "effects": [
+            { "op": "addCard", "card": "charge-up" }
+          ],
+          "outcome": "The coals keep their glow under a lid, ready when you need them."
+        },
+        {
+          "label": "Move on",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "You leave the kiln to its slow breathing."
+        }
+      ]
+    },
+
+    {
+      "id": "iron-gate",
+      "name": "The Iron Gate",
+      "text": "An iron gate bars the only road up, and a gatekeeper in black plate sits beneath the arch. He will take a toll or a fight, and seems to have no preference. The wall beside the gate is crumbling, but it is high.",
+      "requires": [
+        { "kind": "floor", "floors": [2, 3] },
+        { "kind": "healthAbove", "amount": 15 }
+      ],
+      "choices": [
+        {
+          "label": "Fight the gatekeeper",
+          "summary": "Fight an elite. If you win: the usual elite gold and card reward, then upgrade a card of your choice.",
+          "effects": [
+            { "op": "fight", "kind": "elite", "standardRewards": true,
+              "onWin": [{ "op": "upgradeCard", "mode": "choose" }] }
+          ],
+          "outcome": "He stands, rolls his shoulders, and lowers his visor."
+        },
+        {
+          "label": "Pay the toll",
+          "summary": "Pay 40 gold.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 40 }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 40 }
+          ],
+          "outcome": "He counts it twice, then lifts the bar."
+        },
+        {
+          "label": "Climb the wall",
+          "summary": "Lose 7 health.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 7 }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 7 }
+          ],
+          "outcome": "Halfway up, the stone gives. You make the top on the second try, bleeding."
+        }
+      ]
+    },
+
+    {
+      "id": "slag-crucible",
+      "name": "The Slag Crucible",
+      "text": "A cracked crucible lies on its side, and something bright shows through the crust of cooling slag. The crust might hold if you reach in quickly. Its keeper rents out a hooked chain, one try per coin purse.",
+      "choices": [
+        {
+          "label": "Reach in",
+          "summary": "50%: add a random rare card to the end of your deck. 50%: lose 10 health.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 10 }
+          ],
+          "effects": [
+            { "op": "chance", "outcomes": [
+              { "weight": 50, "effects": [{ "op": "addRandomCard", "rarity": "rare" }],
+                "outcome": "The crust holds. You pull it out whole and still glowing at the edges." },
+              { "weight": 50, "effects": [{ "op": "loseHealth", "amount": 10 }],
+                "outcome": "The crust breaks under your wrist, and the slag beneath is not cool at all." }
+            ] }
+          ],
+          "outcome": "You take a breath and plunge your arm through the crust."
+        },
+        {
+          "label": "Rent the chain",
+          "summary": "Pay 35 gold. Add a random uncommon card to the end of your deck.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 35 }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 35 },
+            { "op": "addRandomCard", "rarity": "uncommon" }
+          ],
+          "outcome": "The hook snags something on the third cast. It is not the bright thing, but it is worth keeping."
+        },
+        {
+          "label": "Leave it to cool",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "Someone else can burn their hands on it."
+        }
+      ]
+    },
+
+    {
+      "id": "leech-keeper",
+      "name": "The Leech-Keeper",
+      "text": "A woman with jars of leeches strapped along her sleeves keeps a stall in the reed market. She swears by bad blood drawn out and good blood left to mend. Her prices are fair. Her other method is not.",
+      "choices": [
+        {
+          "label": "Pay for a treatment",
+          "summary": "Pay 45 gold. Heal 16.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 45 }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 45 },
+            { "op": "heal", "amount": 16 }
+          ],
+          "outcome": "The leeches do their work, and she binds you up neatly afterwards."
+        },
+        {
+          "label": "Take the deep draw",
+          "summary": "Lose 5 maximum health. Heal 25.",
+          "effects": [
+            { "op": "changeMaxHealth", "amount": -5 },
+            { "op": "heal", "amount": 25 }
+          ],
+          "outcome": "She uses the large jar. You walk out mended and lighter than you went in."
+        },
+        {
+          "label": "Decline",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "She tips a leech back into its jar and waits for the next customer."
+        }
+      ]
+    },
+
+    {
+      "id": "twin-moulds",
+      "name": "The Twin Moulds",
+      "text": "In a shuttered foundry, a pair of casting moulds sit side by side, still warm. Pour into one and the other fills to match; feed something to the furnace mouth and it is gone for good. Both ask for a little blood before they work.",
+      "choices": [
+        {
+          "label": "Cast a copy",
+          "summary": "Choose a card. A copy of it is placed directly after it in your order. Lose 7 health.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 7 }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 7 },
+            { "op": "duplicateCard", "mode": "choose" }
+          ],
+          "outcome": "The second mould cracks open on a perfect twin."
+        },
+        {
+          "label": "Melt a card down",
+          "summary": "Remove a card of your choice. Lose 5 health.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 5 },
+            { "kind": "deckHasCards", "atLeast": 2 }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 5 },
+            { "op": "removeCard", "mode": "choose" }
+          ],
+          "outcome": "The furnace takes it with a roar, and your deck is shorter for it."
+        },
+        {
+          "label": "Leave the foundry",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "You pull the shutter closed behind you."
+        }
+      ]
+    },
+
+    {
+      "id": "grinding-wheel",
+      "name": "The Grinding Wheel",
+      "text": "A wheelwright works a great grindstone by the mill race and will shape anything you lay against it. Ground thin, a piece moves faster but gives you less time to gather yourself. Weighted with lead, it moves slower and gives you more.",
+      "choices": [
+        {
+          "label": "Grind a card down",
+          "summary": "Pay 30 gold. Choose a card of 0.2s or longer: it takes 0.3s less to play (never below 0.1s). Your deck comes round sooner but earns less energy while that card plays.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 30 },
+            { "kind": "deckHasCards", "atLeast": 1, "filter": { "minDurationMs": 200 } }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 30 },
+            { "op": "changeDuration", "mode": "choose", "amountMs": -300, "filter": { "minDurationMs": 200 } }
+          ],
+          "outcome": "Sparks fly in a long fan across the water. What comes back is lean and quick."
+        },
+        {
+          "label": "Weight a card",
+          "summary": "Choose a card: it takes 0.5s longer to play. Your deck comes round later but earns more energy while that card plays.",
+          "effects": [
+            { "op": "changeDuration", "mode": "choose", "amountMs": 500 }
+          ],
+          "outcome": "He pours lead into a channel he has cut for it. It swings slower now, and surer."
+        },
+        {
+          "label": "Leave it as it is",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "The wheel turns on without you."
+        }
+      ]
+    },
+
+    {
+      "id": "kessa-empty-salle",
+      "name": "The Empty Salle",
+      "text": "Kessa finds a fencing hall with its shutters hanging open and one old master still drilling at a post. He watches her footwork without a word, then points his blade at the floor in front of him. He charges for lessons, but not for sparring.",
+      "requires": [
+        { "kind": "character", "ids": ["kessa"] }
+      ],
+      "choices": [
+        {
+          "label": "Spar with the master",
+          "summary": "Lose 8 health. Upgrade a card of your choice that takes 1.0s or less.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 8 },
+            { "kind": "deckHasCards", "atLeast": 1, "filter": { "maxDurationMs": 1000, "upgraded": false } }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 8 },
+            { "op": "upgradeCard", "mode": "choose", "filter": { "maxDurationMs": 1000 } }
+          ],
+          "outcome": "He is slower than she is and touches her anyway, again and again, until she sees how."
+        },
+        {
+          "label": "Pay for a lesson",
+          "summary": "Pay 45 gold. Choose 1 of 3 random uncommon Kessa cards.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 45 }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 45 },
+            { "op": "addRandomCard", "choiceOf": 3, "rarity": "uncommon", "pool": "character" }
+          ],
+          "outcome": "He shows her three things, once each, and lets her keep the one she likes best."
+        },
+        {
+          "label": "Bow and leave",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "He returns the bow without stopping his drill."
+        }
+      ]
+    },
+
+    {
+      "id": "kessa-challenge-post",
+      "name": "The Challenge Post",
+      "text": "At the crossroads stands a post hung with ribbons, one for every duelist who has answered the challenge cut into its wood. The current holder waits beside it, sword drawn and loose in the wrist. Whoever beats the holder carries the post's name into every fight after.",
+      "requires": [
+        { "kind": "character", "ids": ["kessa"] },
+        { "kind": "floor", "floors": [1, 2] }
+      ],
+      "choices": [
+        {
+          "label": "Answer the challenge",
+          "summary": "Fight a normal enemy that starts with 2 Might. If you win: for the rest of the run, start every fight with 1 Might, and gain 20 gold. No card reward.",
+          "effects": [
+            { "op": "fight", "kind": "normal", "enemyBonus": { "might": 2 }, "standardRewards": false,
+              "onWin": [
+                { "op": "startingBonus", "might": 1 },
+                { "op": "gainGold", "amount": 20 }
+              ] }
+          ],
+          "outcome": "Kessa ties her ribbon to the post before the first pass, as the custom demands."
+        },
+        {
+          "label": "Walk past",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "The holder calls something after her. She does not turn round."
+        }
+      ]
+    },
+
+    {
+      "id": "orrin-sunken-armoury",
+      "name": "The Sunken Armoury",
+      "text": "Half underwater, an old garrison armoury still holds its racks. Most of it has rusted into one mass, but a coat of spiked mail and a tower shield have kept their shape under the silt. Orrin can carry one thing out before the floor gives way.",
+      "requires": [
+        { "kind": "character", "ids": ["orrin"] }
+      ],
+      "choices": [
+        {
+          "label": "Put on the spiked mail",
+          "summary": "For the rest of the run, start every fight with 2 Thorns. Lose 6 maximum health.",
+          "effects": [
+            { "op": "startingBonus", "thorns": 2 },
+            { "op": "changeMaxHealth", "amount": -6 }
+          ],
+          "outcome": "It fits badly and digs in at every joint. Anything that strikes him will feel it too."
+        },
+        {
+          "label": "Take the tower shield",
+          "summary": "Add Fortify (cost 2, 2.0s: gain 16 Block) to the end of your deck.",
+          "effects": [
+            { "op": "addCard", "card": "fortify" }
+          ],
+          "outcome": "He wades out with it over his head, and the water closes over the racks behind him."
+        },
+        {
+          "label": "Strip the racks for scrap",
+          "summary": "Gain 45 gold.",
+          "effects": [
+            { "op": "gainGold", "amount": 45 }
+          ],
+          "outcome": "Buckles, rivets and a few good blades come away. A scrap dealer will want them."
+        }
+      ]
+    },
+
+    {
+      "id": "orrin-bellfounders-yard",
+      "name": "The Bellfounder's Yard",
+      "text": "A bellfounder is casting in a yard full of bronze. She looks over Orrin's gear and calls it too light to be honest; she can recast a piece heavier and better. Her newest bell still needs carrying up the tower, and she says the work would do him good.",
+      "requires": [
+        { "kind": "character", "ids": ["orrin"] }
+      ],
+      "choices": [
+        {
+          "label": "Have a card recast",
+          "summary": "Pay 30 gold. Choose a card: upgrade it, and it takes 0.5s longer to play.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 30 },
+            { "kind": "deckHasCards", "atLeast": 1, "filter": { "upgraded": false } }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 30 },
+            { "op": "upgradeCard", "mode": "choose" },
+            { "op": "changeDuration", "mode": "same", "amountMs": 500 }
+          ],
+          "outcome": "It comes out of the sand heavier than it went in, and rings when he strikes it."
+        },
+        {
+          "label": "Carry the bell up the tower",
+          "summary": "Lose 12 health, then gain 6 maximum health and 6 health.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 12 }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 12 },
+            { "op": "changeMaxHealth", "amount": 6 }
+          ],
+          "outcome": "Two hundred steps. At the top his legs shake, and afterwards they are stronger."
+        },
+        {
+          "label": "Leave the yard",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "The sound of the hammers follows him out."
+        }
+      ]
+    },
+
+    {
+      "id": "nettle-hemlock-patch",
+      "name": "The Hemlock Patch",
+      "text": "Behind a drowned cottage, a herb garden has gone wild: hemlock, black henbane and fen nettle grown taller than a man. Nettle knows every leaf of it, and which ones burn to pick. There is more here than she can carry.",
+      "requires": [
+        { "kind": "character", "ids": ["nettle"] }
+      ],
+      "choices": [
+        {
+          "label": "Harvest the hemlock",
+          "summary": "Lose 6 health. Choose 1 of 3 random uncommon Nettle cards.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 6 }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 6 },
+            { "op": "addRandomCard", "choiceOf": 3, "rarity": "uncommon", "pool": "character" }
+          ],
+          "outcome": "Her hands blister through the gloves. The roots she wanted come up whole."
+        },
+        {
+          "label": "Pick for the market",
+          "summary": "Gain 40 gold.",
+          "effects": [
+            { "op": "gainGold", "amount": 40 }
+          ],
+          "outcome": "Common herbs, safely bundled. The reed market pays well for them."
+        },
+        {
+          "label": "Brew a salve",
+          "summary": "Heal 12.",
+          "effects": [
+            { "op": "heal", "amount": 12 }
+          ],
+          "outcome": "She boils it down in a borrowed pot and works it into every cut she has."
+        }
+      ]
+    },
+
+    {
+      "id": "nettle-black-cistern",
+      "name": "The Black Cistern",
+      "text": "A cistern under the old dye works has filled with water as black as ink, and nothing grows around its rim. Nettle tastes it from a fingertip and smiles. Distilled, it would sharpen her own mixtures; bottled raw, it is something else entirely.",
+      "requires": [
+        { "kind": "character", "ids": ["nettle"] }
+      ],
+      "choices": [
+        {
+          "label": "Distil the water",
+          "summary": "Lose 7 health. Upgrade 2 random Nettle cards in your deck (1 if you have only one).",
+          "requires": [
+            { "kind": "healthAbove", "amount": 7 },
+            { "kind": "deckHasCards", "atLeast": 1, "filter": { "owner": "nettle", "upgraded": false } }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 7 },
+            { "op": "upgradeCard", "count": 2, "mode": "random", "filter": { "owner": "nettle" } }
+          ],
+          "outcome": "The fumes leave her dizzy for an hour. Her vials come out darker than before."
+        },
+        {
+          "label": "Bottle it raw",
+          "summary": "Add Black Draught (cost 0, 1.0s: lose 3 health, gain 4 energy) to the end of your deck. Lose 3 maximum health.",
+          "effects": [
+            { "op": "addCard", "card": "black-draught" },
+            { "op": "changeMaxHealth", "amount": -3 }
+          ],
+          "outcome": "She fills a flask and drinks a mouthful to be sure of it. It is very strong."
+        },
+        {
+          "label": "Seal the cistern",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "She rolls the stone back over the mouth. Some things are better left."
+        }
+      ]
+    }
+  ]
+}
