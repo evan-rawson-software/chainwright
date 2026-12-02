@@ -1,7 +1,8 @@
 // Arrange deck: reorder by dragging or with move buttons, with the first-pass forecast. Every move
 // is saved to the run with reorderDeck; Back returns to the screen for the run's phase.
 
-import { forecastPass, getCard, type CardDef, type PassForecast } from '../../sim';
+import { playerExtras } from '../../run';
+import { forecastPass, resolveCard, type DeckEntry, type PassForecast, type ResolvedCard } from '../../sim';
 import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { h, prefersReducedMotion } from '../dom';
@@ -11,7 +12,7 @@ import { curvePoints, dropIndex, energyY, layoutRow, moveItem, pxPerMsWithMinimu
 
 interface Item {
   key: number;
-  card: CardDef;
+  card: ResolvedCard;
   tile: Tile;
 }
 
@@ -30,9 +31,13 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 export function renderArrange(root: HTMLElement, app: App): () => void {
   const content = app.content;
   root.classList.add('screen--arrange');
-  const reloadMs = content.rules.reloadMs;
+  const extras = playerExtras(app.run!, content);
+  const reloadMs = app.run!.reloadMs;
 
-  let items: Item[] = app.run!.deck.map((id, key) => ({ key, card: getCard(id, content), tile: tile(getCard(id, content), { tall: true }) }));
+  let items: Item[] = app.run!.deck.map((entry, key) => {
+    const card = resolveCard(entry, content);
+    return { key, card, tile: tile(card, { tall: true }) };
+  });
   let selected: number | null = null;
   let forecast: PassForecast;
   let notes: SlotNote[] = [];
@@ -53,7 +58,7 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
    */
   const commitOrder = (): boolean => {
     const before = app.run;
-    if (app.act({ type: 'reorderDeck', deck: items.map((i) => i.card.id) })) return true;
+    if (app.act({ type: 'reorderDeck', deck: items.map((i): DeckEntry => i.card.entry) })) return true;
     if (app.run === before) app.showDeck();
     return false;
   };
@@ -131,7 +136,8 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
 
   const recompute = (): void => {
     forecast = forecastPass(
-      items.map((i) => i.card.id),
+      items.map((i) => i.card.entry),
+      extras,
       content,
     );
     notes = forecastNotes(

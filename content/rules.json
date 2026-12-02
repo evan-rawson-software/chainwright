@@ -18,15 +18,20 @@
     "rarityWeights": { "common": 60, "uncommon": 30, "rare": 10 }
   },
   "run": {
+    "floors": 1,
     "rows": 9,
     "lanes": 4,
     "minNodesPerRow": 2,
     "maxNodesPerRow": 4,
-    "nodeWeights": { "combat": 60, "elite": 20, "rest": 20 },
+    "nodeWeights": { "combat": 45, "event": 22, "elite": 12, "rest": 12, "shop": 9 },
     "eliteRows": { "from": 4, "to": 8 },
     "restRows": { "from": 3, "to": 7 },
+    "shopRows": { "from": 3, "to": 8 },
+    "eventRows": { "from": 2, "to": 8 },
     "minElites": 2,
     "minRests": 2,
+    "minEvents": 2,
+    "minShops": 1,
     "tierRows": {
       "early": { "from": 1, "to": 3 },
       "middle": { "from": 4, "to": 6 },
@@ -37,6 +42,20 @@
       "combat": { "common": 60, "uncommon": 30, "rare": 10 },
       "elite": { "common": 25, "uncommon": 50, "rare": 25 },
       "boss": { "common": 0, "uncommon": 0, "rare": 100 }
+    },
+    "startingGold": 0,
+    "gold": {
+      "combat": { "min": 15, "max": 25 },
+      "elite": { "min": 35, "max": 45 },
+      "boss": { "min": 80, "max": 80 }
+    },
+    "shop": {
+      "characterCards": 3,
+      "neutralCards": 2,
+      "rarityWeights": { "common": 60, "uncommon": 30, "rare": 10 },
+      "prices": { "common": 40, "uncommon": 70, "rare": 120 },
+      "removalPrice": 60,
+      "removalPriceStep": 20
     }
   }
 }

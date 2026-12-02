@@ -15,10 +15,13 @@ import { renderArrange } from './screens/arrange';
 import { renderCombat } from './screens/combat';
 import { renderDraft } from './screens/draft';
 import { renderEncounter } from './screens/encounter';
+import { renderEvent } from './screens/event';
+import { renderFloorCleared } from './screens/floorCleared';
 import { renderMap } from './screens/map';
 import { renderRest } from './screens/rest';
 import { renderReward } from './screens/reward';
 import { renderSelect } from './screens/select';
+import { renderShop } from './screens/shop';
 import { renderSummary } from './screens/summary';
 import { renderTitle } from './screens/title';
 
@@ -256,6 +259,15 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
           return;
         case 'rest':
           show((el) => renderRest(el, app), 'Rest site');
+          return;
+        case 'shop':
+          show((el) => renderShop(el, app), 'Shop');
+          return;
+        case 'event':
+          show((el) => renderEvent(el, app), 'Event');
+          return;
+        case 'floorCleared':
+          show((el) => renderFloorCleared(el, app), 'Floor cleared');
           return;
         case 'over':
           show((el) => renderSummary(el, app), r.outcome === 'victory' ? 'Victory' : 'Run over');

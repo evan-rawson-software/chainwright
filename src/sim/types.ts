@@ -180,6 +180,8 @@ export interface EnemyDef {
   plan: string;
   deck: string[];
   bonus?: StartingBonus;
+  /** The floor whose pools this enemy belongs to (DESIGN.md 5.2). Absent means 1. */
+  floor?: number;
 }
 
 export interface DraftRules {
@@ -201,8 +203,37 @@ export interface RowRange {
   to: number;
 }
 
-/** Tunable numbers of the one-floor run (DESIGN.md 5.1), used by src/run. */
+/** An inclusive range of whole numbers (gold amounts). */
+export interface IntRange {
+  min: number;
+  max: number;
+}
+
+/** The node types a map draws with weights (rows 2..rows-1). */
+export interface NodeWeights {
+  combat: number;
+  event: number;
+  elite: number;
+  rest: number;
+  shop: number;
+}
+
+/** Shop tuning (DESIGN.md 5.2, "Shops"). */
+export interface ShopRules {
+  /** Cards from the run's character's pool, then from the neutral pool. */
+  characterCards: number;
+  neutralCards: number;
+  rarityWeights: RarityWeights;
+  prices: { common: number; uncommon: number; rare: number };
+  /** Card removal: the first costs removalPrice, each later one removalPriceStep more. */
+  removalPrice: number;
+  removalPriceStep: number;
+}
+
+/** Tunable numbers of the run (DESIGN.md 5.1 and 5.2), used by src/run. */
 export interface RunRules {
+  /** Floors in a run; each has its own map, enemies and boss. */
+  floors: number;
   /** Rows of ordinary nodes; the boss sits above the last one. The first row is all normal combat, the last all rest sites. */
   rows: number;
   /** Lanes (columns) per row. */
@@ -210,18 +241,27 @@ export interface RunRules {
   minNodesPerRow: number;
   maxNodesPerRow: number;
   /** Weights for the type of a node in rows 2..rows-1, subject to the placement rules. */
-  nodeWeights: { combat: number; elite: number; rest: number };
+  nodeWeights: NodeWeights;
   eliteRows: RowRange;
   restRows: RowRange;
-  /** Minimum elites and rest sites, not counting the last row. */
+  shopRows: RowRange;
+  eventRows: RowRange;
+  /** Minimum elites, rest sites (not counting the last row), events and shops per floor. */
   minElites: number;
   minRests: number;
+  minEvents: number;
+  minShops: number;
   /** Which rows draw normal enemies from which tier. Must cover every combat row. */
   tierRows: Record<EnemyTier, RowRange>;
   /** Rest site heal, percent of maximum health, rounded down. */
   restHealPercent: number;
   /** Reward rarity odds by node type. */
   rewardRarityWeights: { combat: RarityWeights; elite: RarityWeights; boss: RarityWeights };
+  /** Gold a run starts with. */
+  startingGold: number;
+  /** Gold a won fight pays, by kind; the amount is fixed by the seed and the node. */
+  gold: { combat: IntRange; elite: IntRange; boss: IntRange };
+  shop: ShopRules;
 }
 
 /** Every tunable constant lives here (loaded from content/rules.json). */

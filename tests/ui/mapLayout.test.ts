@@ -157,13 +157,15 @@ describe('mapView', () => {
 
 describe('node words', () => {
   const run = createRun(42, 'kessa');
-  const restNode = { id: 'r5l1', row: 5, lane: 1, type: 'rest' as const, next: [] };
+  const restNode = { id: 'r5l1', floor: 1, row: 5, lane: 1, type: 'rest' as const, next: [] };
   it('names every type in words, not only colour', () => {
-    expect(['combat', 'elite', 'rest', 'boss'].map((t) => nodeTypeWord(t as 'combat'))).toEqual(['Fight', 'Elite', 'Rest', 'Boss']);
+    expect(['combat', 'elite', 'rest', 'event', 'shop', 'boss'].map((t) => nodeTypeWord(t as 'combat'))).toEqual(['Fight', 'Elite', 'Rest', 'Event', 'Shop', 'Boss']);
   });
   it('labels nodes for screen readers', () => {
     expect(nodeLabel(restNode, 'reachable', true, 'X')).toBe('Row 5, rest site, reachable now, selected');
     expect(nodeLabel(restNode, 'visited', false, 'X')).toBe('Row 5, rest site, visited');
+    expect(nodeLabel({ ...restNode, type: 'shop' }, 'visited', false, 'X')).toBe('Row 5, shop, visited');
+    expect(nodeLabel({ ...restNode, type: 'event' }, 'reachable', false, 'X')).toBe('Row 5, event, reachable now');
     expect(nodeLabel({ ...restNode, type: 'elite' }, 'current', false, 'X')).toBe('Row 5, elite fight, won. You are here');
     expect(nodeLabel({ ...restNode, type: 'combat' }, 'closed', false, 'X')).toBe('Row 5, fight, out of reach');
     expect(nodeLabel(getNode(run, 'boss'), 'ahead', false, 'The Mire Queen')).toBe('Boss: The Mire Queen');

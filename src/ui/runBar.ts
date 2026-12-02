@@ -1,7 +1,7 @@
 // The run's status bar (map, before a fight, reward, rest): character, health, row, deck, fizzles,
 // and the Open deck button. Rendering only; the words come from runView.
 
-import { currentRow, firstPassFizzles, REORDER_PHASES } from '../run';
+import { currentRow, deckFizzles, floorCount, playerExtras, REORDER_PHASES } from '../run';
 import { getCharacter } from '../sim';
 import type { App } from './app';
 import { h } from './dom';
@@ -11,7 +11,7 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
   const run = app.run!;
   const character = getCharacter(run.characterId, app.content);
   const health = opts.health ?? run.health;
-  const fizzles = fizzleFlag(firstPassFizzles(run.deck, app.content).length);
+  const fizzles = fizzleFlag(deckFizzles(run, app.content).length);
   const canOpen = (opts.openDeck ?? true) && REORDER_PHASES.includes(run.phase);
   return h(
     'section',
@@ -36,6 +36,20 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
     h(
       'div',
       { class: 'runbar__row' },
+      h('span', { class: 'runbar__k', text: 'Gold' }),
+      h('span', { class: 'runbar__num', text: String(run.gold) }),
+    ),
+    floorCount(app.content) > 1
+      ? h(
+          'div',
+          { class: 'runbar__row' },
+          h('span', { class: 'runbar__k', text: 'Floor' }),
+          h('span', { class: 'runbar__num', text: `${run.floor} of ${floorCount(app.content)}` }),
+        )
+      : null,
+    h(
+      'div',
+      { class: 'runbar__row' },
       h('span', { class: 'runbar__k', text: 'Row' }),
       h('span', { class: 'runbar__num', text: rowLabel(currentRow(run), run.map.rows).replace(/^Row /, '') }),
     ),
@@ -43,7 +57,7 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
       'div',
       { class: 'runbar__deck' },
       fizzles ? h('span', { class: 'flag flag--bad', text: fizzles }) : null,
-      h('span', { class: 'runbar__decktext', text: deckLine(run.deck, app.content) }),
+      h('span', { class: 'runbar__decktext', text: deckLine(run.deck, app.content, playerExtras(run, app.content)) }),
       canOpen
         ? h('button', {
             class: 'btn btn--outline',

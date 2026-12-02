@@ -3,7 +3,7 @@
 
 import {
   bossOf,
-  canRemoveCard,
+  canUpgradeCard,
   currentDraftOffer,
   currentEnemy,
   currentFight,
@@ -14,7 +14,7 @@ import {
   type MapNode,
   type RunState,
 } from '../run';
-import { getCharacter, getEnemy, passLengthMs, type Content } from '../sim';
+import { getCharacter, getEnemy, passLengthMs, type CombatantExtras, type Content, type DeckEntry } from '../sim';
 import { formatSeconds } from './format';
 import { nodeTypeName } from './mapLayout';
 
@@ -31,10 +31,10 @@ export function fizzleFlag(fizzles: number): string | null {
   return `${fizzles} card${fizzles === 1 ? '' : 's'} will fizzle`;
 }
 
-/** "9 cards · 12.4s per pass" (the pass includes the reload). */
-export function deckLine(deck: readonly string[], content: Content): string {
+/** "9 cards · 12.4s per pass" (the pass includes the reload: the player's own when extras are given). */
+export function deckLine(deck: readonly DeckEntry[], content: Content, extras: CombatantExtras = {}): string {
   if (deck.length === 0) return 'No cards yet';
-  return `${deck.length} card${deck.length === 1 ? '' : 's'} · ${formatSeconds(passLengthMs(deck, content))} per pass`;
+  return `${deck.length} card${deck.length === 1 ? '' : 's'} · ${formatSeconds(passLengthMs(deck, extras, content))} per pass`;
 }
 
 /** "41 / 60". */
@@ -68,6 +68,9 @@ export function runBrief(run: RunState, content: Content): RunBrief {
     fight: 'In a fight',
     reward: 'Choosing a reward',
     rest: 'At a rest site',
+    shop: 'At a shop',
+    event: 'At an event',
+    floorCleared: `Floor ${run.floor} cleared`,
     over: run.outcome === 'victory' ? 'Victory' : 'Defeated',
   };
   return {
@@ -115,15 +118,27 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
         heal > 0
           ? `Heal ${heal} health (${healthLine(run.health, run.maxHealth)} to ${healthLine(run.health + heal, run.maxHealth)})`
           : 'You are at full health, so resting would heal nothing';
-      const removeText = canRemoveCard(run)
-        ? 'or remove one card from your deck.'
-        : 'Your deck has only one card, so you cannot remove one.';
+      const upgradeText = canUpgradeCard(run)
+        ? 'or upgrade one card in your deck.'
+        : 'Every card in your deck is already upgraded.';
       return {
         title: `Rest site, row ${node.row}`,
-        text: canRemoveCard(run) ? `${healText}, ${removeText}` : `${healText}. ${removeText}`,
+        text: canUpgradeCard(run) ? `${healText}, ${upgradeText}` : `${healText}. ${upgradeText}`,
         go: 'Go to the rest site',
       };
     }
+    case 'shop':
+      return {
+        title: `Shop, row ${node.row}`,
+        text: `Buy cards or card removal with your gold (${run.gold}).`,
+        go: 'Go to the shop',
+      };
+    case 'event':
+      return {
+        title: `Event, row ${node.row}`,
+        text: 'Something happens here. You choose what to do when you arrive.',
+        go: 'Go to the event',
+      };
   }
 }
 
@@ -177,7 +192,7 @@ export interface RunSummary {
   /** True when the run ended on a draw. */
   draw: boolean;
   health: string;
-  deck: string[];
+  deck: DeckEntry[];
   seed: number;
 }
 

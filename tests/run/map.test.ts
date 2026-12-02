@@ -1,4 +1,4 @@
-// DESIGN.md 5.1 "Map": every rule asserted on thousands of seeds.
+// DESIGN.md 5.1 "Map" (shape) and 5.2 "Map" (node types): every rule asserted on thousands of seeds.
 import { describe, expect, it } from 'vitest';
 import { defaultContent, loadContent } from '../../src/sim';
 import { BOSS_NODE_ID, createRun, generateMap, type MapNode, type RunMap } from '../../src/run';
@@ -6,8 +6,8 @@ import { BOSS_NODE_ID, createRun, generateMap, type MapNode, type RunMap } from 
 const SEEDS = 5000;
 const R = defaultContent.rules.run;
 
-/** Every rule of 5.1's map section; returns the problems found. */
-function mapProblems(map: RunMap): string[] {
+/** Every rule of 5.1's map section (shape) and 5.2's (types); returns the problems found. */
+function mapProblems(map: RunMap, floor = 1): string[] {
   const p: string[] = [];
   const byId = new Map(map.nodes.map((n) => [n.id, n]));
   if (byId.size !== map.nodes.length) p.push('duplicate ids');
@@ -15,6 +15,7 @@ function mapProblems(map: RunMap): string[] {
   if (!boss || boss.type !== 'boss' || boss.row !== 10 || boss.lane !== null || boss.next.length !== 0) p.push('bad boss node');
   if (map.nodes.filter((n) => n.type === 'boss').length !== 1) p.push('not exactly one boss');
   if (map.rows !== 9 || map.lanes !== 4) p.push('shape');
+  if (map.floor !== floor || map.nodes.some((n) => n.floor !== floor)) p.push('floor');
 
   for (let row = 1; row <= 9; row++) {
     const nodes = map.nodes.filter((n) => n.row === row);
@@ -59,21 +60,26 @@ function mapProblems(map: RunMap): string[] {
   const typed = (t: MapNode['type']) => map.nodes.filter((n) => n.type === t);
   if (map.nodes.some((n) => n.row === 1 && n.type !== 'combat')) p.push('row 1 not all combat');
   if (map.nodes.some((n) => n.row === 9 && n.type !== 'rest')) p.push('row 9 not all rest');
+  const allowed = ['combat', 'elite', 'rest', 'event', 'shop', 'boss'];
+  if (map.nodes.some((n) => !allowed.includes(n.type))) p.push('unknown node type');
   if (typed('elite').some((n) => n.row < 4 || n.row > 8)) p.push('elite outside rows 4-8');
   if (typed('rest').some((n) => !((n.row >= 3 && n.row <= 7) || n.row === 9))) p.push('rest outside rows 3-7 and 9');
+  if (typed('shop').some((n) => n.row < 3 || n.row > 8)) p.push('shop outside rows 3-8');
+  if (typed('event').some((n) => n.row < 2 || n.row > 8)) p.push('event outside rows 2-8');
   for (const n of map.nodes) {
     for (const id of n.next) {
       const m = byId.get(id)!;
-      if (n.type === 'elite' && m.type === 'elite') p.push(`elites ${n.id}-${m.id} connected`);
-      if (n.type === 'rest' && m.type === 'rest') p.push(`rests ${n.id}-${m.id} connected`);
+      for (const t of ['elite', 'rest', 'shop'] as const) if (n.type === t && m.type === t) p.push(`${t}s ${n.id}-${m.id} connected`);
     }
   }
   if (typed('elite').length < 2) p.push('fewer than 2 elites');
   if (typed('rest').filter((n) => n.row < 9).length < 2) p.push('fewer than 2 rest sites below row 9');
+  if (typed('event').length < 2) p.push('fewer than 2 events');
+  if (typed('shop').length < 1) p.push('no shop');
   return p;
 }
 
-describe('map generation (DESIGN.md 5.1)', () => {
+describe('map generation (DESIGN.md 5.1, 5.2)', () => {
   it(`satisfies every map rule on ${SEEDS} seeds`, () => {
     const bad: string[] = [];
     for (let seed = 0; seed < SEEDS; seed++) {
@@ -105,23 +111,42 @@ describe('map generation (DESIGN.md 5.1)', () => {
     expect(shapes.size).toBe(50);
   });
 
-  it('uses the weights: types are spread over the allowed rows with combat the most common', () => {
-    const counts = { combat: 0, elite: 0, rest: 0 };
-    const rowsWith = { elite: new Set<number>(), rest: new Set<number>() };
+  it('uses the weights: types are spread over the allowed rows, combat the most common, then events', () => {
+    const counts = { combat: 0, elite: 0, rest: 0, event: 0, shop: 0 };
+    const rowsWith = { elite: new Set<number>(), rest: new Set<number>(), event: new Set<number>(), shop: new Set<number>() };
     for (let seed = 0; seed < 1000; seed++) {
       for (const n of generateMap(seed).nodes) {
-        if (n.row < 2 || n.row > 8) continue;
-        if (n.type === 'combat' || n.type === 'elite' || n.type === 'rest') counts[n.type]++;
-        if (n.type === 'elite' || n.type === 'rest') rowsWith[n.type].add(n.row);
+        if (n.row < 2 || n.row > 8 || n.type === 'boss') continue;
+        counts[n.type]++;
+        if (n.type !== 'combat') rowsWith[n.type].add(n.row);
       }
     }
     expect([...rowsWith.elite].sort()).toEqual([4, 5, 6, 7, 8]);
     expect([...rowsWith.rest].sort()).toEqual([3, 4, 5, 6, 7]);
-    expect(counts.combat).toBeGreaterThan(counts.elite * 2);
-    expect(counts.combat).toBeGreaterThan(counts.rest * 2);
-    // Averages per map (rows 2-8): about 3 elites and 3 rest sites.
-    expect(counts.elite / 1000).toBeGreaterThan(2);
-    expect(counts.rest / 1000).toBeGreaterThan(2);
+    expect([...rowsWith.shop].sort()).toEqual([3, 4, 5, 6, 7, 8]);
+    expect([...rowsWith.event].sort()).toEqual([2, 3, 4, 5, 6, 7, 8]);
+    expect(counts.combat).toBeGreaterThan(counts.event * 1.5);
+    expect(counts.event).toBeGreaterThan(counts.elite);
+    expect(counts.event).toBeGreaterThan(counts.rest);
+    expect(counts.rest).toBeGreaterThan(counts.shop);
+    // Averages per map (rows 2-8), at or a little above the minimums.
+    expect(counts.elite / 1000).toBeGreaterThanOrEqual(2);
+    expect(counts.rest / 1000).toBeGreaterThanOrEqual(2);
+    expect(counts.event / 1000).toBeGreaterThan(3);
+    expect(counts.shop / 1000).toBeGreaterThanOrEqual(1);
+  });
+
+  it('each floor has its own map from its own stream, satisfying every rule', () => {
+    for (let seed = 0; seed < 1000; seed++) {
+      for (const floor of [2, 3]) {
+        const m = generateMap(seed, defaultContent, floor);
+        expect(mapProblems(m, floor)).toEqual([]);
+      }
+    }
+    expect(generateMap(5, defaultContent, 1)).toEqual(generateMap(5));
+    expect(JSON.stringify(generateMap(5, defaultContent, 2).nodes.map((n) => [n.id, n.type, n.next]))).not.toBe(
+      JSON.stringify(generateMap(5).nodes.map((n) => [n.id, n.type, n.next])),
+    );
   });
 
   it('a run’s map depends only on the seed (not the character or anything chosen later)', () => {
@@ -143,6 +168,8 @@ describe('map generation (DESIGN.md 5.1)', () => {
           maxNodesPerRow: 5,
           eliteRows: { from: 3, to: 5 },
           restRows: { from: 2, to: 4 },
+          shopRows: { from: 3, to: 5 },
+          eventRows: { from: 2, to: 5 },
           tierRows: { early: { from: 1, to: 2 }, middle: { from: 3, to: 4 }, late: { from: 5, to: 5 } },
         },
       },

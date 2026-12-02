@@ -441,6 +441,28 @@ describe('validation', () => {
     reject((c) => delete c.rules.run, /rules.run/);
   });
 
+  it('rejects bad Stage 3 run rules and enemy floors (DESIGN.md 5.2)', () => {
+    reject((c) => (c.rules.run.floors = 0), /rules.run.floors/);
+    reject((c) => (c.rules.run.floors = 5), /rules.run.floors/);
+    reject((c) => delete c.rules.run.nodeWeights.shop, /nodeWeights/);
+    reject((c) => (c.rules.run.nodeWeights.portal = 3), /unknown field "portal"/);
+    reject((c) => (c.rules.run.shopRows = { from: 1, to: 8 }), /shopRows/);
+    reject((c) => (c.rules.run.eventRows = { from: 2, to: 9 }), /eventRows/);
+    reject((c) => (c.rules.run.minShops = -1), /minShops/);
+    reject((c) => (c.rules.run.gold.elite = { min: 50, max: 40 }), /gold.elite/);
+    reject((c) => delete c.rules.run.gold.boss, /gold.boss/);
+    reject((c) => (c.rules.run.startingGold = -5), /startingGold/);
+    reject((c) => (c.rules.run.shop.prices.rare = 'lots'), /shop.prices/);
+    reject((c) => (c.rules.run.shop.removalPriceStep = -1), /removalPriceStep/);
+    reject((c) => (c.rules.run.shop.rarityWeights = { common: 0, uncommon: 0, rare: 0 }), /shop.rarityWeights/);
+    reject((c) => (c.enemies[0].floor = 0), /enemies\[0\].floor/);
+    reject((c) => (c.enemies[0].floor = 1.5), /enemies\[0\].floor/);
+    // Each floor needs its own roster.
+    reject((c) => (c.rules.run.floors = 2), /need at least 2 normal enemies in tier "early" on floor 2/);
+    reject((c) => c.enemies.filter((e: { kind: string }) => e.kind === 'boss').forEach((e: { floor?: number }) => (e.floor = 2)), /at least 1 boss/);
+    expect(() => loadContent({ ...base(), enemies: base().enemies.map((e: object) => ({ ...e, floor: 1 })) })).not.toThrow();
+  });
+
   it('validateDeck: non-empty, known ids, and owned by the character or neutral', () => {
     expect(validateDeck(['quick-jab', 'strike'], 'kessa').ok).toBe(true);
     expect(validateDeck([]).ok).toBe(false);

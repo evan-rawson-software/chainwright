@@ -31,7 +31,7 @@ export function renderAfterFight(root: HTMLElement, app: App): void {
         })
       : h('button', {
           class: 'btn btn--primary btn--big',
-          text: 'See the run summary',
+          text: run.phase === 'over' ? 'See the run summary' : 'Continue',
           attrs: { type: 'button' },
           on: { click: () => app.go() },
         });

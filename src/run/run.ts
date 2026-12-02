@@ -1,123 +1,88 @@
-// The one-floor run (DESIGN.md 5.1) as plain state and pure transitions.
+// The run (DESIGN.md 5.1 and 5.2) as plain state and pure transitions.
 
 import {
-  createRng,
   defaultContent,
   draftOffers,
-  enemyCombatant,
   forecastPass,
-  generateOfferWith,
   getCharacter,
   getEnemy,
-  nextInt,
-  nextU32,
-  simulateBattle,
-  stateAt,
+  instanceErrors,
+  instanceKey,
+  isUpgraded,
+  normalizeInstance,
+  resolveCard,
+  upgradeInstance,
   type BattleResult,
   type CharacterId,
+  type CombatantExtras,
   type Content,
+  type DeckEntry,
   type EnemyDef,
+  type ResolvedCard,
 } from '../sim';
+import { RunError } from './errors';
+import {
+  chooseEventOption,
+  continueEvent,
+  enterEvent,
+  leaveEvent,
+  pickEventCard,
+  remapEventTargets,
+  takeEventCard,
+} from './eventEngine';
+import { eventsOf } from './events';
+import { battleOf, playerExtras, recordFight } from './fights';
 import { findNode, generateMap } from './map';
-import { nodeKey, RUN_STREAM } from './streams';
-import type {
-  FightNodeType,
-  FightRecord,
-  MapNode,
-  RunAction,
-  RunPhase,
-  RunState,
-} from './types';
+import {
+  chooseBoss,
+  chooseEnemy,
+  chooseEventEnemy,
+  fightGoldFor,
+  fightKindOf,
+  rewardOfferForKind,
+  shopStockFor,
+} from './seeded';
+import { buyCard, buyRemoval, leaveShop } from './shop';
+import type { FightRecord, MapNode, RunAction, RunPhase, RunState } from './types';
 
-/** An illegal action, or a call that does not fit the run's current state. */
-export class RunError extends Error {
-  readonly action: string;
-  constructor(action: string, message: string) {
-    super(`${action}: ${message}`);
-    this.name = 'RunError';
-    this.action = action;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Seeded choices, each a pure function of the seed and the node (plus the previous enemy)
-// ---------------------------------------------------------------------------
-
-/** The floor's boss: one of the bosses, chosen from the seed alone. */
-export function chooseBoss(seed: number, content: Content = defaultContent): EnemyDef {
-  const bosses = content.enemies.filter((e) => e.kind === 'boss');
-  return bosses[nextInt(createRng(seed, RUN_STREAM.boss), bosses.length)]!;
-}
-
-/** Which normal-enemy tier a row draws from (rules.run.tierRows). */
-export function tierForRow(row: number, content: Content = defaultContent) {
-  const tr = content.rules.run.tierRows;
-  for (const t of ['early', 'middle', 'late'] as const) if (row >= tr[t].from && row <= tr[t].to) return t;
-  throw new RunError('tierForRow', `row ${row} is in no tier`);
-}
-
-/**
- * The enemy a fight node holds: the boss for the boss node; otherwise drawn from the node's pool
- * (elites, or the row's tier) excluding the previous fight's enemy, from the seed and the node.
- */
-export function chooseEnemy(
-  seed: number,
-  node: MapNode,
-  bossId: string,
-  previousEnemyId: string | null,
-  content: Content = defaultContent,
-): EnemyDef {
-  if (node.type === 'boss') return getEnemy(bossId, content);
-  if (node.type === 'rest') throw new RunError('chooseEnemy', `node ${node.id} is a rest site`);
-  const tier = node.type === 'combat' ? tierForRow(node.row, content) : null;
-  const pool = content.enemies.filter((e) =>
-    node.type === 'elite' ? e.kind === 'elite' : e.kind === 'normal' && e.tier === tier,
-  );
-  const candidates = pool.filter((e) => e.id !== previousEnemyId);
-  return candidates[nextInt(createRng(seed, RUN_STREAM.enemy + nodeKey(node)), candidates.length)]!;
-}
-
-/** The reward offer after winning at a node: fixed by the seed and the node. */
-export function rewardOfferFor(
-  seed: number,
-  characterId: CharacterId,
-  node: MapNode,
-  content: Content = defaultContent,
-): string[] {
-  if (node.type === 'rest') throw new RunError('rewardOfferFor', `node ${node.id} is a rest site`);
-  const weights = content.rules.run.rewardRarityWeights[node.type];
-  return generateOfferWith(createRng(seed, RUN_STREAM.reward + nodeKey(node)), characterId, weights, content);
-}
-
-/** The seed passed to simulateBattle for a node's fight. */
-export function battleSeedFor(seed: number, node: MapNode): number {
-  return nextU32(createRng(seed, RUN_STREAM.battle + nodeKey(node)));
-}
+export { RunError };
 
 // ---------------------------------------------------------------------------
 // Starting a run
 // ---------------------------------------------------------------------------
 
-/** A new run in the "draft" phase, at full health with an empty deck. */
+/** A new run in the "draft" phase, at full health with an empty deck, on floor 1. */
 export function createRun(seed: number, characterId: CharacterId, content: Content = defaultContent): RunState {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
     throw new RunError('createRun', 'seed must be an unsigned 32-bit integer');
   }
   if (!content.characterById.has(characterId)) throw new RunError('createRun', `unknown character "${characterId}"`);
+  eventsOf(content); // the events must be valid for this content
   const character = getCharacter(characterId, content);
+  const floors = content.rules.run.floors;
+  const bossIds = Array.from({ length: floors }, (_, i) => chooseBoss(seed, content, i + 1).id);
   return {
     seed,
     characterId,
     maxHealth: character.startingHealth,
     health: character.startingHealth,
+    gold: content.rules.run.startingGold,
+    bonus: {},
+    reloadMs: content.rules.reloadMs,
     deck: [],
     phase: 'draft',
-    map: generateMap(seed, content),
-    bossId: chooseBoss(seed, content).id,
+    floor: 1,
+    map: generateMap(seed, content, 1),
+    bossId: bossIds[0]!,
+    bossIds,
     draftOffers: draftOffers(seed, characterId, undefined, content),
     path: [],
     history: [],
     reward: null,
+    shop: null,
+    event: null,
+    seenEvents: [],
+    removalsBought: 0,
     outcome: null,
     actions: [],
   };
@@ -133,18 +98,18 @@ export function getNode(state: RunState, id: string): MapNode {
   return n;
 }
 
-/** The node the player is at (last of the path), or null before the first choice. */
+/** The node the player is at on this floor (last of the path), or null before the floor's first choice. */
 export function currentNode(state: RunState): MapNode | null {
   const id = state.path[state.path.length - 1];
   return id === undefined ? null : getNode(state, id);
 }
 
-/** Row of the current node (0 before the first node; rows + 1 at the boss). */
+/** Row of the current node on this floor (0 before the first node; rows + 1 at the boss). */
 export function currentRow(state: RunState): number {
   return currentNode(state)?.row ?? 0;
 }
 
-/** Node ids the player may choose now: row 1 at the start, then the current node's connections. Empty outside "map". */
+/** Node ids the player may choose now: row 1 at the start of a floor, then the current node's connections. Empty outside "map". */
 export function selectableNodes(state: RunState): string[] {
   if (state.phase !== 'map') return [];
   const cur = currentNode(state);
@@ -157,40 +122,44 @@ export function currentDraftOffer(state: RunState): string[] | null {
   return state.phase === 'draft' ? (state.draftOffers[state.deck.length] ?? null) : null;
 }
 
+/** The current floor's boss. */
 export function bossOf(state: RunState, content: Content = defaultContent): EnemyDef {
   return getEnemy(state.bossId, content);
 }
 
+/** The number of floors in a run (rules.run.floors). */
+export function floorCount(content: Content = defaultContent): number {
+  return content.rules.run.floors;
+}
+
+/** A floor's boss (1-based floor). */
+export function bossForFloor(state: RunState, floor: number, content: Content = defaultContent): EnemyDef {
+  const id = state.bossIds[floor - 1];
+  if (id === undefined) throw new RunError('bossForFloor', `no floor ${floor}`);
+  return getEnemy(id, content);
+}
+
+/** In "floorCleared": the next floor's number and boss. null otherwise. */
+export function nextFloorInfo(state: RunState, content: Content = defaultContent): { floor: number; boss: EnemyDef } | null {
+  if (state.phase !== 'floorCleared') return null;
+  return { floor: state.floor + 1, boss: bossForFloor(state, state.floor + 1, content) };
+}
+
 /**
  * The fight being shown or just finished: during "fight" and "reward", and in "over" when the run
- * ended on a fight (always, in Stage 2). null otherwise.
+ * ended on a fight at the current node. null otherwise.
  */
 export function currentFight(state: RunState): FightRecord | null {
   if (state.phase !== 'fight' && state.phase !== 'reward' && state.phase !== 'over') return null;
   const last = state.history[state.history.length - 1];
   if (!last) return null;
-  if (state.phase === 'over' && last.nodeId !== state.path[state.path.length - 1]) return null;
+  if (state.phase === 'over' && (last.nodeId !== state.path[state.path.length - 1] || last.floor !== state.floor)) return null;
   return last;
 }
 
 export function currentEnemy(state: RunState, content: Content = defaultContent): EnemyDef | null {
   const f = currentFight(state);
   return f ? getEnemy(f.enemyId, content) : null;
-}
-
-const battleCache = new WeakMap<FightRecord, BattleResult>();
-
-/**
- * The full BattleResult of a recorded fight, for replaying with stateAt. The outcome stored in the
- * record (winner, healthAfter) is what the run uses; this re-runs the deterministic simulation from
- * the record (cached per record), so the save stays small.
- */
-export function battleOf(record: FightRecord, content: Content = defaultContent): BattleResult {
-  const hit = battleCache.get(record);
-  if (hit) return hit;
-  const r = simulateFight(record.deck, record.healthBefore, record.maxHealth, getEnemy(record.enemyId, content), record.battleSeed, content);
-  battleCache.set(record, r);
-  return r;
 }
 
 /** The BattleResult of currentFight, or null. */
@@ -205,21 +174,48 @@ export function restHealAmount(state: RunState, content: Content = defaultConten
   return Math.max(0, Math.min(want, state.maxHealth - state.health));
 }
 
-/** Whether a rest site may remove a card (the deck never goes below 1 card). */
-export function canRemoveCard(state: RunState): boolean {
-  return state.deck.length > 1;
+/** Deck slots whose card is not yet upgraded (what a rest site may upgrade). */
+export function upgradeableSlots(state: RunState): number[] {
+  return state.deck.flatMap((e, i) => (isUpgraded(e) ? [] : [i]));
 }
 
-/** Slots of a deck whose card fizzles on its first pass (forecastPass). Empty for an empty deck. */
-export function firstPassFizzles(deck: readonly string[], content: Content = defaultContent): number[] {
+/** Whether a rest site may upgrade a card (some card is not yet upgraded). */
+export function canUpgradeCard(state: RunState): boolean {
+  return upgradeableSlots(state).length > 0;
+}
+
+/** A card before and after its upgrade (for the rest site and event choices). Throws if already upgraded. */
+export function upgradePreview(entry: DeckEntry, content: Content = defaultContent): { before: ResolvedCard; after: ResolvedCard } {
+  return { before: resolveCard(entry, content), after: resolveCard(upgradeInstance(entry, content), content) };
+}
+
+/** Split the optional (extras, content) arguments. */
+function extrasArgs(a: CombatantExtras | Content | undefined, b: Content | undefined): { extras: CombatantExtras; content: Content } {
+  if (a !== undefined && 'cardById' in a) return { extras: {}, content: a };
+  return { extras: a ?? {}, content: b ?? defaultContent };
+}
+
+/**
+ * Slots of a deck whose card fizzles on its first pass (forecastPass), with the player's extras
+ * when given (deckFizzles passes the run's own). Empty for an empty deck.
+ */
+export function firstPassFizzles(deck: readonly DeckEntry[], content?: Content): number[];
+export function firstPassFizzles(deck: readonly DeckEntry[], extras: CombatantExtras, content?: Content): number[];
+export function firstPassFizzles(deck: readonly DeckEntry[], a?: CombatantExtras | Content, b?: Content): number[] {
+  const { extras, content } = extrasArgs(a, b);
   if (deck.length === 0) return [];
-  return forecastPass(deck, content)
+  return forecastPass(deck, extras, content)
     .cards.filter((c) => c.fizzles)
     .map((c) => c.slot);
 }
 
+/** firstPassFizzles of the run's deck with the player's real extras (starting bonus, reload). */
+export function deckFizzles(state: RunState, content: Content = defaultContent): number[] {
+  return firstPassFizzles(state.deck, playerExtras(state, content), content);
+}
+
 /** The phases in which the deck may be reordered ("between fights"). */
-export const REORDER_PHASES: readonly RunPhase[] = ['draft', 'map', 'encounter', 'reward', 'rest'];
+export const REORDER_PHASES: readonly RunPhase[] = ['draft', 'map', 'encounter', 'reward', 'rest', 'shop', 'event', 'floorCleared'];
 
 /** The fights won so far. */
 export function fightsWon(state: RunState): number {
@@ -227,7 +223,7 @@ export function fightsWon(state: RunState): number {
 }
 
 /** A copy of deck with the card at `from` moved to `to` (for building a reorderDeck action). */
-export function moveCard(deck: readonly string[], from: number, to: number): string[] {
+export function moveCard<T extends DeckEntry>(deck: readonly T[], from: number, to: number): T[] {
   const out = [...deck];
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= out.length || to >= out.length) {
     throw new RunError('moveCard', `slots must be in 0..${out.length - 1}`);
@@ -240,44 +236,6 @@ export function moveCard(deck: readonly string[], from: number, to: number): str
 // ---------------------------------------------------------------------------
 // Transitions
 // ---------------------------------------------------------------------------
-
-function simulateFight(
-  deck: readonly string[],
-  health: number,
-  maxHealth: number,
-  enemy: EnemyDef,
-  battleSeed: number,
-  content: Content,
-): BattleResult {
-  return simulateBattle(
-    { seed: battleSeed, a: { deck: [...deck], health, maxHealth }, b: enemyCombatant(enemy) },
-    content,
-  );
-}
-
-/** Run a fight and record it. */
-function recordFight(state: RunState, node: MapNode, previousEnemyId: string | null, content: Content): { record: FightRecord; result: BattleResult } {
-  const enemy = chooseEnemy(state.seed, node, state.bossId, previousEnemyId, content);
-  const battleSeed = battleSeedFor(state.seed, node);
-  const result = simulateFight(state.deck, state.health, state.maxHealth, enemy, battleSeed, content);
-  const finalHealth = stateAt(result, result.endMs, content).a.health;
-  const record: FightRecord = {
-    nodeId: node.id,
-    row: node.row,
-    nodeType: node.type as FightNodeType,
-    enemyId: enemy.id,
-    deck: [...state.deck],
-    battleSeed,
-    healthBefore: state.health,
-    maxHealth: state.maxHealth,
-    // A win in a double knockout can leave the player at 0 or below (DESIGN.md 2.7): the fight is
-    // still won, and the player carries on at 1 health. A loss or draw records 0 at the lowest.
-    healthAfter: result.winner === 'a' ? Math.max(1, finalHealth) : Math.max(0, finalHealth),
-    winner: result.winner,
-    endMs: result.endMs,
-  };
-  return { record, result };
-}
 
 function need(state: RunState, action: RunAction, phase: RunPhase): void {
   if (state.phase !== phase) {
@@ -300,7 +258,7 @@ function needIndex(action: RunAction, index: unknown, length: number, what: stri
  */
 export function applyAction(state: RunState, action: RunAction, content: Content = defaultContent): RunState {
   const next = transition(state, action, content);
-  const logged = copyAction(action);
+  const logged = copyAction(action, next);
   const last = state.actions[state.actions.length - 1];
   const actions =
     logged.type === 'reorderDeck' && last?.type === 'reorderDeck'
@@ -309,20 +267,86 @@ export function applyAction(state: RunState, action: RunAction, content: Content
   return { ...next, actions };
 }
 
-/** A plain copy of a (legal) action with only its own fields. */
-function copyAction(a: RunAction): RunAction {
+/** A plain copy of a (legal) action with only its own fields; a reorder logs the deck as stored. */
+function copyAction(a: RunAction, next: RunState): RunAction {
   switch (a.type) {
     case 'draftPick':
     case 'takeReward':
-    case 'restRemove':
+    case 'restUpgrade':
+    case 'buyCard':
+    case 'buyRemoval':
+    case 'chooseEventOption':
+    case 'pickEventCard':
+    case 'takeEventCard':
       return { type: a.type, index: a.index };
     case 'chooseNode':
       return { type: a.type, nodeId: a.nodeId };
     case 'reorderDeck':
-      return { type: a.type, deck: [...a.deck] };
+      return { type: a.type, deck: next.deck.map((e) => (typeof e === 'string' ? e : { ...e })) };
     default:
       return { type: a.type };
   }
+}
+
+/** Start the pending fight: a fight node's (encounter) or an event's. */
+function startFight(state: RunState, action: RunAction, content: Content): RunState {
+  const node = currentNode(state)!;
+  const prev = state.history[state.history.length - 1]?.enemyId ?? null;
+  if (state.phase === 'encounter') {
+    const kind = fightKindOf(node)!;
+    const record = recordFight(
+      state,
+      node,
+      {
+        kind,
+        enemy: chooseEnemy(state.seed, node, state.bossId, prev, content),
+        enemyBonus: null,
+        eventId: null,
+        gold: fightGoldFor(state.seed, node, kind, content),
+        cardReward: true,
+      },
+      content,
+    );
+    return { ...state, history: [...state.history, record], phase: 'fight' };
+  }
+  if (state.phase === 'event' && state.event?.step?.kind === 'fight') {
+    const ev = state.event;
+    const f = state.event.step.effect;
+    const kind = f.kind === 'normal' ? 'combat' : 'elite';
+    const record = recordFight(
+      state,
+      node,
+      {
+        kind,
+        enemy: chooseEventEnemy(state.seed, node, f.kind, prev, content),
+        enemyBonus: f.enemyBonus ?? null,
+        eventId: ev.eventId,
+        gold: f.standardRewards ? fightGoldFor(state.seed, node, kind, content) : 0,
+        cardReward: f.standardRewards,
+      },
+      content,
+    );
+    return {
+      ...state,
+      history: [...state.history, record],
+      phase: 'fight',
+      event: { ...ev, step: null, queue: [...(f.onWin ?? []), ...ev.queue] },
+    };
+  }
+  throw new RunError(
+    action.type,
+    state.phase === 'event'
+      ? 'the event has no fight waiting'
+      : `only allowed in the "encounter" phase or at an event's fight (the run is in "${state.phase}")`,
+  );
+}
+
+/** After a reward (taken or skipped) or a won fight without one: where the run goes next. */
+function afterWin(state: RunState, nodeId: string, content: Content): RunState {
+  if (state.event && state.event.nodeId === nodeId) return continueEvent(state, content);
+  if (getNode(state, nodeId).type !== 'boss') return { ...state, phase: 'map' };
+  if (state.floor >= content.rules.run.floors) return { ...state, phase: 'over', outcome: 'victory' };
+  return { ...state, health: state.maxHealth, phase: 'floorCleared' };
 }
 
 function transition(state: RunState, action: RunAction, content: Content): RunState {
@@ -341,28 +365,45 @@ function transition(state: RunState, action: RunAction, content: Content): RunSt
         throw new RunError(action.type, `node "${String(action.nodeId)}" is not selectable now (selectable: ${selectableNodes(state).join(', ')})`);
       }
       const node = getNode(state, action.nodeId);
-      return { ...state, path: [...state.path, node.id], phase: node.type === 'rest' ? 'rest' : 'encounter' };
+      const moved: RunState = { ...state, path: [...state.path, node.id] };
+      switch (node.type) {
+        case 'rest':
+          return { ...moved, phase: 'rest' };
+        case 'shop':
+          return {
+            ...moved,
+            phase: 'shop',
+            shop: { nodeId: node.id, items: shopStockFor(state.seed, state.characterId, node, content), removalBought: false },
+          };
+        case 'event':
+          return enterEvent(moved, node, content);
+        default:
+          return { ...moved, phase: 'encounter' };
+      }
     }
 
-    case 'startFight': {
-      need(state, action, 'encounter');
-      const node = currentNode(state)!;
-      const prev = state.history[state.history.length - 1]?.enemyId ?? null;
-      const { record } = recordFight(state, node, prev, content);
-      return { ...state, history: [...state.history, record], phase: 'fight' };
-    }
+    case 'startFight':
+      return startFight(state, action, content);
 
     case 'finishFight': {
       need(state, action, 'fight');
       const f = state.history[state.history.length - 1]!;
-      if (f.winner !== 'a') return { ...state, health: f.healthAfter, phase: 'over', outcome: 'defeat' };
-      const node = getNode(state, f.nodeId);
-      return {
-        ...state,
-        health: f.healthAfter,
-        phase: 'reward',
-        reward: { nodeId: node.id, offer: rewardOfferFor(state.seed, state.characterId, node, content) },
-      };
+      const won = f.winner === 'a';
+      let s: RunState = { ...state, health: f.healthAfter };
+      if (s.event && f.eventId !== null) {
+        s = { ...s, event: { ...s.event, log: [...s.event.log, { kind: 'fight', won, enemyId: f.enemyId }] } };
+      }
+      if (!won) return { ...s, phase: 'over', outcome: 'defeat' };
+      s = { ...s, gold: s.gold + f.gold };
+      if (f.cardReward) {
+        const node = getNode(state, f.nodeId);
+        return {
+          ...s,
+          phase: 'reward',
+          reward: { nodeId: node.id, offer: rewardOfferForKind(state.seed, state.characterId, node, f.nodeType, content), gold: f.gold },
+        };
+      }
+      return afterWin(s, f.nodeId, content);
     }
 
     case 'takeReward':
@@ -374,10 +415,7 @@ function transition(state: RunState, action: RunAction, content: Content): RunSt
         const i = needIndex(action, action.index, reward.offer.length, 'index');
         deck = [...deck, reward.offer[i]!];
       }
-      const atBoss = getNode(state, reward.nodeId).type === 'boss';
-      return atBoss
-        ? { ...state, deck, reward: null, phase: 'over', outcome: 'victory' }
-        : { ...state, deck, reward: null, phase: 'map' };
+      return afterWin({ ...state, deck, reward: null }, reward.nodeId, content);
     }
 
     case 'restHeal': {
@@ -385,11 +423,42 @@ function transition(state: RunState, action: RunAction, content: Content): RunSt
       return { ...state, health: state.health + restHealAmount(state, content), phase: 'map' };
     }
 
-    case 'restRemove': {
+    case 'restUpgrade': {
       need(state, action, 'rest');
-      if (!canRemoveCard(state)) throw new RunError(action.type, 'the deck can never go below 1 card');
       const i = needIndex(action, action.index, state.deck.length, 'index');
-      return { ...state, deck: state.deck.filter((_, j) => j !== i), phase: 'map' };
+      if (isUpgraded(state.deck[i]!)) throw new RunError(action.type, `the card at slot ${i} is already upgraded`);
+      const deck = [...state.deck];
+      deck[i] = upgradeInstance(deck[i]!, content);
+      return { ...state, deck, phase: 'map' };
+    }
+
+    case 'buyCard':
+      return buyCard(state, action.index, content);
+    case 'buyRemoval':
+      return buyRemoval(state, action.index, content);
+    case 'leaveShop':
+      return leaveShop(state);
+
+    case 'chooseEventOption':
+      return chooseEventOption(state, action.index, content);
+    case 'pickEventCard':
+      return pickEventCard(state, action.index, content);
+    case 'takeEventCard':
+      return takeEventCard(state, action.index, content);
+    case 'leaveEvent':
+      return leaveEvent(state);
+
+    case 'nextFloor': {
+      need(state, action, 'floorCleared');
+      const floor = state.floor + 1;
+      return {
+        ...state,
+        floor,
+        map: generateMap(state.seed, content, floor),
+        bossId: state.bossIds[floor - 1]!,
+        path: [],
+        phase: 'map',
+      };
     }
 
     case 'reorderDeck': {
@@ -397,10 +466,12 @@ function transition(state: RunState, action: RunAction, content: Content): RunSt
         throw new RunError(action.type, `the deck can only be reordered between fights (the run is in "${state.phase}")`);
       }
       const next = action.deck;
-      if (!Array.isArray(next) || !sameCards(next, state.deck)) {
+      if (!Array.isArray(next) || next.some((e) => instanceErrors(e, 'card', content).length > 0) || !sameCards(next, state.deck)) {
         throw new RunError(action.type, 'the new order must contain exactly the same cards as the deck');
       }
-      return { ...state, deck: [...next] };
+      const deck = next.map((e) => normalizeInstance(e, content));
+      const event = state.event ? remapEventTargets(state, deck, instanceKey) : null;
+      return { ...state, deck, event };
     }
 
     default: {
@@ -424,14 +495,16 @@ export function tryApplyAction(
   }
 }
 
-function sameCards(a: readonly unknown[], b: readonly string[]): boolean {
+/** Same multiset of instances (same card, upgrade and duration change). */
+function sameCards(a: readonly DeckEntry[], b: readonly DeckEntry[]): boolean {
   if (a.length !== b.length) return false;
-  const count = new Map<unknown, number>();
-  for (const x of b) count.set(x, (count.get(x) ?? 0) + 1);
+  const count = new Map<string, number>();
+  for (const x of b) count.set(instanceKey(x), (count.get(instanceKey(x)) ?? 0) + 1);
   for (const x of a) {
-    const c = count.get(x) ?? 0;
+    const k = instanceKey(x);
+    const c = count.get(k) ?? 0;
     if (c === 0) return false;
-    count.set(x, c - 1);
+    count.set(k, c - 1);
   }
   return true;
 }

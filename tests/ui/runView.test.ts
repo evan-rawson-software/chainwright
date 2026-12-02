@@ -7,6 +7,7 @@ import {
   getNode,
   restHealAmount,
   selectableNodes,
+  upgradeableSlots,
   type RunState,
 } from '../../src/run';
 import { defaultContent, passLengthMs } from '../../src/sim';
@@ -92,10 +93,10 @@ describe('describeNode', () => {
     const hurt: RunState = { ...atMap, health: 20 };
     const heal = restHealAmount(hurt, WEAK);
     expect(heal).toBeGreaterThan(0);
-    expect(describeNode(hurt, rest, WEAK).text).toBe(`Heal ${heal} health (20 / 60 to ${20 + heal} / 60), or remove one card from your deck.`);
+    expect(describeNode(hurt, rest, WEAK).text).toBe(`Heal ${heal} health (20 / 60 to ${20 + heal} / 60), or upgrade one card in your deck.`);
     expect(describeNode(atMap, rest, WEAK).text).toMatch(/^You are at full health/);
-    const oneCard: RunState = { ...hurt, deck: [hurt.deck[0]!] };
-    expect(describeNode(oneCard, rest, WEAK).text).toMatch(/cannot remove one\.$/);
+    const allUp: RunState = { ...hurt, deck: [{ cardId: 'strike', upgraded: true }] };
+    expect(describeNode(allUp, rest, WEAK).text).toMatch(/already upgraded\.$/);
     expect(describeNode(hurt, rest, WEAK).go).toBe('Go to the rest site');
   });
 });
@@ -123,7 +124,7 @@ describe('fightOutcome', () => {
 
 describe('runSummary', () => {
   it('a victory: the boss reached, every fight won, no enemy ended it', () => {
-    const { state } = playRun(11, 'kessa', WEAK, { path: restFirst, rest: (s) => (s.deck.length > 3 ? 0 : 'heal') });
+    const { state } = playRun(11, 'kessa', WEAK, { path: restFirst, rest: (s) => (upgradeableSlots(s)[0] ?? 'heal') });
     const s = runSummary(state, WEAK);
     expect(s).toMatchObject({ victory: true, verdict: 'Victory', reached: 'The boss', endedBy: null, draw: false, seed: 11, character: 'Kessa' });
     expect(s.fightsWon).toBe(state.history.length);

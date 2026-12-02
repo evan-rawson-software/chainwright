@@ -4,6 +4,7 @@
 export type * from './types';
 export {
   ContentError,
+  MAX_FLOORS,
   bonusErrors,
   cardPool,
   defaultContent,

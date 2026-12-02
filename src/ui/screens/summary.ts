@@ -1,7 +1,7 @@
 // Run summary: victory or defeat, how far the run got, the fights won, what ended it, the final
 // deck, the seed, and a new run.
 
-import { getCard } from '../../sim';
+import { resolveCard } from '../../sim';
 import type { App } from '../app';
 import { h } from '../dom';
 import { seedHref } from '../seed';
@@ -40,7 +40,7 @@ export function renderSummary(root: HTMLElement, app: App): void {
         { class: 'result__enemy' },
         h('h2', { class: 'eyebrow', text: `Final deck · ${s.deck.length} card${s.deck.length === 1 ? '' : 's'}` }),
         deckSoFar(s.deck, app, [], 'Final deck'),
-        h('p', { class: 'muted small', text: s.deck.map((id) => getCard(id, app.content).name).join(', ') }),
+        h('p', { class: 'muted small', text: s.deck.map((e) => resolveCard(e, app.content).name).join(', ') }),
       ),
       h(
         'div',

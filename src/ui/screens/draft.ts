@@ -1,7 +1,7 @@
 // Opening draft: pick one card of three for each of the run's opening offers, with the deck so far.
 
 import { currentDraftOffer } from '../../run';
-import { getCard, getCharacter } from '../../sim';
+import { getCard, getCharacter, resolveCard, type DeckEntry } from '../../sim';
 import type { App } from '../app';
 import { fullCard, tile } from '../cards';
 import { h } from '../dom';
@@ -17,7 +17,7 @@ const MIN_TILE_PX = 44;
  * `fizzleSlots` are marked as fizzling on the first pass.
  */
 export function deckSoFar(
-  cards: readonly string[],
+  cards: readonly DeckEntry[],
   app: App,
   slots: string[] = [],
   label = 'Your deck so far',
@@ -26,8 +26,8 @@ export function deckSoFar(
   return h(
     'div',
     { class: 'draftdeck', attrs: { role: 'list', 'aria-label': label } },
-    ...cards.map((id, slot) => {
-      const card = getCard(id, app.content);
+    ...cards.map((entry, slot) => {
+      const card = resolveCard(entry, app.content);
       const t = tile(card, { static: true });
       const w = Math.max(MIN_TILE_PX, Math.round(card.durationMs * DRAFT_PX_PER_MS));
       t.setWidth(0, w);
@@ -79,11 +79,11 @@ export function renderDraft(root: HTMLElement, app: App): void {
     count.textContent = `Pick ${n + 1} of ${total}`;
     offerWrap.replaceChildren(
       ...offer.map((id, index) => {
-        const card = getCard(id, content);
+        const card = resolveCard(id, content);
         return fullCard(card, { action: { label: `Take ${card.name}`, onClick: () => take(index) } });
       }),
     );
-    const durMs = run.deck.reduce((s, id) => s + getCard(id, content).durationMs, 0);
+    const durMs = run.deck.reduce((s, id) => s + resolveCard(id, content).durationMs, 0);
     deckInfo.textContent = n === 0 ? 'No cards yet' : `${n} card${n === 1 ? '' : 's'} · ${formatSeconds(durMs)} per pass before the reload`;
     deckWrap.replaceChildren(
       deckSoFar(

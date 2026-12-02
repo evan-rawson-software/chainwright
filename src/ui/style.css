@@ -1654,6 +1654,16 @@ a {
   --n-edge: #6fdcc0;
   --n-text: #9febd3;
 }
+.mapnode--event {
+  --n-bg: #2a2140;
+  --n-edge: #b89cff;
+  --n-text: #d9ccff;
+}
+.mapnode--shop {
+  --n-bg: #2e2a14;
+  --n-edge: #e8c65a;
+  --n-text: #f3dd8f;
+}
 .mapnode--boss {
   --n-bg: #2a1b1e;
   --n-edge: #ff8a8a;

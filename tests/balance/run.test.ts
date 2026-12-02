@@ -1,7 +1,7 @@
 // Whole-run difficulty guard on the real content: the sensible bot of scripts/lib/bots.ts plays a
-// fixed set of seeded runs. The bands are deliberately wide (the target is about a third of runs
-// cleared, DESIGN.md 5.1); they catch the floor becoming unwinnable or trivial again, not small
-// tuning changes. Run `npm run balance:run` for the full report.
+// fixed set of seeded runs (with shops, events and upgrades). The bands are deliberately wide (the
+// Stage 3 Part A target is about 60% of runs cleared, DESIGN.md 5.2); they catch the floor becoming
+// unwinnable or trivial again, not small tuning changes. Run `npm run balance:run` for the full report.
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS, playBotRun, runSeed, type RunSummary } from '../../scripts/lib/bots';
 

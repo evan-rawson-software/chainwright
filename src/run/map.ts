@@ -1,4 +1,4 @@
-// Seeded map generation for one floor (DESIGN.md 5.1, "Map").
+// Seeded map generation for one floor (DESIGN.md 5.1 "Map" for the shape, 5.2 "Map" for the types).
 //
 // Shape: rows of 2..4 nodes in up to 4 lanes. Between two rows the connections form a monotone
 // "staircase": walking both rows left to right, each step connects the current pair and then
@@ -7,7 +7,7 @@
 // lanes differ by at most 1, so a node has 1 to 3 connections onward.
 
 import { createRng, defaultContent, nextInt, pickWeighted, shuffled, type Content, type Rng } from '../sim';
-import { RUN_STREAM } from './streams';
+import { FLOOR_STREAM_STEP, RUN_STREAM } from './streams';
 import type { MapNode, NodeType, RunMap } from './types';
 
 export const BOSS_NODE_ID = 'boss';
@@ -15,7 +15,7 @@ export const BOSS_NODE_ID = 'boss';
 export const nodeId = (row: number, lane: number): string => `r${row}l${lane}`;
 
 /** At most this many attempts; each fails only if the type minimums are not met. */
-const MAX_ATTEMPTS = 1000;
+const MAX_ATTEMPTS = 5000;
 /** Tries to find a next row compatible with the previous one before copying its lanes. */
 const ROW_TRIES = 30;
 
@@ -72,7 +72,16 @@ function inRange(row: number, range: { from: number; to: number }): boolean {
   return row >= range.from && row <= range.to;
 }
 
-function tryGenerate(rng: Rng, content: Content): RunMap | null {
+/** The types drawn by weight, with the rows each may appear in and whether two may be connected. */
+const WEIGHTED: { type: Exclude<NodeType, 'boss'>; rows: (r: Content['rules']['run']) => { from: number; to: number } | null; apart: boolean }[] = [
+  { type: 'combat', rows: () => null, apart: false },
+  { type: 'event', rows: (r) => r.eventRows, apart: false },
+  { type: 'elite', rows: (r) => r.eliteRows, apart: true },
+  { type: 'rest', rows: (r) => r.restRows, apart: true },
+  { type: 'shop', rows: (r) => r.shopRows, apart: true },
+];
+
+function tryGenerate(rng: Rng, floor: number, content: Content): RunMap | null {
   const r = content.rules.run;
   const rows = r.rows;
 
@@ -90,7 +99,7 @@ function tryGenerate(rng: Rng, content: Content): RunMap | null {
 
   // Nodes and connections.
   const grid: MapNode[][] = laneRows.map((lanes, i) =>
-    lanes.map((lane) => ({ id: nodeId(i + 1, lane), row: i + 1, lane, type: 'combat' as NodeType, next: [] as string[] })),
+    lanes.map((lane) => ({ id: nodeId(i + 1, lane), floor, row: i + 1, lane, type: 'combat' as NodeType, next: [] as string[] })),
   );
   const parents = new Map<string, MapNode[]>();
   for (let i = 0; i < rows - 1; i++) {
@@ -106,10 +115,8 @@ function tryGenerate(rng: Rng, content: Content): RunMap | null {
   for (const n of grid[rows - 1]!) n.next.push(BOSS_NODE_ID);
 
   // Types. Row 1 combat, last row rest sites; others weighted, subject to the placement rules.
-  // Rows are typed bottom-up, so checking parents is enough to keep elites (and rest sites) apart.
-  let elites = 0;
-  let rests = 0;
-  const w = r.nodeWeights;
+  // Rows are typed bottom-up, so checking parents is enough to keep elites, rest sites and shops apart.
+  const count = { combat: 0, event: 0, elite: 0, rest: 0, shop: 0 };
   for (let row = 2; row <= rows; row++) {
     for (const node of grid[row - 1]!) {
       if (row === rows) {
@@ -117,35 +124,35 @@ function tryGenerate(rng: Rng, content: Content): RunMap | null {
         continue;
       }
       const ps = parents.get(node.id) ?? [];
-      const options: NodeType[] = ['combat'];
-      const weights: number[] = [w.combat];
-      if (inRange(row, r.eliteRows) && w.elite > 0 && !ps.some((p) => p.type === 'elite')) {
-        options.push('elite');
-        weights.push(w.elite);
+      const options: NodeType[] = [];
+      const weights: number[] = [];
+      for (const w of WEIGHTED) {
+        const weight = r.nodeWeights[w.type];
+        const range = w.rows(r);
+        if (weight <= 0 || (range && !inRange(row, range)) || (w.apart && ps.some((p) => p.type === w.type))) continue;
+        options.push(w.type);
+        weights.push(weight);
       }
-      if (inRange(row, r.restRows) && w.rest > 0 && !ps.some((p) => p.type === 'rest')) {
-        options.push('rest');
-        weights.push(w.rest);
-      }
-      node.type = options[pickWeighted(rng, weights)]!;
-      if (node.type === 'elite') elites++;
-      if (node.type === 'rest') rests++;
+      const type = options[pickWeighted(rng, weights)]! as Exclude<NodeType, 'boss'>;
+      node.type = type;
+      count[type]++;
     }
   }
-  if (elites < r.minElites || rests < r.minRests) return null;
+  if (count.elite < r.minElites || count.rest < r.minRests || count.event < r.minEvents || count.shop < r.minShops) return null;
 
-  const boss: MapNode = { id: BOSS_NODE_ID, row: rows + 1, lane: null, type: 'boss', next: [] };
-  return { rows, lanes: r.lanes, nodes: [...grid.flat(), boss], bossNodeId: BOSS_NODE_ID };
+  const boss: MapNode = { id: BOSS_NODE_ID, floor, row: rows + 1, lane: null, type: 'boss', next: [] };
+  return { floor, rows, lanes: r.lanes, nodes: [...grid.flat(), boss], bossNodeId: BOSS_NODE_ID };
 }
 
 /**
- * The floor's map for a seed: a pure function of the seed and rules.run (its own seeded stream,
- * so nothing else in the run shifts it). Throws only if the rules make a valid map impossible.
+ * A floor's map for a seed: a pure function of the seed, the floor (default 1) and rules.run (its
+ * own seeded stream per floor, so nothing else in the run shifts it). Throws only if the rules make
+ * a valid map impossible.
  */
-export function generateMap(seed: number, content: Content = defaultContent): RunMap {
-  const rng = createRng(seed, RUN_STREAM.map);
+export function generateMap(seed: number, content: Content = defaultContent, floor = 1): RunMap {
+  const rng = createRng(seed, RUN_STREAM.map + FLOOR_STREAM_STEP * (floor - 1));
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const map = tryGenerate(rng, content);
+    const map = tryGenerate(rng, floor, content);
     if (map) return map;
   }
   throw new Error(`generateMap: no valid map for seed ${seed} in ${MAX_ATTEMPTS} attempts; check rules.run`);

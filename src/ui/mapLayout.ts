@@ -199,6 +199,10 @@ export function nodeTypeWord(type: MapNode['type']): string {
       return 'Elite';
     case 'rest':
       return 'Rest';
+    case 'event':
+      return 'Event';
+    case 'shop':
+      return 'Shop';
     case 'boss':
       return 'Boss';
   }
@@ -213,6 +217,10 @@ export function nodeTypeName(type: MapNode['type']): string {
       return 'elite fight';
     case 'rest':
       return 'rest site';
+    case 'event':
+      return 'event';
+    case 'shop':
+      return 'shop';
     case 'boss':
       return 'boss';
   }
@@ -221,7 +229,7 @@ export function nodeTypeName(type: MapNode['type']): string {
 /** Accessible name of a node button, e.g. "Row 5, rest site, reachable now, selected". */
 export function nodeLabel(node: MapNode, status: NodeStatus, selected: boolean, bossName: string): string {
   const what = node.type === 'boss' ? `Boss: ${bossName}` : `Row ${node.row}, ${nodeTypeName(node.type)}`;
-  const past = node.type === 'rest' ? 'visited' : 'won';
+  const past = node.type === 'rest' || node.type === 'event' || node.type === 'shop' ? 'visited' : 'won';
   const tail: Record<NodeStatus, string> = {
     visited: `, ${past}`,
     current: `, ${past}. You are here`,

@@ -128,7 +128,9 @@ rarityWeights)` is `generateOffer` with other rarity odds (rewards after a fight
 `pickEnemy` is Stage 1's single battle. A run (`src/run`) chooses its own enemies by tier and row.
 
 **Enemies** (`content/enemies.json`): `kind` is `normal` (with a `tier`: `early`, `middle` or
-`late`), `elite` or `boss`. An enemy may have a starting `bonus` (below). Fight one with
+`late`), `elite` or `boss`. An optional `floor` (1 to `MAX_FLOORS`, default 1) puts it in that
+floor's pools; validation requires 2 normal enemies per tier, 2 elites and a boss on every floor up
+to `rules.run.floors`. An enemy may have a starting `bonus` (below). Fight one with
 `enemyCombatant(enemy)`, which carries its bonus:
 
 ```ts
