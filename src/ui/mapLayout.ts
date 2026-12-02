@@ -10,7 +10,7 @@ import type { MapNode, RunMap } from '../run';
 export type MapOrientation = 'across' | 'up';
 
 /** Below this width the map turns to run bottom to top, so a phone never scrolls sideways. */
-export const ACROSS_MIN_WIDTH = 700;
+export const ACROSS_MIN_WIDTH = 760;
 
 export function mapOrientation(availableWidthPx: number): MapOrientation {
   return availableWidthPx >= ACROSS_MIN_WIDTH ? 'across' : 'up';
@@ -38,16 +38,21 @@ export interface MapGeometry {
 
 export const NODE_SIZE = 56;
 export const BOSS_SIZE = 88;
+/** Width of the boss's name label. */
+export const BOSS_NAME_WIDTH = 140;
 
 // across
 const ACROSS_HEIGHT = 450;
-const ACROSS_PAD_X = 70;
+const ACROSS_PAD_LEFT = 70;
+/** Wider on the right, so the boss's name (centred under it) stays inside. */
+const ACROSS_PAD_RIGHT = 84;
 const ACROSS_LANE_TOP = 70;
 const ACROSS_LANE_BOTTOM = 400;
 const ACROSS_LABEL_Y = 18;
 // up
-const UP_PAD_X = 56;
-const UP_LABEL_X = 14;
+const UP_PAD_X = 58;
+const UP_MIN_LANE_STEP = 66;
+const UP_LABEL_X = 10;
 const UP_BOSS_NAME_Y = 16;
 const UP_BOSS_Y = 82;
 const UP_BOSS_TO_TOP_ROW = 118;
@@ -72,8 +77,8 @@ export function layoutMap(map: RunMap, orientation: MapOrientation, availableWid
 
   if (orientation === 'across') {
     // rows + 1 columns (the boss is the last), evenly spaced.
-    const step = (width - 2 * ACROSS_PAD_X) / rows;
-    const colX = (row: number): number => round(ACROSS_PAD_X + (row - 1) * step);
+    const step = (width - ACROSS_PAD_LEFT - ACROSS_PAD_RIGHT) / rows;
+    const colX = (row: number): number => round(ACROSS_PAD_LEFT + (row - 1) * step);
     const laneY = (lane: number): number =>
       round(lanes === 1 ? (ACROSS_LANE_TOP + ACROSS_LANE_BOTTOM) / 2 : ACROSS_LANE_TOP + (lane * (ACROSS_LANE_BOTTOM - ACROSS_LANE_TOP)) / (lanes - 1));
     for (const n of map.nodes) {
@@ -94,8 +99,10 @@ export function layoutMap(map: RunMap, orientation: MapOrientation, availableWid
   }
 
   // up
+  // Side margin: room for the row labels, shrinking on very narrow maps so lanes stay apart.
+  const padX = Math.min(UP_PAD_X, (width - (lanes - 1) * UP_MIN_LANE_STEP) / 2);
   const laneX = (lane: number): number =>
-    round(lanes === 1 ? width / 2 : UP_PAD_X + (lane * (width - 2 * UP_PAD_X)) / (lanes - 1));
+    round(lanes === 1 ? width / 2 : padX + (lane * (width - 2 * padX)) / (lanes - 1));
   const rowY = (row: number): number => UP_BOSS_Y + UP_BOSS_TO_TOP_ROW + (rows - row) * UP_ROW_STEP;
   for (const n of map.nodes) {
     centres[n.id] = n.lane === null ? { x: round(width / 2), y: UP_BOSS_Y } : { x: laneX(n.lane), y: rowY(n.row) };

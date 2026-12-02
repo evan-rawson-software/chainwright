@@ -1,6 +1,7 @@
-// Arrange deck: reorder by dragging or with move buttons, with the first-pass forecast.
+// Arrange deck: reorder by dragging or with move buttons, with the first-pass forecast. Every move
+// is saved to the run with reorderDeck; Back returns to the screen for the run's phase.
 
-import { defaultContent, forecastPass, getCard, type CardDef, type PassForecast } from '../../sim';
+import { forecastPass, getCard, type CardDef, type PassForecast } from '../../sim';
 import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { h, prefersReducedMotion } from '../dom';
@@ -27,11 +28,11 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 }
 
 export function renderArrange(root: HTMLElement, app: App): () => void {
-  const run = app.run!;
+  const content = app.content;
   root.classList.add('screen--arrange');
-  const reloadMs = defaultContent.rules.reloadMs;
+  const reloadMs = content.rules.reloadMs;
 
-  let items: Item[] = run.deck.map((id, key) => ({ key, card: getCard(id), tile: tile(getCard(id), { tall: true }) }));
+  let items: Item[] = app.run!.deck.map((id, key) => ({ key, card: getCard(id, content), tile: tile(getCard(id, content), { tall: true }) }));
   let selected: number | null = null;
   let forecast: PassForecast;
   let notes: SlotNote[] = [];
@@ -39,17 +40,19 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
   let pxPerMs = 0.1;
 
   // ----- structure -----------------------------------------------------------------------------
-  const fight = h('button', {
-    class: 'btn btn--fight',
-    text: 'Fight',
+  const backLabel = app.run!.phase === 'encounter' ? 'Back to the fight' : app.run!.phase === 'map' ? 'Back to the map' : 'Back';
+  const back = h('button', {
+    class: 'btn btn--primary',
+    text: backLabel,
     attrs: { type: 'button' },
-    on: {
-      click: () => {
-        run.deck = items.map((i) => i.card.id);
-        app.showCombat();
-      },
-    },
+    on: { click: () => app.go() },
   });
+  /** Save the order shown to the run. False (and the run's own order shown again) if it refused. */
+  const commitOrder = (): boolean => {
+    if (app.act({ type: 'reorderDeck', deck: items.map((i) => i.card.id) })) return true;
+    app.showDeck();
+    return false;
+  };
   const live = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
   const row = h('div', { class: 'deckrow deckrow--tall', attrs: { role: 'group', 'aria-label': 'Deck in play order' } });
   const reloadEl = reloadSegment(reloadMs, true);
@@ -86,11 +89,11 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
   );
 
   root.append(
-    app.header('Arrange your deck', null, fight),
+    app.header('Your deck', null, back),
     h(
       'p',
       { class: 'lede' },
-      'Cards play left to right, then the deck reloads and starts again. Drag a card to move it, or select it and use the move buttons. With a card focused, Alt + arrow keys move it too.',
+      'Cards play left to right, then the deck reloads and starts again. Drag a card to move it, or select it and use the move buttons. With a card focused, Alt + arrow keys move it too. The new order is saved as you go and used in your next fight.',
     ),
     scroller,
     h('div', { class: 'arrange__panels' }, selectedPanel, forecastPanel),
@@ -123,10 +126,14 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
   };
 
   const recompute = (): void => {
-    forecast = forecastPass(items.map((i) => i.card.id));
+    forecast = forecastPass(
+      items.map((i) => i.card.id),
+      content,
+    );
     notes = forecastNotes(
       items.map((i) => i.card),
       forecast,
+      content,
     );
     // Put tiles in DOM order = play order, so Tab follows the row.
     for (const it of items) row.insertBefore(it.tile.el, reloadEl);
@@ -264,6 +271,7 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
     if (from < 0 || to === from || to < 0 || to >= items.length) return;
     items = moveItem(items, from, to);
     selected = key;
+    if (!commitOrder()) return;
     recompute();
     const it = items[to]!;
     live.textContent = `${it.card.name} moved to position ${to + 1} of ${items.length}.`;

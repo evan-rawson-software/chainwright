@@ -50,48 +50,33 @@ export function healthPercent(health: number, maxHealth: number): number {
 
 export interface RunBrief {
   character: string;
-  /** Where the run is: "Opening draft, pick 3 of 6", "Row 4 of 9", "The boss", "Run over". */
-  place: string;
+  /** "Row 4 of 9", "The boss", or "Not on the map yet". */
+  row: string;
   health: string;
-  /** What the player is doing there, e.g. "choosing a path", "at a rest site". */
+  /** What the player is doing: "Opening draft, pick 3 of 6", "Choosing a path", "At a rest site"... */
   doing: string;
   over: boolean;
 }
 
 /** One line about a saved run, for the title screen's Continue. */
 export function runBrief(run: RunState, content: Content): RunBrief {
-  const character = getCharacter(run.characterId, content).name;
-  const health = healthLine(run.health, run.maxHealth);
-  const rows = run.map.rows;
-  const row = currentRow(run);
-  let place = rowLabel(row, rows);
-  let doing = '';
-  switch (run.phase) {
-    case 'draft':
-      place = `Opening draft, pick ${run.deck.length + 1} of ${run.draftOffers.length}`;
-      doing = 'drafting';
-      break;
-    case 'map':
-      if (row === 0) place = 'Start of the floor';
-      doing = 'choosing a path';
-      break;
-    case 'encounter':
-      doing = 'about to fight';
-      break;
-    case 'fight':
-      doing = 'in a fight';
-      break;
-    case 'reward':
-      doing = 'choosing a reward';
-      break;
-    case 'rest':
-      doing = 'at a rest site';
-      break;
-    case 'over':
-      doing = run.outcome === 'victory' ? 'victory' : 'defeated';
-      break;
-  }
-  return { character, place, health, doing, over: run.phase === 'over' };
+  const r = currentRow(run);
+  const doing: Record<RunState['phase'], string> = {
+    draft: `Opening draft, pick ${run.deck.length + 1} of ${run.draftOffers.length}`,
+    map: 'Choosing a path',
+    encounter: 'About to fight',
+    fight: 'In a fight',
+    reward: 'Choosing a reward',
+    rest: 'At a rest site',
+    over: run.outcome === 'victory' ? 'Victory' : 'Defeated',
+  };
+  return {
+    character: getCharacter(run.characterId, content).name,
+    row: r === 0 ? 'Not on the map yet' : rowLabel(r, run.map.rows),
+    health: healthLine(run.health, run.maxHealth),
+    doing: doing[run.phase],
+    over: run.phase === 'over',
+  };
 }
 
 export interface NodeInfo {
