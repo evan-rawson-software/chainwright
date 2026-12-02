@@ -1260,8 +1260,8 @@ a {
 
 .logpanel,
 .detailpanel {
-  height: 248px;
-  overflow: hidden;
+  height: 272px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2208,14 +2208,18 @@ a {
 .tile.is-fizzled.is-upgraded {
   box-shadow: inset 0 3px 0 0 var(--energy);
 }
-.tile.d-compact .tile__retime {
-  margin-left: 2px;
-}
+/* Narrow tiles have no room for the chips: the upgraded tile keeps its top bar (and the "+" in its
+   name), the changed one a dashed box around its duration; the detail panel spells both out. */
+.tile.d-compact .tile__retime,
+.tile.d-compact .tile__up,
 .tile.d-mini .tile__up {
   display: none;
 }
-.tile.d-compact .tile__up {
-  margin-left: 0;
+.tile.d-compact.is-retimed .tile__dur {
+  padding: 0 2px;
+  border: 1px dashed var(--text-2);
+  border-radius: 3px;
+  color: var(--text);
 }
 
 /* Price tags. */

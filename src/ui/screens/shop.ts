@@ -20,6 +20,7 @@ export function renderShop(root: HTMLElement, app: App): void {
   const guard = createPickGuard(() => performance.now());
   const live = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
   const body = h('div', { class: 'shop' });
+  const barWrap = h('div');
   let removalOpen = false;
 
   const leave = (): void => {
@@ -54,6 +55,7 @@ export function renderShop(root: HTMLElement, app: App): void {
     const run = app.run!;
     const v = shopView(run, content)!;
     const removal = removalStatus(v.removal);
+    barWrap.replaceChildren(runBar(app));
 
     const items = v.items.map((it) => {
       const s = shopItemStatus(it);
@@ -180,7 +182,7 @@ export function renderShop(root: HTMLElement, app: App): void {
       null,
       h('button', { class: 'btn', text: 'Leave the shop', attrs: { type: 'button' }, on: { click: leave } }),
     ),
-    runBar(app),
+    barWrap,
     h('p', { class: 'lede', attrs: { 'data-autofocus': '', tabindex: '-1' } }, 'A trader has set out a stall by the road.'),
     body,
     live,
