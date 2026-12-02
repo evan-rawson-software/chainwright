@@ -124,6 +124,7 @@ describe('cards.json matches DESIGN.md section 4', () => {
     [/\btwice\b/g, 2],
     [/\bthree times\b/g, 3],
     [/\bfour times\b/g, 4],
+    [/\bfive times\b/g, 5],
     [/\bsix times\b/g, 6],
     [/\bhalf\b/g, 2],
   ];
@@ -318,6 +319,7 @@ describe('characters and enemies', () => {
       reloadMs: 3000,
       pulseMs: 1000,
       blockDecay: 2,
+      poisonDecay: 1,
       overtimeStartMs: 40000,
       safetyStopMs: 120000,
       draft: {

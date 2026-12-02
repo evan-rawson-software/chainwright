@@ -278,7 +278,7 @@ export function runEngine(
         if (s.poison > 0) {
           const poisonBefore = s.poison;
           s.health -= poisonBefore;
-          s.poison = Math.floor(poisonBefore / 2);
+          s.poison = Math.max(0, poisonBefore - rules.poisonDecay);
           emit(s, { kind: 'poisonTick', damage: poisonBefore, poisonBefore });
         }
         if (t >= rules.overtimeStartMs) {

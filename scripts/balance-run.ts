@@ -4,9 +4,9 @@
 // the difficulty targets.
 //
 // Bots (see scripts/lib/bots.ts for the full policies):
-//   sensible  picks and orders cards by practice fights, rests when hurt and upgrades when not,
-//             elites only when healthy, buys good cards and removals, values event choices, plans
-//             its route.
+//   sensible  picks and orders cards by practice fights; values shops, rest sites (heal or
+//             upgrade) and event choices in one health-equivalent currency; elites only when
+//             healthy; plans its route with projected gold.
 //   naive     first offered card, deck in pick order, random path, always heals, never shops,
 //             first available event choice.
 //   ordered   (diagnostic, only with BOTS=...) the naive bot with its deck ordered by forecastPass.
@@ -18,6 +18,7 @@
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { defaultContent, getCard, type CharacterId } from '../src/sim';
+import { defaultEvents } from '../src/run';
 import { ALL_BOTS, BOTS, CHARACTERS, cardIdOf, playBotRun, runSeed, type BotName, type RunSummary } from './lib/bots';
 
 interface Job {
@@ -80,8 +81,8 @@ async function main(): Promise<void> {
   const secs = ((performance.now() - started) / 1000).toFixed(1);
   console.log(`Chainwright whole-run balance: ${runs} runs per character per bot, seeds from ${firstSeed} (${results.length} runs, ${threads} threads, ${secs}s)`);
   console.log('Targets (DESIGN.md 5.2 Part A, sensible bot, one floor): clear ~60%, characters within ~8 points; a normal fight');
-  console.log('costs 6-10 health, an elite 12-18; fights ~10-35s, no safety stops. (Part B, three floors: win ~15%, reach floor 2');
-  console.log('~60% and floor 3 ~35%.)\n');
+  console.log('costs 6-10 health and is nearly always won, an elite 12-18; of runs reaching the boss ~60-75% win; fights ~8-30s,');
+  console.log('no safety stops. (Part B, three floors: win ~15%, reach floor 2 ~60% and floor 3 ~35%.)\n');
   for (const bot of bots) report(bot, results.filter((r) => r.bot === bot));
   if (bots.length > 1) {
     console.log('Summary');
@@ -190,12 +191,35 @@ function report(bot: BotName, rs: RunSummary[]): void {
       `reached Overtime ${pct(fights.filter((f) => f.endMs >= rules.overtimeStartMs).length, fights.length)}; ` +
       `safety stop ${fights.filter((f) => f.endMs >= rules.safetyStopMs).length} of ${fights.length}`,
   );
-  const rests = rs.reduce((s, r) => ({ healed: s.healed + r.rests.healed, upgraded: s.upgraded + r.rests.upgraded }), { healed: 0, upgraded: 0 });
-  console.log(`Rest sites: healed ${rests.healed}, upgraded a card ${rests.upgraded}. Final deck size: average ${avg(rs.map((r) => r.finalDeck.length))}.`);
   const sum = (f: (r: RunSummary) => number) => rs.reduce((t, r) => t + f(r), 0);
+  const per = (f: (r: RunSummary) => number) => (sum(f) / Math.max(1, rs.length)).toFixed(2);
+  const rests = rs.reduce((s, r) => ({ healed: s.healed + r.rests.healed, upgraded: s.upgraded + r.rests.upgraded }), { healed: 0, upgraded: 0 });
   console.log(
-    `Shops: ${sum((r) => r.shops.visits)} visits, ${sum((r) => r.shops.cardsBought)} cards bought, ${sum((r) => r.shops.removals)} removals; ` +
-      `gold spent per run ${avg(rs.map((r) => r.shops.spent))}, gold left at the end ${avg(rs.map((r) => r.gold))}.`,
+    `Rest sites: ${rests.healed + rests.upgraded} visits: healed ${pct(rests.healed, rests.healed + rests.upgraded)}, upgraded a card ${pct(rests.upgraded, rests.healed + rests.upgraded)}. ` +
+      `Upgraded cards in the final deck: ${per((r) => r.upgradedAtEnd)} per run. Final deck size: average ${avg(rs.map((r) => r.finalDeck.length))}.`,
+  );
+  const bought = rs.flatMap((r) => r.shops.bought);
+  const byRarity = (['common', 'uncommon', 'rare'] as const).map((k) => `${k} ${bought.filter((id) => getCard(id).rarity === k).length}`).join(', ');
+  console.log(
+    `Shops: ${sum((r) => r.shops.visits)} visits (${per((r) => r.shops.visits)} per run); ${bought.length} cards bought (${byRarity}), ` +
+      `${sum((r) => r.shops.removals)} removals; gold spent per run ${avg(rs.map((r) => r.shops.spent))}.`,
+  );
+  console.log(
+    `Gold: unspent when the run reached the boss or died ${avg(rs.map((r) => r.goldUnspent))} (below 40 in ${pct(rs.filter((r) => r.goldUnspent < 40).length, rs.length)} of runs); ` +
+      `at the end, a won boss's 80 included, ${avg(rs.map((r) => r.gold))}.`,
+  );
+  console.log(
+    `Card rewards after fights: ${sum((r) => r.rewards.offered)} offered, ${pct(sum((r) => r.rewards.skipped), sum((r) => r.rewards.offered))} skipped.`,
+  );
+  const shopped = rs.filter((r) => r.shops.visits > 0);
+  console.log(
+    `  Runs that visited a shop: ${pct(shopped.length, rs.length)}, unspent gold ${avg(shopped.map((r) => r.goldUnspent))}; ` +
+      `runs that did not: unspent ${avg(rs.filter((r) => r.shops.visits === 0).map((r) => r.goldUnspent))}.`,
+  );
+  const bonusRuns = (k: 'block' | 'might' | 'thorns' | 'energy') => rs.filter((r) => (r.bonus[k] ?? 0) > 0).length;
+  console.log(
+    `Permanent effects at the end: energy ${pct(bonusRuns('energy'), rs.length)} of runs, Might ${pct(bonusRuns('might'), rs.length)}, ` +
+      `Thorns ${pct(bonusRuns('thorns'), rs.length)}, Block ${pct(bonusRuns('block'), rs.length)}, shorter reload ${pct(rs.filter((r) => r.reloadMs < rules.reloadMs).length, rs.length)}.`,
   );
   const evFights = tagged.filter((f) => f.eventId !== null);
   console.log(`Event fights: ${evFights.length}, won ${pct(evFights.filter((f) => f.won).length, evFights.length)}.`);
@@ -207,11 +231,13 @@ function report(bot: BotName, rs: RunSummary[]): void {
     const all = rs.flatMap((r) => r.events.filter((e) => e.id === id));
     const n = Math.max(...all.map((e) => e.choice)) + 1;
     const shares = Array.from({ length: n }, (_, i) => pct(all.filter((e) => e.choice === i).length, all.length)).join(' / ');
-    console.log(`  ${L(id, 26)}${R(all.length, 6)}   ${shares}`);
+    const ev = defaultEvents.find((e) => e.id === id);
+    const labels = ev ? ev.choices.map((c, i) => `${c.label} ${pct(all.filter((e) => e.choice === i).length, all.length)}`).join(' / ') : shares;
+    console.log(`  ${L(id, 26)}${R(all.length, 6)}   ${labels}`);
   }
 
   // Cards: pick rate when offered, and clear rate of runs whose final deck holds the card.
-  console.log('\nCards (pick = taken when offered; clear = clear rate of runs ending with the card in the deck)');
+  console.log('\nCards (pick = taken when offered, in the opening draft, rewards, shops and events; clear = clear rate of runs ending with the card in the deck)');
   for (const c of CHARACTERS) {
     const mine = rs.filter((r) => r.character === c);
     const base = mine.filter((r) => r.victory).length / Math.max(1, mine.length);
@@ -220,20 +246,25 @@ function report(bot: BotName, rs: RunSummary[]): void {
     const rowsOut = [...ids].map((id) => {
       let offered = 0;
       let taken = 0;
+      let laterOffered = 0;
+      let laterTaken = 0;
+      const opening = defaultContent.rules.draft.openingPicks;
       for (const r of mine)
-        for (const p of r.picks) {
+        r.picks.forEach((p, i) => {
           if (p.offer.includes(id)) offered++;
           if (p.taken === id) taken++;
-        }
+          if (i >= opening && p.offer.includes(id)) laterOffered++;
+          if (i >= opening && p.taken === id) laterTaken++;
+        });
       const holders = mine.filter((r) => r.finalDeck.some((e) => cardIdOf(e) === id));
       const clear = holders.length ? holders.filter((r) => r.victory).length / holders.length : NaN;
-      return { id, offered, taken, holders: holders.length, clear, delta: clear - base };
+      return { id, offered, taken, laterOffered, laterTaken, holders: holders.length, clear, delta: clear - base };
     });
     const shown = rowsOut.sort((x, y) => (y.holders ? y.delta : -1) - (x.holders ? x.delta : -1));
     const enough = (x: (typeof rowsOut)[number]) => x.holders >= Math.max(10, mine.length * 0.04);
-    console.log(`  ${c} (base clear ${(100 * base).toFixed(1)}%): card, rarity, pick rate, runs holding it, their clear rate`);
+    console.log(`  ${c} (base clear ${(100 * base).toFixed(1)}%): card, rarity, pick rate (all offers / after the opening draft), runs holding it, their clear rate`);
     const line = (x: (typeof rowsOut)[number]) =>
-      `    ${L(x.id, 16)}${L(getCard(x.id).rarity, 10)}${R(pct(x.taken, x.offered), 7)}${R(x.holders, 6)}${R(pct(Math.round(x.clear * x.holders), x.holders), 8)}${R(((x.delta >= 0 ? '+' : '') + (100 * x.delta).toFixed(1)), 7)}`;
+      `    ${L(x.id, 16)}${L(getCard(x.id).rarity, 10)}${R(pct(x.taken, x.offered), 7)}${R(pct(x.laterTaken, x.laterOffered), 7)}${R(x.holders, 6)}${R(pct(Math.round(x.clear * x.holders), x.holders), 8)}${R(((x.delta >= 0 ? '+' : '') + (100 * x.delta).toFixed(1)), 7)}`;
     // All of the character's own cards, then the neutral cards that stand out most either way.
     const own = shown.filter((x) => getCard(x.id).owner === c);
     const neutral = shown.filter((x) => getCard(x.id).owner === 'neutral' && enough(x));

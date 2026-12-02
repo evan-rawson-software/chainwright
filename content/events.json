@@ -360,10 +360,10 @@
       "choices": [
         {
           "label": "Breathe the smoke",
-          "summary": "For the rest of the run, start every fight with 1 extra energy. Lose 7 maximum health.",
+          "summary": "For the rest of the run, start every fight with 1 extra energy. Lose 4 maximum health.",
           "effects": [
             { "op": "startingBonus", "energy": 1 },
-            { "op": "changeMaxHealth", "amount": -7 }
+            { "op": "changeMaxHealth", "amount": -4 }
           ],
           "outcome": "Your heart runs fast and stays that way."
         },

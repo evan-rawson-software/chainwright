@@ -101,16 +101,16 @@ describe('Opener and Closer', () => {
 });
 
 describe('Other conditions', () => {
-  it('If you have Block: Counterweight deals 12 instead of 8', () => {
+  it('If you have Block: Counterweight deals 14 instead of 8', () => {
     expect(hitsOn(fight(['counterweight'], IDLE), 'b', 0)).toEqual([8]);
-    expect(hitsOn(fight(['brace', 'counterweight'], IDLE), 'b', 500)).toEqual([12]);
+    expect(hitsOn(fight(['brace', 'counterweight'], IDLE), 'b', 500)).toEqual([14]);
   });
 
-  it('If the enemy is Poisoned: Lancet deals 7, Leech Vial heals 5', () => {
+  it('If the enemy is Poisoned: Lancet deals 7, Leech Vial heals 4', () => {
     expect(hitsOn(fight(['lancet'], IDLE), 'b', 0)).toEqual([4]);
     expect(hitsOn(fight(['envenom', 'lancet'], IDLE), 'b', 1000)).toEqual([7]);
     const r = fight(['envenom', 'leech-vial'], IDLE, { aHealth: 40 });
-    expect(evs(r, 'heal', 'a', 1000)[0]!.amount).toBe(5);
+    expect(evs(r, 'heal', 'a', 1000)[0]!.amount).toBe(4);
     const r2 = fight(['leech-vial'], IDLE, { aHealth: 40 });
     expect(evs(r2, 'heal', 'a', 0)[0]!.amount).toBe(3);
   });
@@ -248,16 +248,16 @@ describe('Effect wording (3.4)', () => {
 
   it('"Double the enemy\'s Poison" adds the current Poison', () => {
     const r = fight(['charge-up', 'miasma', 'plague-bloom'], IDLE);
-    // Miasma @1500 → 10; pulses 2000 (10→5), 3000 (5→2), 4000 (2→1); Plague Bloom @4500 → +1
+    // Miasma @1500 → 4; pulses 2000 (4→3), 3000 (3→2), 4000 (2→1); Plague Bloom @4500 → +1
     const pb = evs(r, 'poisoned', 'b', 4500)[0]!;
     expect(pb.amount).toBe(1);
     expect(pb.after.poison).toBe(2);
   });
 
-  it('Catalyst deals three times the enemy’s Poison (plus Might)', () => {
-    const r = fight(['envenom', 'catalyst'], IDLE);
-    // 4 poison @0, tick at 1000 → 2; Catalyst @1000 (after pulse) → 6
-    expect(hitsOn(r, 'b', 1000)).toEqual([6]);
+  it('Catalyst deals four times the enemy’s Poison (plus Might)', () => {
+    const r = fight(['miasma', 'catalyst'], IDLE);
+    // 4 poison @0, ticks at 1000, 2000, 3000 → 1; Catalyst @3000 (after the pulse) → 4
+    expect(hitsOn(r, 'b', 3000)).toEqual([4]);
   });
 
   it('healing cannot exceed maximum health', () => {

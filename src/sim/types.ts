@@ -273,6 +273,8 @@ export interface Rules {
   reloadMs: number;
   pulseMs: number;
   blockDecay: number;
+  /** Poison lost at each pulse, after it deals its damage (DESIGN.md 2.4). */
+  poisonDecay: number;
   overtimeStartMs: number;
   safetyStopMs: number;
   minDurationMs: number;

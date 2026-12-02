@@ -1,7 +1,8 @@
 // Whole-run difficulty guard on the real content: the sensible bot of scripts/lib/bots.ts plays a
 // fixed set of seeded runs (with shops, events and upgrades). The bands are deliberately wide (the
-// Stage 3 Part A target is about 60% of runs cleared, DESIGN.md 5.2); they catch the floor becoming
-// unwinnable or trivial again, not small tuning changes. Run `npm run balance:run` for the full report.
+// Stage 3 Part A target is about 60% of runs cleared, DESIGN.md 5.2; 35-85% here, for 30 runs); they
+// catch the floor becoming unwinnable or trivial again, not small tuning changes.
+// Run `npm run balance:run` for the full report.
 import { describe, expect, it } from 'vitest';
 import { CHARACTERS, playBotRun, runSeed, type RunSummary } from '../../scripts/lib/bots';
 
@@ -12,10 +13,16 @@ describe('whole-run difficulty (sensible bot, real content)', () => {
     Array.from({ length: RUNS_PER_CHARACTER }, (_, i) => playBotRun(runSeed(1, i), c, 'sensible')),
   );
 
-  it('clears the floor sometimes, but not almost always', () => {
+  it('clears the floor about 60% of the time (a wide band around it for 30 runs)', () => {
     const cleared = runs.filter((r) => r.victory).length / runs.length;
-    expect(cleared).toBeGreaterThanOrEqual(0.1);
-    expect(cleared).toBeLessThanOrEqual(0.7);
+    expect(cleared).toBeGreaterThanOrEqual(0.35);
+    expect(cleared).toBeLessThanOrEqual(0.85);
+  });
+
+  it('the boss is the biggest single cause of death', () => {
+    const deaths = runs.filter((r) => !r.victory);
+    const atBoss = deaths.filter((r) => r.fights[r.fights.length - 1]!.nodeType === 'boss').length;
+    expect(atBoss).toBeGreaterThanOrEqual(deaths.length / 2);
   });
 
   it('nearly always wins normal fights, and runs do not die early', () => {
