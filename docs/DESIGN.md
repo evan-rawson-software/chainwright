@@ -1,0 +1,343 @@
+# Chainwright — design document
+
+Status: agreed with the project owner on 2026-12-02. Numbers marked *tuning* are first-pass values
+and are expected to change; the rules around them are not.
+
+Chainwright is a roguelite deckbuilder autobattler with asynchronous multiplayer. You draft a deck,
+decide the order of its cards, and watch it fight. Cards always play in the same order, so the game
+is about building a sequence that works: a chain.
+
+## 1. Platform plan
+
+- **Now:** a TypeScript web app served from GitHub Pages out of this repository.
+- **Later:** a Godot app using Steam for multiplayer.
+- **Consequence:** the game rules live in a simulation module with no rendering, no browser APIs,
+  no wall clock and no floating-point time. Content (cards, characters, enemies) is plain JSON.
+  Both are meant to be ported or reused directly. The web UI only replays what the simulation
+  produces.
+
+## 2. Combat rules
+
+These rules are normative. Where a number is *tuning*, the constant must live in one place.
+
+### 2.1 Time
+
+- Time is a whole number of milliseconds. The simulation is event-driven: it jumps from one event
+  to the next. There is no fixed tick.
+- Card durations are authored in seconds to 0.1s precision (stored as milliseconds). The minimum
+  duration is 0.1s.
+
+### 2.2 The two decks
+
+- Each side has an ordered deck of at least 1 card. There is no maximum deck size.
+- At time 0 both sides start their first card.
+- A card **triggers the moment it starts**: its energy cost is paid and its effect resolves
+  immediately. Its duration is then the wait before that side's next card starts.
+- After the last card's duration ends, the deck **reloads** for 3.0s (*tuning*), then starts again
+  from the first card. One run through the deck plus its reload is a **pass**.
+- Each side passes through its own deck on its own schedule. Two decks of different lengths drift
+  out of step.
+- Each pass is a fresh start for ordering effects: at the reload, Chain resets to 0 and there is no
+  "previous card", so the first card of a pass never satisfies a Link and an Echo there does
+  nothing. Everything else (Might, Thorns, Poison, Block, energy, Primed) carries on.
+- Nothing pauses during a reload: the enemy's cards still land, pulses still happen, and energy
+  keeps filling.
+
+### 2.3 Energy
+
+- Each side starts a fight with 2 energy (*tuning*).
+- Energy fills smoothly at 1 per second (*tuning*): a 0.7s wait earns 0.7 energy. Store it as an
+  integer in thousandths (1 energy = 1000 units, 1 unit per millisecond).
+- There is no maximum.
+- Card effects can add energy or remove the enemy's (never below 0).
+- A card whose cost cannot be paid when it starts **fizzles**: nothing happens, no energy is spent,
+  and its duration still passes. A fizzled card does not count as the previous card for Link or
+  Echo, and it resets Chain to 0.
+- A card with cost "all" spends every whole point of energy the side has (keeping any fraction) and
+  needs at least 1 to avoid fizzling.
+
+### 2.4 Pulses
+
+Every 1000ms of the fight clock (1.0s, 2.0s, …) a pulse happens to both sides, in this order:
+
+1. **Block decay:** lose 2 Block (*tuning*), not below 0.
+2. **Poison:** take damage equal to current Poison, ignoring Block; then Poison halves, rounding
+   down.
+3. **Overtime:** from 40.0s (*tuning*), take Overtime damage ignoring Block: 1 at 40s, 2 at 41s,
+   3 at 42s, and so on.
+
+### 2.5 Things that happen at the same millisecond
+
+All events at one millisecond resolve together, with neither side having priority:
+
+1. The pulse, if this is a whole second.
+2. Every card that starts at this millisecond, for both sides:
+   1. Each side's card checks its cost against the energy it has now and either pays or fizzles.
+      Conditions on the card (section 3.3) are evaluated now, before any card effect of this
+      millisecond is applied, except "energy after paying".
+   2. Self-targeted effects for both sides (Block, energy gain, Might, Thorns, healing, losing
+      health, Primed, Chain changes).
+   3. Enemy-targeted non-damage effects for both sides (Poison, energy drain, Block removal).
+   4. Damage for both sides: all hit amounts are computed from the state after steps 2–3, then all
+      are applied together, including Thorns.
+3. Deaths are checked once, at the end of the millisecond.
+
+### 2.6 Damage
+
+- A card's damage is one or more **hits**. Each hit is the stated amount plus the attacker's Might.
+- If the attacker is **Primed** and the card is an Attack, every hit of that card is doubled (after
+  adding Might) and Primed is removed. A fizzled Attack does not use up Primed.
+- Block absorbs damage before health.
+- **Thorns:** each hit that lands makes the attacker take damage equal to the defender's Thorns.
+  Thorns damage is absorbed by Block, is not affected by Might, and does not trigger Thorns.
+- Poison, Overtime and "lose health" effects ignore Block.
+
+### 2.7 Winning
+
+- A side at 0 health or less at the end of a millisecond is defeated.
+- If both are defeated at the same millisecond, the side with more health remaining (less overkill)
+  wins; exactly equal is a draw.
+- Safety stop at 120.0s (*tuning*): higher health wins, equal is a draw.
+- The simulation reports `a`, `b` or `draw`. In a run, a draw counts as a loss for the player.
+
+### 2.8 Determinism
+
+- A battle is a pure function of the two combatants (deck order, starting health, max health) and a
+  seed. The same inputs give the same event log on every machine and in every language.
+- Integer arithmetic only. Divisions round down.
+- Block, Poison, Might, Thorns and Chain are each capped at 9,999, and energy at 9,999 points. A
+  gain that would pass the cap stops at it. This keeps every quantity inside a 32-bit integer, so
+  runaway doubling cannot make two implementations disagree.
+- No card in the current set uses randomness in combat. The seed and a small seeded generator exist
+  for the draft and for future cards.
+- The simulation returns an event log and each side's schedule of card plays. A renderer needs no
+  rules knowledge to replay a fight.
+
+## 3. Cards
+
+### 3.1 Anatomy
+
+Every card has a name, an owner (a character, or neutral), a rarity (common, uncommon, rare), a
+type (Attack, Guard or Skill), an energy cost, a duration and an effect. On screen, a card's width
+in a deck row is proportional to its duration.
+
+Baseline (*tuning*): 1 energy and 1.0s buys 6 damage or 6 Block. A card earns back 1 energy per
+second of its own duration, so long cards are discounted and fast cards burn energy.
+
+### 3.2 Statuses
+
+| Status | Effect |
+|---|---|
+| Block | Absorbs damage. Loses 2 each pulse. |
+| Poison | Each pulse: take that much damage ignoring Block, then it halves. |
+| Might | Added to every hit of your Attacks for the rest of the fight. |
+| Thorns | Attackers take this much damage per hit that lands on you. |
+| Primed | Your next Attack deals double damage. Does not stack. |
+| Chain | A counter. +1 each time one of your Links triggers. Resets to 0 when a card with a Link fails its condition, when any of your cards fizzles, and at your reload. |
+
+### 3.3 Conditions
+
+A card may have one conditional line. Conditions are judged when the card starts.
+
+| Keyword | Condition |
+|---|---|
+| **Link (after X)** | The previous card you played this pass was of type X and did not fizzle. The only condition that feeds Chain. |
+| **Opener** | This is the first card of the pass. |
+| **Closer** | This is the last card of the deck. |
+| If you have Block | Your Block is above 0. |
+| If the enemy is Poisoned | The enemy's Poison is above 0. |
+| If you have N or more energy | Judged after this card's cost is paid. |
+
+"Instead" replaces the card's base effect; otherwise the conditional effect is added to it.
+
+### 3.4 Other effect wording
+
+- **Echo:** "Repeat the effect of the card before this one" re-applies the effect the previous card
+  resolved with, including whether its condition was met, with amounts computed fresh. It copies an
+  Echo's copied effect, so two Echoes in a row repeat the same card twice. It does not change Chain.
+  If there is no previous card, or it fizzled, nothing happens (the Echo still costs energy and is
+  not a fizzle).
+- "Half your Block" rounds down. "Double your Block" and "Double the enemy's Poison" add an amount
+  equal to the current value.
+- Healing cannot exceed maximum health. "Lose N health" ignores Block.
+
+### 3.5 Where ordering combos come from
+
+1. Links, and the Chain they build.
+2. Openers and Closers: what goes first and last.
+3. Setups that change the next card: Primed, Echo.
+4. Energy: builders before spenders, expensive cards right after the reload.
+5. Stacking: build Might or Poison, then cash it in.
+
+## 4. Characters and card pools
+
+A run is played as one character. Draft offers draw from that character's pool and from the neutral
+pool. All numbers below are *tuning*.
+
+Cost "all" means every whole point of energy. Durations are in seconds.
+
+### 4.1 Kessa, the Duelist
+
+Fast cards and Links. Builds Chain and Might, then cashes them in. Burns energy quickly.
+
+| Card | Rarity | Type | Cost | Duration | Effect |
+|---|---|---|---|---|---|
+| Quick Jab | Common | Attack | 1 | 0.5 | Deal 4 damage. Link (after Attack): deal 3 more. |
+| Lunge | Common | Attack | 1 | 0.8 | Deal 5 damage. Opener: deal 9 instead. |
+| Riposte | Common | Attack | 1 | 0.5 | Deal 3 damage. Link (after Guard): deal 9 instead. |
+| Parry | Common | Guard | 1 | 0.5 | Gain 5 Block. |
+| Flourish | Common | Skill | 1 | 0.6 | Gain 1 Might. Link (after Attack): gain 2 Might instead. |
+| Flurry | Uncommon | Attack | 2 | 1.0 | Deal 3 damage three times. |
+| War Cry | Uncommon | Skill | 1 | 1.0 | Gain 2 Might. |
+| Crescendo | Uncommon | Attack | 2 | 1.2 | Deal 6 damage, plus 3 for each Chain. |
+| Thousand Cuts | Rare | Attack | 3 | 1.5 | Deal 2 damage six times. |
+| Bladesong | Rare | Skill | 2 | 1.0 | Gain 1 Might for each Chain. |
+
+### 4.2 Orrin, the Warden
+
+Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.
+
+| Card | Rarity | Type | Cost | Duration | Effect |
+|---|---|---|---|---|---|
+| Brace | Common | Guard | 0 | 0.5 | Gain 3 Block. |
+| Shield Wall | Common | Guard | 1 | 1.2 | Gain 8 Block. |
+| Shield Bash | Common | Attack | 1 | 1.0 | Deal damage equal to half your Block. Link (after Guard): deal damage equal to all of your Block instead. |
+| Hammer Swing | Common | Attack | 2 | 2.0 | Deal 10 damage and gain 5 Block. |
+| Spiked Plate | Common | Skill | 1 | 1.5 | Gain 2 Thorns. |
+| Fortify | Uncommon | Guard | 2 | 2.0 | Gain 16 Block. |
+| Counterweight | Uncommon | Attack | 1 | 1.5 | Deal 8 damage. If you have Block: deal 12 instead. |
+| Stand Fast | Uncommon | Guard | 1 | 1.0 | Gain 5 Block. Closer: gain 12 Block instead. |
+| Avalanche | Rare | Attack | 3 | 3.0 | Deal 26 damage. |
+| Bulwark | Rare | Skill | 2 | 2.0 | Double your Block. |
+
+### 4.3 Nettle, the Apothecary
+
+Poison. Stacks it, then cashes it in or lets it work while she hides behind smoke.
+
+| Card | Rarity | Type | Cost | Duration | Effect |
+|---|---|---|---|---|---|
+| Toxic Dart | Common | Attack | 1 | 0.5 | Deal 2 damage and apply 2 Poison. |
+| Envenom | Common | Skill | 1 | 1.0 | Apply 4 Poison. |
+| Fester | Common | Skill | 1 | 1.0 | Apply 3 Poison. Link (after Skill): apply 6 Poison instead. |
+| Smoke Veil | Common | Guard | 1 | 1.0 | Gain 5 Block and apply 1 Poison. |
+| Lancet | Common | Attack | 1 | 0.8 | Deal 4 damage. If the enemy is Poisoned: deal 7 instead. |
+| Catalyst | Uncommon | Attack | 2 | 1.5 | Deal damage equal to twice the enemy's Poison. |
+| Miasma | Uncommon | Skill | 2 | 3.0 | Apply 10 Poison. |
+| Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 6 instead. |
+| Plague Bloom | Rare | Skill | 2 | 2.0 | Double the enemy's Poison. |
+| Black Draught | Rare | Skill | 0 | 1.0 | Lose 3 health. Gain 4 energy. |
+
+### 4.4 Neutral cards
+
+Available to every character. They carry the shared grammar: basics, energy and setups.
+
+| Card | Rarity | Type | Cost | Duration | Effect |
+|---|---|---|---|---|---|
+| Jab | Common | Attack | 0 | 1.0 | Deal 3 damage. |
+| Strike | Common | Attack | 1 | 1.0 | Deal 6 damage. |
+| Guard | Common | Guard | 1 | 1.0 | Gain 6 Block. |
+| Focus | Common | Skill | 0 | 1.0 | Gain 1 energy. |
+| Heavy Blow | Common | Attack | 2 | 2.0 | Deal 14 damage. |
+| Quick Step | Common | Guard | 0 | 0.3 | Gain 2 Block. |
+| Slam | Common | Attack | 1 | 1.5 | Deal 8 damage. |
+| Deep Breath | Common | Skill | 0 | 2.0 | Gain 2 energy and 3 Block. |
+| Twin Strike | Common | Attack | 1 | 1.0 | Deal 3 damage twice. |
+| Shove | Common | Attack | 1 | 0.7 | Deal 3 damage. The enemy loses 3 Block. |
+| Opening Gambit | Common | Attack | 1 | 1.0 | Deal 5 damage. Opener: deal 10 instead. |
+| Last Word | Common | Attack | 1 | 1.0 | Deal 5 damage. Closer: deal 10 instead. |
+| Charge Up | Uncommon | Skill | 0 | 1.5 | Gain 3 energy. |
+| Prime | Uncommon | Skill | 1 | 0.5 | Your next Attack deals double damage. |
+| Short Circuit | Uncommon | Attack | 1 | 1.0 | Deal 4 damage. The enemy loses 1 energy. |
+| Second Wind | Uncommon | Skill | 1 | 1.0 | Heal 4. |
+| Whetstone | Uncommon | Skill | 1 | 1.0 | Gain 1 Might. |
+| Reckless Swing | Uncommon | Attack | 1 | 1.0 | Deal 11 damage. Lose 2 health. |
+| Follow Through | Uncommon | Attack | 1 | 0.8 | Deal 4 damage. Link (after Attack): gain 1 energy. |
+| Bide | Uncommon | Guard | 1 | 2.0 | Gain 7 Block. If you have 4 or more energy: gain 12 Block instead. |
+| Echo | Rare | Skill | 1 | 0.5 | Repeat the effect of the card before this one. |
+| Overload | Rare | Attack | all | 1.0 | Spend all your energy. Deal 4 damage for each energy spent. |
+| Arc Lance | Rare | Attack | 3 | 2.0 | Deal 18 damage. Link (after Skill): gain 2 energy. |
+| Grand Finale | Rare | Attack | 2 | 1.5 | Deal 8 damage. Closer: deal 20 instead. |
+
+Totals: 54 cards — 30 character cards (10 each: 5 common, 3 uncommon, 2 rare) and 24 neutral
+(12 common, 8 uncommon, 4 rare).
+
+## 5. Run structure
+
+- **Character:** choose one at the start of a run.
+- **Opening draft:** there is no starting deck. The run opens with 6 picks, each 1 card from 3
+  offered. The result is a 6-card deck.
+- **Offers** (*tuning*): each offered card is independently a character card (60%) or a neutral
+  card (40%), with rarity common 60%, uncommon 30%, rare 10%. An offer never shows the same card
+  twice. Offers are generated from the run's seed. The pool is unlimited: taking a card does not
+  remove it from future offers.
+- **Map:** 3 floors of roughly 10 encounters each on a branching map, with a boss at the end of
+  each floor. Node types: normal combat, elite, Rival, event, rest site, shop.
+- **After each battle:** one more draft pick of 1 from 3, which may be skipped. Elites, Rivals and
+  bosses offer rarer cards.
+- **Deck size:** unlimited. A bigger deck takes longer to come back around to its best cards, so a
+  short deck of only your best cards can be the stronger choice.
+- **Ordering:** you can reorder your deck between battles at any time. You never see the enemy's
+  deck before a fight, and nothing asks you to reorder for a particular opponent.
+- **Health:** carries over from battle to battle. One life: reaching 0 ends the run. Beating the
+  third boss wins it. Starting health is 60 (*tuning*).
+- **Shops:** battles pay gold. Shops sell cards and card removal.
+- **Rest sites:** heal, or upgrade one card.
+- **Events:** a short choice with a trade-off.
+
+## 6. Asynchronous multiplayer
+
+- **Rival nodes:** optional nodes on the map, a few per floor. The opponent is a deck another
+  player was running at the same depth of their own run. The rival's health is set by depth, not by
+  that player's health at the time. The reward is elite-level. If no stored deck exists for that
+  depth, the node uses a scripted elite deck.
+- **Recording:** your own deck is recorded at each depth as you play, so your run supplies rivals
+  for other players.
+- **Fights are local:** a stored deck is an ordered list of card ids plus the depth. The
+  deterministic simulation computes the result on the player's machine.
+- **Web version, no server:**
+  - A bundled rival pool ships with the game as a file in this repository.
+  - A finished run produces a run link carrying its recorded decks. Opening the link adds those
+    decks as rivals for the next run.
+  - Later, a "submit my run" button opens a prefilled GitHub issue; an automated check validates it
+    and adds it to the bundled pool.
+  - There is no anti-cheat beyond checking that a stored deck is legal.
+- **Shared draft pool:** leagues where players draft from one finite pool, so that picks push
+  players into different archetypes, wait for the Steam version, where live shared storage exists.
+  On the web every run drafts from an unlimited pool.
+
+## 7. Build stages
+
+Each stage is a playable release on the GitHub Pages site.
+
+1. **Stage 1 — one battle.** The combat simulation with unit tests; all 54 cards and 3 characters;
+   character select; the opening draft; the deck ordering screen; one blind battle against a
+   scripted enemy on the combat screen; the result, then draft again.
+2. **Stage 2 — a one-floor run.** The branching map with normal combats, elites, rest sites and a
+   boss; a draft pick after each battle; health carried between fights; one life; the run saved in
+   the browser.
+3. **Stage 3 — the full run.** Gold, shops and events; card upgrades and removal; floors 2 and 3;
+   a much larger card pool; more enemy decks.
+4. **Stage 4 — rivals.** Rival nodes, the bundled rival pool, run links, and submissions through
+   GitHub.
+5. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
+   between runs.
+
+## 8. Screens (Stage 1)
+
+- **Character select:** the three characters, each with a one-line identity and a look at their
+  card pool.
+- **Opening draft:** three full-size cards to choose from, the pick count, and the deck so far.
+- **Arrange deck:** the cards in play order as a row whose widths follow duration, ending in the
+  reload segment. Cards are reordered by dragging or with move buttons. A forecast of the first
+  pass shows energy over time, cards that will fizzle, and Links that will not trigger. The
+  forecast covers the player's own cards only.
+- **Combat:** the enemy's row along the top and the player's along the bottom, both at the same
+  scale of pixels per second. Each row has its own playhead moving left to right. A card greys out
+  once it has triggered; a fizzled card is marked differently; the reload is a hatched segment at
+  the end of the row. Each side shows health, Block, energy and statuses. The middle shows a
+  running list of what just happened and a detail panel for the card being pointed at, since thin
+  cards cannot show their text. Playback controls: pause, 1×, 2×, skip. They change how the fight
+  is watched, not its outcome.
+- **Result:** who won, how long it took, and a button to start again.
+
+Card types are told apart by colour and by a written label: Attack orange, Guard blue, Skill green.

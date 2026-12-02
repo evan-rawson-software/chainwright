@@ -1,0 +1,20 @@
+[
+  { "id": "rust-warden", "name": "Rust Warden", "health": 55,
+    "plan": "Plates up with Thorns and Block, then bashes you with it.",
+    "deck": ["spiked-plate", "shield-wall", "shield-bash", "hammer-swing", "stand-fast"] },
+  { "id": "gutter-fencer", "name": "Gutter Fencer", "health": 46,
+    "plan": "Parries, ripostes and Links fast attacks into Chain, cashed in by Crescendo.",
+    "deck": ["parry", "riposte", "flourish", "quick-jab", "parry", "crescendo"] },
+  { "id": "bog-witch", "name": "Bog Witch", "health": 52,
+    "plan": "Stacks Poison behind smoke, then detonates it with Catalyst.",
+    "deck": ["smoke-veil", "envenom", "fester", "smoke-veil", "lancet", "catalyst"] },
+  { "id": "scrap-golem", "name": "Scrap Golem", "health": 55,
+    "plan": "Slow and heavy: charges energy, then swings huge.",
+    "deck": ["charge-up", "heavy-blow", "deep-breath", "avalanche"] },
+  { "id": "cinder-acolyte", "name": "Cinder Acolyte", "health": 42,
+    "plan": "Hoards energy behind guards and dumps it all into Overload.",
+    "deck": ["guard", "focus", "jab", "deep-breath", "guard", "overload"] },
+  { "id": "pale-sentinel", "name": "Pale Sentinel", "health": 60,
+    "plan": "Drains your energy, outlasts you behind Block, and finishes with Last Word.",
+    "deck": ["guard", "short-circuit", "bide", "second-wind", "short-circuit", "strike", "last-word"] }
+]
