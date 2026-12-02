@@ -61,8 +61,8 @@ These rules are normative. Where a number is *tuning*, the constant must live in
 Every 1000ms of the fight clock (1.0s, 2.0s, …) a pulse happens to both sides, in this order:
 
 1. **Block decay:** lose 2 Block (*tuning*), not below 0.
-2. **Poison:** take damage equal to current Poison, ignoring Block; then Poison halves, rounding
-   down.
+2. **Poison:** take damage equal to current Poison, ignoring Block; then Poison drops by 1
+   (*tuning*).
 3. **Overtime:** from 40.0s (*tuning*), take Overtime damage ignoring Block: 1 at 40s, 2 at 41s,
    3 at 42s, and so on.
 
@@ -112,7 +112,18 @@ All events at one millisecond resolve together, with neither side having priorit
 ### 2.9 Starting bonuses
 
 A combatant may begin a fight with Block, Might, Thorns or extra energy already in place. Elites and
-bosses use this to give each a distinct character without new card rules. The player has none.
+bosses use this to give each a distinct character without new card rules. The player starts with
+none and can gain permanent ones from events (section 5.2); they add up, within the caps in 2.8.
+
+### 2.10 Reload and card instances
+
+- A combatant's reload may differ from 3.0s. It is never shorter than 1.0s. Enemies use 3.0s.
+- A card in a deck is an **instance** of a card: the card, whether it is upgraded, and an optional
+  permanent change to its duration. The simulation, the forecast and every screen use the
+  instance's effective cost, duration and effect.
+- Every card has exactly one upgraded version, written with a plus sign after its name and defined
+  as data alongside the card. An instance can be upgraded once.
+- A duration change is in steps of 0.1s and can never take a card below 0.1s.
 - No card in the current set uses randomness in combat. The seed and a small seeded generator exist
   for the draft and for future cards.
 - The simulation returns an event log and each side's schedule of card plays. A renderer needs no
@@ -134,7 +145,7 @@ second of its own duration, so long cards are discounted and fast cards burn ene
 | Status | Effect |
 |---|---|
 | Block | Absorbs damage. Loses 2 each pulse. |
-| Poison | Each pulse: take that much damage ignoring Block, then it halves. |
+| Poison | Each pulse: take that much damage ignoring Block, then it drops by 1. |
 | Might | Added to every hit of your Attacks for the rest of the fight. |
 | Thorns | Attackers take this much damage per hit that lands on you. |
 | Primed | Your next Attack deals double damage. Does not stack. |
@@ -355,6 +366,71 @@ the same choices always give the same run. All numbers are *tuning*.
 - A simple automated player (sensible card order, simple picks and path) clears the floor about a
   third of the time. The three characters' clear rates are within about 8 points of each other.
 
+### 5.2 The full run (Stage 3)
+
+Stage 3 is released in two parts. Part A adds gold, shops, events and card upgrades to the one-floor
+run. Part B adds floors 2 and 3, a larger card pool and more enemies. Where this section differs
+from 5.1, this section wins. All numbers are *tuning*.
+
+**Gold**
+
+- A run starts with 0 gold. A normal fight pays 15 to 25, an elite 35 to 45, a boss 80. The amount
+  is fixed by the seed and the node.
+
+**Map** (replaces the node-type rules in 5.1; the shape rules stand)
+
+- Node types: normal combat, elite, rest site, event, shop, boss.
+- Row 1 is always normal combat and row 9 always rest sites. Elites appear only in rows 4 to 8,
+  rest sites in rows 3 to 7 (and row 9), shops in rows 3 to 8, events in rows 2 to 8.
+- Never directly connected: two elites, two rest sites, or two shops.
+- Other nodes are drawn with weights 45 normal combat, 22 event, 12 elite, 12 rest site, 9 shop.
+  Each floor has at least 2 elites, 2 rest sites below row 9, 2 events and 1 shop.
+
+**Shops**
+
+- A shop sells 5 cards: 3 from the character's pool and 2 neutral, with the normal rarity odds
+  (60 / 30 / 10). A common costs 40 gold, an uncommon 70, a rare 120. The stock is fixed by the seed
+  and the node, each card can be bought once, and a bought card goes to the end of the deck.
+- A shop also sells card removal, once per visit: 60 gold, rising by 20 each time it is bought in
+  the run. The deck can never go below 1 card.
+
+**Rest sites** (replaces 5.1)
+
+- Choose one: heal 30% of maximum health, or upgrade one card that is not yet upgraded. Card
+  removal moves to shops and events.
+
+**Events**
+
+- An event node presents one event from the event content, chosen by the seed from those whose
+  restrictions are met and which the run has not already seen.
+- Every choice shows exactly what it does before it is chosen. A gamble states its odds, and its
+  outcome is fixed by the seed and the node.
+- A choice whose requirement is not met is disabled. That includes any choice whose health cost
+  would be fatal: an event cannot end a run. A fight started by an event can.
+- A fight started by an event follows the fight rules: its result is fixed when it starts, and a
+  loss or draw ends the run.
+- Events can grant permanent effects for the rest of the run: starting bonuses for the player
+  (section 2.9), a shorter reload, and a duration change on one card (section 2.10).
+- Transforming a card replaces it, in the same position, with a random card drawn as a draft offer
+  would be, never the same card. The new card is not upgraded and has no duration change.
+- Duplicating a card places the copy directly after the original. The copy keeps the original's
+  upgrade and duration change.
+
+**Floors** (Part B)
+
+- A run is 3 floors. Each floor has its own map, its own normal enemies in three tiers, its own
+  elites and two possible bosses, one of which is chosen when the run starts.
+- Beating the boss of floor 1 or 2 gives its reward, restores health to full, and starts the next
+  floor. Beating the third boss wins the run.
+
+**Difficulty targets** (replace 5.1's)
+
+- Part A, one floor: the sensible automated player clears the floor about 60% of the time. A
+  normal combat costs about 6 to 10 health and an elite about 12 to 18. The three characters'
+  clear rates are within about 8 points of each other.
+- Part B, three floors: the sensible automated player wins the whole run about 15% of the time,
+  reaches floor 2 about 60% of the time and floor 3 about 35% of the time.
+
 ## 6. Asynchronous multiplayer
 
 - **Rival nodes:** optional nodes on the map, a few per floor. The opponent is a deck another
@@ -387,8 +463,9 @@ Each stage is a playable release on the GitHub Pages site.
    boss; a draft pick after each battle; health carried between fights; one life; card removal at
    rest sites; the run saved in the browser. The run replaces Stage 1's single battle. Details in
    section 5.1.
-3. **Stage 3 — the full run.** Gold, shops and events; card upgrades; floors 2 and 3; a much larger
-   card pool; more enemy decks.
+3. **Stage 3 — the full run.** Released in two parts. Part A: gold, shops, events and card
+   upgrades on the one-floor run, and Poison that drops by 1 each second instead of halving.
+   Part B: floors 2 and 3, a much larger card pool, and more enemy decks. Details in section 5.2.
 4. **Stage 4 — rivals.** Rival nodes, the bundled rival pool, run links, and submissions through
    GitHub.
 5. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
@@ -426,3 +503,15 @@ Added in Stage 2:
   summary.
 
 Card types are told apart by colour and by a written label: Attack orange, Guard blue, Skill green.
+
+Added in Stage 3:
+
+- **Top bar:** gold, and the floor once there is more than one.
+- **Cards:** an upgraded card shows a plus sign and its improved numbers. A card whose duration has
+  been changed shows its new duration and takes that width in every deck row.
+- **Shop:** the five cards with prices, card removal with its price, the player's gold, and a way
+  to leave. What cannot be afforded is shown as unavailable.
+- **Event:** the scene, and each choice with a plain statement of what it does. Unavailable choices
+  are shown with the reason. After choosing, the outcome is shown before returning to the map.
+- **Rest site:** heal, or upgrade a card, showing the card before and after.
+- **Between floors** (Part B): the floor cleared, health restored, and the next floor's boss.
