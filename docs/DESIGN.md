@@ -285,7 +285,7 @@ Poison. Stacks it, then cashes it in or lets it work while she hides behind smok
 | Thornapple Dart | Common | Attack | 0 | 0.5 | Deal 2 damage. If the enemy is Poisoned: apply 1 Poison. |
 | Distill | Common | Skill | 0 | 0.8 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
 | Seeping Wound | Uncommon | Attack | 1 | 1.0 | Deal 5 damage. Link (after Skill): apply 2 Poison. |
-| Concentrate | Uncommon | Skill | 1 | 1.2 | Apply 1 Poison, plus half the enemy's Poison. |
+| Concentrate | Uncommon | Skill | 1 | 1.2 | Apply 2 Poison, plus half the enemy's Poison. |
 | Cumulative Dose | Uncommon | Skill | 1 | 1.0 | Apply 1 Poison, plus 1 for each 2 cards before this one. |
 | Creeping Rot | Uncommon | Attack | 1 | 0.8 | Deal 4 damage and apply 1 Poison. Link (after Attack): apply 1 more Poison. |
 | Miasmic Veil | Uncommon | Guard | 2 | 2.0 | Gain 8 Block and apply 1 Poison for each 4 Block you have. |
@@ -436,7 +436,7 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Thornapple Dart+ | 0 | 0.5 | Deal 3 damage. If the enemy is Poisoned: apply 1 Poison. |
 | Distill+ | 0 | 0.5 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
 | Seeping Wound+ | 1 | 1.0 | Deal 6 damage. Link (after Skill): apply 3 Poison. |
-| Concentrate+ | 1 | 1.2 | Apply 2 Poison, plus half the enemy's Poison. |
+| Concentrate+ | 1 | 1.2 | Apply 3 Poison, plus half the enemy's Poison. |
 | Cumulative Dose+ | 1 | 1.0 | Apply 2 Poison, plus 1 for each 2 cards before this one. |
 | Creeping Rot+ | 1 | 0.8 | Deal 5 damage and apply 1 Poison. Link (after Attack): apply 2 more Poison. |
 | Miasmic Veil+ | 2 | 2.0 | Gain 11 Block and apply 1 Poison for each 4 Block you have. |
