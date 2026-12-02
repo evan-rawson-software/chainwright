@@ -1,6 +1,7 @@
 // Card rendering shared by every screen: full cards, row tiles and the detail panel.
 
 import type { CardDef, Cost } from '../sim';
+import type { CardMarks, ShownCard } from './cardView';
 import { h } from './dom';
 import { cardMetaLine, formatCost, formatSeconds, rarityLabel, splitCardText, typeLabel } from './format';
 import { tileDensity, type Density } from './layout';
@@ -20,24 +21,80 @@ export function cardText(card: CardDef, cls = 'card-text'): HTMLElement[] {
   );
 }
 
-/** Accessible one-line description of a card. */
-export function cardLabel(card: CardDef): string {
+/** Accessible one-line description of a card (with its marks when it is an upgraded or changed instance). */
+export function cardLabel(card: ShownCard): string {
   const cost = card.cost === 'all' ? 'cost all energy' : `cost ${card.cost}`;
-  return `${card.name}, ${typeLabel(card.type)}, ${cost}, ${formatSeconds(card.durationMs)}. ${card.text}`;
+  const marks = card.marks?.label ? ` ${card.marks.label}` : '';
+  return `${card.name}, ${typeLabel(card.type)}, ${cost}, ${formatSeconds(card.durationMs)}. ${card.text}${marks}`;
 }
+
+/**
+ * The marks of an upgraded or duration-changed card: a "+ Upgraded" pill and a "−0.3s" pill. Each
+ * carries its meaning in words (and a distinct outline), never in colour alone. Empty for a plain card.
+ * `compact` drops the word "Upgraded" (a bare "+") for tiles.
+ */
+export function cardMarks(marks: CardMarks | undefined, opts: { compact?: boolean } = {}): HTMLElement[] {
+  if (!marks) return [];
+  const out: HTMLElement[] = [];
+  if (marks.upgraded) {
+    out.push(
+      h(
+        'span',
+        { class: 'mark mark--up', attrs: { title: 'Upgraded' } },
+        h('span', { class: 'mark__glyph', text: '+', attrs: { 'aria-hidden': 'true' } }),
+        opts.compact ? h('span', { class: 'visually-hidden', text: 'Upgraded' }) : h('span', { text: 'Upgraded' }),
+      ),
+    );
+  }
+  if (marks.durationText) {
+    out.push(
+      h(
+        'span',
+        { class: 'mark mark--dur', attrs: { title: `Duration changed: ${marks.durationWords}` } },
+        h('span', { class: 'visually-hidden', text: 'Duration changed by ' }),
+        marks.durationText,
+      ),
+    );
+  }
+  return out;
+}
+
+const markClasses = (card: ShownCard): string =>
+  `${card.marks?.upgraded ? ' is-upgraded' : ''}${card.marks?.durationText ? ' is-retimed' : ''}`;
 
 const MAX_BAR_MS = 3000;
 
 /** A full-size card (draft offers, card pools). */
+export interface CardAction {
+  label: string;
+  onClick: () => void;
+  /** Shown but not usable (the reason goes in `note`). */
+  disabled?: boolean;
+  /** Accessible name when it should say more than the label. */
+  ariaLabel?: string;
+}
+
+/** A full-size card (draft offers, rewards, the shop, previews, card pools). */
 export function fullCard(
-  card: CardDef,
-  opts: { size?: 'large' | 'small'; action?: { label: string; onClick: () => void } } = {},
+  card: ShownCard,
+  opts: {
+    size?: 'large' | 'small';
+    action?: CardAction;
+    /** A line above the action (e.g. a price), or a reason the action is unavailable. */
+    note?: Node | string | null;
+    headingLevel?: 'h2' | 'h3' | 'h4';
+  } = {},
 ): HTMLElement {
   const size = opts.size ?? 'large';
   const pct = Math.min(100, (card.durationMs / MAX_BAR_MS) * 100);
+  const marks = cardMarks(card.marks);
+  const a = opts.action;
   return h(
     'article',
-    { class: `fcard fcard--${size} type-${card.type}`, attrs: { 'aria-label': `${card.name}, ${typeLabel(card.type)}` } },
+    {
+      class: `fcard fcard--${size} type-${card.type}${markClasses(card)}`,
+      attrs: { 'aria-label': `${card.name}, ${typeLabel(card.type)}${card.marks?.label ? `. ${card.marks.label}` : ''}` },
+    },
     h(
       'div',
       { class: 'fcard__top' },
@@ -45,20 +102,32 @@ export function fullCard(
       h('span', { class: 'visually-hidden', text: card.cost === 'all' ? 'Cost: all energy' : `Cost: ${card.cost} energy` }),
       costBadge(card.cost, size === 'large' ? 'lg' : 'md'),
     ),
-    h(size === 'large' ? 'h2' : 'h3', { class: 'fcard__name', text: card.name }),
+    h(opts.headingLevel ?? (size === 'large' ? 'h2' : 'h3'), { class: 'fcard__name', text: card.name }),
+    marks.length ? h('div', { class: 'marks' }, ...marks) : null,
     h('div', { class: 'fcard__text' }, ...cardText(card)),
     h(
       'div',
       { class: 'fcard__dur' },
-      h('div', { class: 'fcard__durrow' }, h('span', { text: 'Duration' }), h('strong', { text: formatSeconds(card.durationMs) })),
+      h(
+        'div',
+        { class: 'fcard__durrow' },
+        h('span', { text: 'Duration' }),
+        h(
+          'strong',
+          null,
+          formatSeconds(card.durationMs),
+          card.marks?.durationWords ? h('span', { class: 'fcard__durnote', text: ` (${card.marks.durationWords})` }) : null,
+        ),
+      ),
       h('div', { class: 'durbar', attrs: { 'aria-hidden': 'true' } }, h('div', { class: 'durbar__fill', style: { width: `${pct}%` } })),
     ),
-    opts.action
+    opts.note ? h('div', { class: 'fcard__note' }, opts.note) : null,
+    a
       ? h('button', {
           class: 'btn btn--take',
-          text: opts.action.label,
-          attrs: { type: 'button' },
-          on: { click: opts.action.onClick },
+          text: a.label,
+          attrs: { type: 'button', disabled: !!a.disabled, 'aria-label': a.ariaLabel },
+          on: { click: a.onClick },
         })
       : null,
   );
@@ -66,7 +135,7 @@ export function fullCard(
 
 export interface Tile {
   el: HTMLButtonElement;
-  card: CardDef;
+  card: ShownCard;
   density: Density;
   setWidth(left: number, width: number): void;
   /** Header label (type name, or e.g. "FIZZLED · NEEDED 3, HAD 2.5"). */
@@ -81,8 +150,13 @@ export interface Tile {
  * A card tile in a deck row. Width follows duration; what is shown depends on the width (density).
  * Tall tiles (arrange screen) also show the card text when there is room.
  */
-export function tile(card: CardDef, opts: { tall?: boolean; static?: boolean } = {}): Tile {
+export function tile(card: ShownCard, opts: { tall?: boolean; static?: boolean } = {}): Tile {
   const header = h('span', { class: 'tile__type', text: typeLabel(card.type) });
+  const upMark = card.marks?.upgraded ? h('span', { class: 'tile__up', text: '+', attrs: { 'aria-hidden': 'true', title: 'Upgraded' } }) : null;
+  const durMark = card.marks?.durationText
+    ? h('span', { class: 'tile__retime', text: card.marks.durationText, attrs: { 'aria-hidden': 'true', title: `Duration changed: ${card.marks.durationWords}` } })
+    : null;
+  const marksLabel = card.marks?.label ? `. ${card.marks.label}` : '';
   const marker = h('span', { class: 'tile__marker' });
   const flag = h('span', { class: 'tile__flag' });
   const name = h('span', { class: 'tile__name', text: card.name });
@@ -90,10 +164,10 @@ export function tile(card: CardDef, opts: { tall?: boolean; static?: boolean } =
   const el = h(
     (opts.static ? 'div' : 'button') as 'button',
     {
-      class: `tile type-${card.type}${opts.tall ? ' tile--tall' : ''}${opts.static ? ' tile--static' : ''}`,
-      attrs: opts.static ? { role: 'listitem', 'aria-label': `${card.name}, ${typeLabel(card.type)}` } : { type: 'button' },
+      class: `tile type-${card.type}${opts.tall ? ' tile--tall' : ''}${opts.static ? ' tile--static' : ''}${markClasses(card)}`,
+      attrs: opts.static ? { role: 'listitem', 'aria-label': `${card.name}, ${typeLabel(card.type)}${marksLabel}` } : { type: 'button' },
     },
-    h('span', { class: 'tile__top' }, header, costBadge(card.cost, opts.tall ? 'md' : 'sm')),
+    h('span', { class: 'tile__top' }, header, upMark, costBadge(card.cost, opts.tall ? 'md' : 'sm')),
     h(
       'span',
       { class: 'tile__body' },
@@ -101,7 +175,7 @@ export function tile(card: CardDef, opts: { tall?: boolean; static?: boolean } =
       opts.tall ? h('span', { class: 'tile__text', text: card.text }) : null,
       marker,
     ),
-    h('span', { class: 'tile__foot' }, h('span', { class: 'tile__dur', text: formatSeconds(card.durationMs) }), flag),
+    h('span', { class: 'tile__foot' }, h('span', { class: 'tile__dur' }, formatSeconds(card.durationMs), durMark), flag),
   );
   const t: Tile = {
     el,
@@ -146,10 +220,11 @@ export function reloadSegment(reloadMs: number, tall = false): HTMLElement {
 }
 
 /** Detail panel content for one card. */
-export function cardDetail(card: CardDef, headingLevel: 'h2' | 'h3' = 'h3'): HTMLElement {
+export function cardDetail(card: ShownCard, headingLevel: 'h2' | 'h3' = 'h3'): HTMLElement {
+  const marks = cardMarks(card.marks);
   return h(
     'div',
-    { class: `detail type-${card.type}` },
+    { class: `detail type-${card.type}${markClasses(card)}` },
     h(
       'div',
       { class: 'detail__head' },
@@ -158,6 +233,7 @@ export function cardDetail(card: CardDef, headingLevel: 'h2' | 'h3' = 'h3'): HTM
       costBadge(card.cost, 'md'),
     ),
     h('div', { class: 'detail__meta', text: cardMetaLine(card) }),
+    marks.length ? h('div', { class: 'marks' }, ...marks) : null,
     h('div', { class: 'detail__text' }, ...cardText(card)),
   );
 }

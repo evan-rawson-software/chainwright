@@ -1,7 +1,7 @@
 // Pure: turn the simulation's event log into readable sentences and brief floating feedback.
 // Nothing here knows a rule; it only describes events the simulation already resolved.
 
-import { getCard, type BattleEvent, type Content, type PlayRecord, type SideId } from '../sim';
+import { playedEntry, resolveCard, type BattleEvent, type Content, type PlayRecord, type SideId } from '../sim';
 import { conditionName, energyAmount, formatEnergy } from './format';
 
 export type LogTone = 'normal' | 'fizzle' | 'pulse' | 'end';
@@ -59,14 +59,6 @@ function belongsToPlay(e: BattleEvent, side: SideId): boolean {
   }
 }
 
-function cardName(id: string, content?: Content): string {
-  try {
-    return getCard(id, content).name;
-  } catch {
-    return id;
-  }
-}
-
 /** One sentence for a card play and everything it caused. */
 export function describePlay(
   play: Extract<BattleEvent, { kind: 'play' }>,
@@ -74,7 +66,8 @@ export function describePlay(
   ctx: LogContext,
 ): { text: string; tone: LogTone } {
   const side = play.side;
-  const card = getCard(play.cardId, ctx.content);
+  // The card as played: an upgraded card is "Strike+", with its own cost and condition.
+  const card = resolveCard(playedEntry(play), ctx.content);
   if (play.fizzled) {
     const record = ctx.plays[side][play.playIndex];
     const need = card.cost === 'all' ? 1 : card.cost;
@@ -85,7 +78,7 @@ export function describePlay(
   let label = card.name;
   const tags: string[] = [];
   if (play.echo) {
-    const copied = getCard(play.echo.cardId, ctx.content);
+    const copied = resolveCard(playedEntry(play.echo), ctx.content);
     const cond = play.echo.conditionMet && copied.conditional ? `, ${conditionName(copied.conditional.condition)}` : '';
     label = `${card.name} (repeats ${copied.name}${cond})`;
   } else if (card.effect.some((op) => op.op === 'repeatPrevious')) {

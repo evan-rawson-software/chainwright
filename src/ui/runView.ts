@@ -5,18 +5,29 @@ import {
   bossOf,
   canUpgradeCard,
   currentDraftOffer,
-  currentEnemy,
   currentFight,
   currentRow,
   fightsWon,
+  floorCount,
+  getEvent,
+  playerExtras,
+  removalPrice,
   restHealAmount,
   type FightRecord,
   type MapNode,
   type RunState,
 } from '../run';
-import { getCharacter, getEnemy, passLengthMs, type CombatantExtras, type Content, type DeckEntry } from '../sim';
+import {
+  getCharacter,
+  getEnemy,
+  passLengthMs,
+  reloadMsOf,
+  type CombatantExtras,
+  type Content,
+  type DeckEntry,
+  type StartingBonus,
+} from '../sim';
 import { formatSeconds } from './format';
-import { nodeTypeName } from './mapLayout';
 
 /** "Row 4 of 9", "The boss", or "Not started" (row 0). */
 export function rowLabel(row: number, rows: number): string {
@@ -35,6 +46,55 @@ export function fizzleFlag(fizzles: number): string | null {
 export function deckLine(deck: readonly DeckEntry[], content: Content, extras: CombatantExtras = {}): string {
   if (deck.length === 0) return 'No cards yet';
   return `${deck.length} card${deck.length === 1 ? '' : 's'} · ${formatSeconds(passLengthMs(deck, extras, content))} per pass`;
+}
+
+/** A starting bonus in words: "3 Block, 1 Might and 1 extra energy" ("" when there is none). */
+export function bonusWords(bonus: StartingBonus | null | undefined): string {
+  if (!bonus) return '';
+  const parts: string[] = [];
+  if (bonus.block) parts.push(`${bonus.block} Block`);
+  if (bonus.might) parts.push(`${bonus.might} Might`);
+  if (bonus.thorns) parts.push(`${bonus.thorns} Thorns`);
+  if (bonus.energy) parts.push(`${bonus.energy} extra energy`);
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+export interface ExtrasSummary {
+  /** "3 Block and 1 Might" (what the player starts every fight with), or null. */
+  bonus: string | null;
+  /** "2.5s (usually 3.0s)" when the player's reload is not the rules' default, or null. */
+  reload: string | null;
+}
+
+/**
+ * The player's permanent extras from events (playerExtras): the starting bonus and a non-default
+ * reload, in words. Both null for a run with none.
+ */
+export function extrasSummary(run: RunState, content: Content): ExtrasSummary {
+  const extras = playerExtras(run, content);
+  const bonus = bonusWords(extras.bonus);
+  return {
+    bonus: bonus || null,
+    reload:
+      extras.reloadMs === undefined
+        ? null
+        : `${formatSeconds(reloadMsOf(extras, content))} (usually ${formatSeconds(reloadMsOf({}, content))})`,
+  };
+}
+
+/**
+ * The fight the after-fight screen (and "watch again") shows: currentFight, or, right after an
+ * event's fight that offered no card (the run is back in the event), that event's fight. null when
+ * there is none to show.
+ */
+export function shownFight(run: RunState): FightRecord | null {
+  const f = currentFight(run);
+  if (f) return f;
+  if (run.phase !== 'event' || !run.event) return null;
+  const last = run.history[run.history.length - 1];
+  if (!last || last.eventId !== run.event.eventId || last.nodeId !== run.event.nodeId || last.floor !== run.floor) return null;
+  return run.event.log.some((l) => l.kind === 'fight') ? last : null;
 }
 
 /** "41 / 60". */
@@ -109,7 +169,10 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
     case 'boss':
       return {
         title: `Boss: ${bossOf(run, content).name}`,
-        text: 'Beat the boss to win the run.',
+        text:
+          run.floor < floorCount(content)
+            ? `Beat the boss to clear floor ${run.floor} of ${floorCount(content)}.`
+            : 'Beat the boss to win the run.',
         go: 'Face the boss',
       };
     case 'rest': {
@@ -130,13 +193,13 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
     case 'shop':
       return {
         title: `Shop, row ${node.row}`,
-        text: `Buy cards or card removal with your gold (${run.gold}).`,
+        text: `Five cards for sale, and card removal for ${removalPrice(run, content)} gold. You have ${run.gold} gold.`,
         go: 'Go to the shop',
       };
     case 'event':
       return {
         title: `Event, row ${node.row}`,
-        text: 'Something happens here. You choose what to do when you arrive.',
+        text: 'Something happens here: a short scene with a choice to make. You see every choice, and what it does, when you arrive.',
         go: 'Go to the event',
       };
   }
@@ -153,6 +216,10 @@ export interface FightOutcome {
   /** Health lost in the fight (0 or more). */
   lost: number;
   where: string;
+  /** Gold the win paid (0 after a loss, or for a fight with no standard rewards). */
+  gold: number;
+  /** The name of the event that started the fight, or null. */
+  eventName: string | null;
 }
 
 /** The after-fight screen's verdict and numbers for a recorded fight. */
@@ -166,6 +233,8 @@ export function fightOutcome(record: FightRecord, rows: number, content: Content
       ? `Neither you nor ${enemy.name} came out ahead. A draw counts as a loss, so the run ends.`
       : `${enemy.name} beat you. The run ends.`;
   const kind = record.nodeType === 'boss' ? 'Boss' : record.nodeType === 'elite' ? 'Elite fight' : 'Fight';
+  const eventName = record.eventId ? getEvent(record.eventId, content).name : null;
+  const row = rowLabel(record.row, rows).toLowerCase();
   return {
     verdict,
     won,
@@ -175,7 +244,9 @@ export function fightOutcome(record: FightRecord, rows: number, content: Content
     healthAfter: record.healthAfter,
     maxHealth: record.maxHealth,
     lost: Math.max(0, record.healthBefore - record.healthAfter),
-    where: record.nodeType === 'boss' ? kind : `${kind}, ${rowLabel(record.row, rows).toLowerCase()}`,
+    where: eventName ? `${eventName}, ${row}` : record.nodeType === 'boss' ? kind : `${kind}, ${row}`,
+    gold: won ? record.gold : 0,
+    eventName,
   };
 }
 
@@ -192,6 +263,9 @@ export interface RunSummary {
   /** True when the run ended on a draw. */
   draw: boolean;
   health: string;
+  gold: number;
+  /** "Floor 2 of 3", or null for a one-floor run. */
+  floor: string | null;
   deck: DeckEntry[];
   seed: number;
 }
@@ -200,7 +274,8 @@ export interface RunSummary {
 export function runSummary(run: RunState, content: Content): RunSummary {
   const victory = run.outcome === 'victory';
   const fight = currentFight(run);
-  const enemy = !victory ? currentEnemy(run, content) : null;
+  const enemy = !victory && fight ? getEnemy(fight.enemyId, content) : null;
+  const floors = floorCount(content);
   return {
     victory,
     verdict: victory ? 'Victory' : 'Defeat',
@@ -211,6 +286,8 @@ export function runSummary(run: RunState, content: Content): RunSummary {
     endedBy: enemy ? enemy.name : null,
     draw: !victory && fight?.winner === 'draw',
     health: healthLine(run.health, run.maxHealth),
+    gold: run.gold,
+    floor: floors > 1 ? `Floor ${run.floor} of ${floors}` : null,
     deck: [...run.deck],
     seed: run.seed,
   };

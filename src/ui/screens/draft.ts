@@ -1,9 +1,10 @@
 // Opening draft: pick one card of three for each of the run's opening offers, with the deck so far.
 
 import { currentDraftOffer } from '../../run';
-import { getCard, getCharacter, resolveCard, type DeckEntry } from '../../sim';
+import { getCharacter, type DeckEntry } from '../../sim';
 import type { App } from '../app';
 import { fullCard, tile } from '../cards';
+import { cardView } from '../cardView';
 import { h } from '../dom';
 import { formatSeconds, typeLabel } from '../format';
 import { createPickGuard } from '../pickGuard';
@@ -27,7 +28,7 @@ export function deckSoFar(
     'div',
     { class: 'draftdeck', attrs: { role: 'list', 'aria-label': label } },
     ...cards.map((entry, slot) => {
-      const card = resolveCard(entry, app.content);
+      const card = cardView(entry, app.content);
       const t = tile(card, { static: true });
       const w = Math.max(MIN_TILE_PX, Math.round(card.durationMs * DRAFT_PX_PER_MS));
       t.setWidth(0, w);
@@ -35,7 +36,7 @@ export function deckSoFar(
       if (fizzleSlots.includes(slot)) {
         t.el.classList.add('is-fizzle');
         t.setFlag(w >= 92 ? 'FIZZLES' : '');
-        t.el.setAttribute('aria-label', `${card.name}, ${typeLabel(card.type)}, will fizzle on the first pass`);
+        t.el.setAttribute('aria-label', `${card.name}, ${typeLabel(card.type)}, will fizzle on the first pass${card.marks.label ? `. ${card.marks.label}` : ''}`);
       }
       return t.el;
     }),
@@ -79,11 +80,11 @@ export function renderDraft(root: HTMLElement, app: App): void {
     count.textContent = `Pick ${n + 1} of ${total}`;
     offerWrap.replaceChildren(
       ...offer.map((id, index) => {
-        const card = resolveCard(id, content);
+        const card = cardView(id, content);
         return fullCard(card, { action: { label: `Take ${card.name}`, onClick: () => take(index) } });
       }),
     );
-    const durMs = run.deck.reduce((s, id) => s + resolveCard(id, content).durationMs, 0);
+    const durMs = run.deck.reduce((s, id) => s + cardView(id, content).durationMs, 0);
     deckInfo.textContent = n === 0 ? 'No cards yet' : `${n} card${n === 1 ? '' : 's'} · ${formatSeconds(durMs)} per pass before the reload`;
     deckWrap.replaceChildren(
       deckSoFar(
@@ -104,7 +105,7 @@ export function renderDraft(root: HTMLElement, app: App): void {
     }
     render();
     guard.arm();
-    live.textContent = `Took ${getCard(id, content).name}. Pick ${app.run!.deck.length + 1} of ${total}.`;
+    live.textContent = `Took ${cardView(id, content).name}. Pick ${app.run!.deck.length + 1} of ${total}.`;
     offerWrap.querySelector<HTMLButtonElement>('button')?.focus();
   };
 

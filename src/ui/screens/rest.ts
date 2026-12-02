@@ -1,10 +1,13 @@
-// Rest site: heal, or upgrade one card that is not yet upgraded (showing the card before and after).
+// Rest site (DESIGN.md 5.2, 8): heal, or upgrade one card that is not yet upgraded, choosing it from
+// the deck with the card shown before and after (upgradePreview, through pickerView). The heal
+// amount and which cards can be upgraded come from the run module.
 
-import { currentNode, restHealAmount, upgradePreview, upgradeableSlots } from '../../run';
+import { currentNode, restHealAmount, upgradeableSlots } from '../../run';
 import type { App } from '../app';
-import { cardLabel, costBadge } from '../cards';
+import { deckPicker } from '../deckPicker';
 import { h } from '../dom';
-import { formatSeconds, typeLabel } from '../format';
+import { createPickGuard } from '../pickGuard';
+import { upgradeRows } from '../pickerView';
 import { runBar } from '../runBar';
 import { healthLine } from '../runView';
 
@@ -16,72 +19,44 @@ export function renderRest(root: HTMLElement, app: App): void {
   const heal = restHealAmount(run, content);
   const slots = upgradeableSlots(run);
   const canUpgrade = slots.length > 0;
-  let busy = false;
+  const guard = createPickGuard(() => performance.now());
 
   const doHeal = (): void => {
-    if (busy) return;
     if (app.act({ type: 'restHeal' })) app.go();
   };
 
-  const list = h('ol', { class: 'removelist', attrs: { 'aria-label': 'Your deck: choose a card to upgrade' } });
-  list.hidden = true;
-  const upgradeToggle = h('button', {
+  const picker = canUpgrade
+    ? deckPicker({
+        app,
+        rows: upgradeRows(run.deck, slots, content),
+        label: 'Your deck: choose a card to upgrade',
+        guard,
+        emptyText: 'Choose a card to see it before and after the upgrade.',
+        actionLabel: (r) => `Upgrade to ${r.after?.name ?? 'its upgrade'}`,
+        onPick: (r) => {
+          if (app.act({ type: 'restUpgrade', index: r.slot })) app.go();
+        },
+      })
+    : null;
+  const panel = picker ? h('section', { class: 'panel rest__picker', attrs: { 'aria-label': 'Choose a card to upgrade' } }, picker) : null;
+  if (panel) panel.hidden = true;
+  const toggle = h('button', {
     class: 'btn btn--big',
     text: 'Choose a card to upgrade',
-    attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'upgradelist', disabled: !canUpgrade },
+    attrs: { type: 'button', 'aria-expanded': 'false', disabled: !canUpgrade },
     on: {
       click: () => {
-        list.hidden = !list.hidden;
-        upgradeToggle.setAttribute('aria-expanded', String(!list.hidden));
-        upgradeToggle.textContent = list.hidden ? 'Choose a card to upgrade' : 'Hide the deck';
-        if (!list.hidden) list.querySelector<HTMLButtonElement>('button')?.focus();
+        if (!panel) return;
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute('aria-expanded', String(!panel.hidden));
+        toggle.textContent = panel.hidden ? 'Choose a card to upgrade' : 'Hide the deck';
+        if (!panel.hidden) {
+          guard.arm();
+          panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+        }
       },
     },
   });
-  list.id = 'upgradelist';
-
-  const upgrade = async (slot: number): Promise<void> => {
-    if (busy) return;
-    const { before, after } = upgradePreview(run.deck[slot]!, content);
-    busy = true;
-    const ok = await app.confirm({
-      title: `Upgrade ${before.name}?`,
-      text: `${before.name} (position ${slot + 1}) becomes ${after.name} for the rest of the run: ${after.text} You do not heal.`,
-      confirm: `Upgrade to ${after.name}`,
-      cancel: 'Not now',
-    });
-    busy = false;
-    if (!ok) return;
-    if (app.act({ type: 'restUpgrade', index: slot })) app.go();
-  };
-
-  list.append(
-    ...slots.map((slot) => {
-      const { before, after } = upgradePreview(run.deck[slot]!, content);
-      return h(
-        'li',
-        null,
-        h(
-          'button',
-          {
-            class: `removecard type-${after.type}`,
-            attrs: { type: 'button', 'aria-label': `Upgrade position ${slot + 1}: ${cardLabel(before)}, to ${cardLabel(after)}` },
-            on: { click: () => void upgrade(slot) },
-          },
-          h('span', { class: 'removecard__pos', text: String(slot + 1) }),
-          h(
-            'span',
-            { class: 'removecard__main' },
-            h('span', { class: 'removecard__name', text: `${before.name} → ${after.name}` }),
-            h('span', { class: 'removecard__meta', text: `${typeLabel(after.type)} · ${formatSeconds(before.durationMs)} → ${formatSeconds(after.durationMs)}` }),
-            h('span', { class: 'removecard__text', text: `Now: ${before.text}` }),
-            h('span', { class: 'removecard__text', text: `Upgraded: ${after.text}` }),
-          ),
-          costBadge(after.cost, 'md'),
-        ),
-      );
-    }),
-  );
 
   root.append(
     app.header(`Floor ${run.floor} · Rest site, row ${node.row}`),
@@ -98,11 +73,7 @@ export function renderRest(root: HTMLElement, app: App): void {
         'section',
         { class: 'panel restchoice', attrs: { 'aria-labelledby': 'rest-heal' } },
         h('h2', { class: 'section-title', text: 'Rest', attrs: { id: 'rest-heal' } }),
-        h(
-          'p',
-          { class: 'restchoice__big' },
-          heal > 0 ? `Heal ${heal} health` : 'Nothing to heal',
-        ),
+        h('p', { class: 'restchoice__big' }, heal > 0 ? `Heal ${heal} health` : 'Nothing to heal'),
         h(
           'p',
           { class: 'muted' },
@@ -126,12 +97,12 @@ export function renderRest(root: HTMLElement, app: App): void {
           'p',
           { class: 'muted' },
           canUpgrade
-            ? 'An upgraded card keeps its place in your order and is better for the rest of the run. A card can be upgraded once.'
+            ? 'An upgraded card keeps its place in your order and is better for the rest of the run. A card can be upgraded once. You do not heal.'
             : 'Every card in your deck is already upgraded.',
         ),
-        upgradeToggle,
-        list,
+        toggle,
       ),
     ),
+    panel ?? '',
   );
 }

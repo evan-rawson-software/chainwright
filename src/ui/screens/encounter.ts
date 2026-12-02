@@ -1,8 +1,8 @@
 // Before a fight: the last chance to look at or reorder the deck. The enemy stays unknown until the
 // fight starts; starting it fixes the result (startFight simulates and records the battle).
 
-import { bossOf, currentNode, deckFizzles } from '../../run';
-import { resolveCard } from '../../sim';
+import { bossOf, currentNode, deckFizzles, floorCount } from '../../run';
+import { cardView, nameWithMarks } from '../cardView';
 import type { App } from '../app';
 import { h } from '../dom';
 import { nodeTypeName } from '../mapLayout';
@@ -18,7 +18,7 @@ export function renderEncounter(root: HTMLElement, app: App): void {
   const boss = bossOf(run, app.content);
   const heading = isBoss ? `The boss: ${boss.name}` : `${node.type === 'elite' ? 'Elite fight' : 'Fight'}, row ${node.row}`;
   const lead = isBoss
-    ? `${boss.name} waits at the top of the floor. Beat it to win the run.`
+    ? `${boss.name} waits at the top of the floor. ${run.floor < floorCount(app.content) ? `Beat it to clear floor ${run.floor}.` : 'Beat it to win the run.'}`
     : node.type === 'elite'
       ? 'A tougher enemy waits here, and it may start with a bonus. You find out who when the fight starts.'
       : 'An enemy waits here. You find out who when the fight starts.';
@@ -47,7 +47,7 @@ export function renderEncounter(root: HTMLElement, app: App): void {
             'p',
             { class: 'warnline' },
             `${flag} on the first pass: `,
-            fizzles.map((slot) => `${resolveCard(run.deck[slot]!, app.content).name} (position ${slot + 1})`).join(', '),
+            fizzles.map((slot) => `${nameWithMarks(cardView(run.deck[slot]!, app.content))} (position ${slot + 1})`).join(', '),
             '. Open the deck to see why.',
           )
         : null,

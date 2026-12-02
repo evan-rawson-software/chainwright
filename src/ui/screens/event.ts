@@ -1,148 +1,213 @@
-// Event (placeholder screen for Stage 3, DESIGN.md 8 "Event"): the scene, each choice with what it
-// does (unavailable ones with the reason), the event's card choices and offers, its fight, and the
-// outcome before returning to the map. Everything shown comes from currentEvent,
-// pendingCardChoice and pendingCardOffer; nothing here is a rule.
+// Event (DESIGN.md 5.2, 8): the scene and each choice with what it does (unavailable ones with the
+// reason); after choosing, the outcome and a running log, and each step in place: a card from the
+// deck (with a before/after preview, and a confirmation for a removal or a transform), one of
+// several offered cards, or the event's fight (which goes through the normal combat and after-fight
+// screens and comes back here). Then back to the map. Everything shown comes from eventView, which
+// reads currentEvent, pendingCardChoice and pendingCardOffer; nothing here is a rule.
 
-import { currentEvent, currentNode, describeFilter, pendingCardChoice, pendingCardOffer } from '../../run';
-import { getEnemy, resolveCard, type Content } from '../../sim';
-import type { EventLogEntry } from '../../run';
+import { currentNode, deckFizzles } from '../../run';
 import type { App } from '../app';
 import { fullCard } from '../cards';
+import { deckPicker } from '../deckPicker';
 import { h } from '../dom';
+import { eventScreen, type EventScreen, type EventStage } from '../eventView';
+import { createPickGuard, type PickGuard } from '../pickGuard';
 import { runBar } from '../runBar';
-
-const OP_WORD = {
-  removeCard: 'remove',
-  upgradeCard: 'upgrade',
-  duplicateCard: 'copy',
-  transformCard: 'trade away',
-  changeDuration: 'change',
-} as const;
-
-/** One line about what the event did (placeholder wording). */
-function logLine(l: EventLogEntry, content: Content): string {
-  const name = (e: Parameters<typeof resolveCard>[0]) => resolveCard(e, content).name;
-  switch (l.kind) {
-    case 'health':
-      return l.amount >= 0 ? `Healed ${l.amount}.` : `Lost ${-l.amount} health.`;
-    case 'maxHealth':
-      return `Maximum health ${l.amount >= 0 ? '+' : ''}${l.amount}.`;
-    case 'gold':
-      return l.amount >= 0 ? `Gained ${l.amount} gold.` : `Paid ${-l.amount} gold.`;
-    case 'cardAdded':
-      return `${name(l.entry)} added to your deck.`;
-    case 'cardRemoved':
-      return `${name(l.entry)} removed from your deck.`;
-    case 'cardUpgraded':
-      return `${name(l.before)} upgraded to ${name(l.after)}.`;
-    case 'cardDuplicated':
-      return `${name(l.entry)} copied.`;
-    case 'cardTransformed':
-      return `${name(l.before)} became ${name(l.after)}.`;
-    case 'durationChanged':
-      return `${name(l.before)} now takes ${resolveCard(l.after, content).durationMs / 1000}s.`;
-    case 'startingBonus':
-      return `For the rest of the run you start every fight with ${Object.entries(l.bonus).map(([k, v]) => `${v} ${k}`).join(', ')}.`;
-    case 'reload':
-      return `Your reload now takes ${l.after / 1000}s.`;
-    case 'chance':
-      return '';
-    case 'fight':
-      return `${l.won ? 'You beat' : 'You lost to'} ${getEnemy(l.enemyId, content).name}.`;
-  }
-}
+import { fizzleFlag } from '../runView';
+import { deckSoFar } from './draft';
 
 export function renderEvent(root: HTMLElement, app: App): void {
-  const run = app.run!;
   const content = app.content;
-  const v = currentEvent(run, content)!;
-  const node = currentNode(run)!;
   root.classList.add('screen--event');
-  const act = (ok: boolean): void => {
-    if (ok) app.go();
-  };
-  const body: (HTMLElement | null)[] = [];
+  const guard = createPickGuard(() => performance.now());
+  const live = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
+  const barWrap = h('div');
+  const body = h('div', { class: 'event' });
 
-  if (v.chosen === null) {
-    body.push(
+  /** Send an action; stay on this screen (re-rendered) while the run is still in this event. */
+  const act = (action: Parameters<App['act']>[0], said = ''): void => {
+    if (!guard.ready()) return;
+    if (!app.act(action)) return;
+    if (app.run?.phase !== 'event') {
+      app.go();
+      return;
+    }
+    render(true);
+    if (said) live.textContent = said;
+  };
+
+  const render = (moveFocus: boolean): void => {
+    const run = app.run!;
+    const m = eventScreen(run, content)!;
+    barWrap.replaceChildren(runBar(app));
+    body.replaceChildren(
       h(
-        'ol',
-        { class: 'removelist', attrs: { 'aria-label': 'Choices' } },
-        ...v.choices.map((c) =>
+        'section',
+        { class: 'panel event__scene', attrs: { 'aria-labelledby': 'event-name' } },
+        h('p', { class: 'eyebrow', text: 'Event' }),
+        h('h2', { class: 'event__name', text: m.name, attrs: { id: 'event-name', tabindex: '-1', 'data-autofocus': '' } }),
+        h('p', { class: 'event__text', text: m.text }),
+        m.chosen ? happened(m) : null,
+      ),
+      stagePanel(m.stage, guard),
+    );
+    guard.arm();
+    if (moveFocus) {
+      // Done: start at the outcome (the button follows it); otherwise at the new step's heading.
+      const target =
+        (m.stage.kind === 'done' ? body.querySelector<HTMLElement>('.event__after') : body.querySelector<HTMLElement>('[data-step-focus]')) ??
+        body.querySelector<HTMLElement>('#event-name');
+      if (target) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  };
+
+  /** The choice made, its outcome text and what happened so far. */
+  const happened = (m: EventScreen): HTMLElement =>
+    h(
+      'div',
+      { class: 'event__after', attrs: { tabindex: '-1' } },
+      h('p', { class: 'event__chose' }, h('span', { class: 'muted', text: 'You chose: ' }), h('strong', { text: m.choiceLabel ?? '' })),
+      ...m.outcomes.map((t) => h('p', { class: 'event__outcome', text: t })),
+      m.log.length
+        ? h(
+            'div',
+            { class: 'event__log' },
+            h('h3', { class: 'eyebrow', text: 'What happened' }),
+            h('ul', { class: 'eventlog' }, ...m.log.map((l) => h('li', { text: l }))),
+          )
+        : null,
+    );
+
+  const stagePanel = (stage: EventStage, g: PickGuard): HTMLElement => {
+    const run = app.run!;
+    switch (stage.kind) {
+      case 'choose':
+        return h(
+          'section',
+          { class: 'event__choices', attrs: { 'aria-labelledby': 'event-choose' } },
+          h('h2', { class: 'eyebrow', text: 'What do you do?', attrs: { id: 'event-choose' } }),
           h(
-            'li',
-            null,
-            h(
-              'button',
-              {
-                class: 'removecard',
-                attrs: { type: 'button', disabled: !c.available },
-                on: { click: () => act(app.act({ type: 'chooseEventOption', index: c.index })) },
-              },
+            'ul',
+            { class: 'choices' },
+            ...stage.choices.map((c) =>
               h(
-                'span',
-                { class: 'removecard__main' },
-                h('span', { class: 'removecard__name', text: c.label }),
-                h('span', { class: 'removecard__text', text: c.summary }),
-                c.available ? null : h('span', { class: 'removecard__meta', text: `Unavailable: ${c.reason}` }),
+                'li',
+                null,
+                h(
+                  'button',
+                  {
+                    class: `choice${c.available ? '' : ' is-unavailable'}`,
+                    attrs: { type: 'button', disabled: !c.available },
+                    on: { click: () => act({ type: 'chooseEventOption', index: c.index }, `You chose: ${c.label}.`) },
+                  },
+                  h('span', { class: 'choice__label', text: c.label }),
+                  h('span', { class: 'choice__summary', text: c.summary }),
+                  c.available ? null : h('span', { class: 'choice__why' }, h('strong', { text: 'Unavailable: ' }), c.reason ?? ''),
+                ),
               ),
             ),
           ),
-        ),
-      ),
-    );
-  } else {
-    body.push(...v.outcomes.map((t) => h('p', { class: 'lede', text: t })));
-    const choice = pendingCardChoice(run, content);
-    const offer = pendingCardOffer(run);
-    if (choice) {
-      const what = choice.filter ? ` (${describeFilter(choice.filter)})` : '';
-      body.push(
-        h('h2', { class: 'section-title', text: `Choose a card to ${OP_WORD[choice.op]}${what}` }),
-        h(
-          'ol',
-          { class: 'removelist' },
-          ...choice.previews.map((p) =>
-            h(
-              'li',
-              null,
-              h('button', {
-                class: `removecard type-${p.before.type}`,
-                text: p.after ? `${p.before.name} (position ${p.slot + 1}) → ${p.after.name}: ${p.after.text}` : `${p.before.name} (position ${p.slot + 1})`,
-                attrs: { type: 'button' },
-                on: { click: () => act(app.act({ type: 'pickEventCard', index: p.slot })) },
-              }),
+        );
+
+      case 'pickCard': {
+        const w = stage.words;
+        return h(
+          'section',
+          { class: 'panel event__step', attrs: { 'aria-labelledby': 'event-step' } },
+          h(
+            'h2',
+            { class: 'section-title', attrs: { id: 'event-step', tabindex: '-1', 'data-step-focus': '' } },
+            stage.remaining > 1 ? `${w.title} (${stage.remaining} to choose)` : w.title,
+          ),
+          h('p', { class: 'muted', text: [w.hint, stage.filterText].filter(Boolean).join(' ') }),
+          deckPicker({
+            app,
+            rows: stage.rows,
+            label: `Your deck: ${w.title.toLowerCase()}`,
+            guard: g,
+            emptyText: w.confirms ? 'Choose a card from your deck. You confirm before it happens.' : 'Choose a card from your deck to see it before and after.',
+            actionLabel: (r) => w.action(r.card, r.after),
+            confirm: w.confirms
+              ? (r) => ({
+                  title: `${w.action(r.card, r.after)}?`,
+                  text: `${r.card.name} (position ${r.slot + 1}): ${w.hint}`,
+                  confirm: w.action(r.card, r.after),
+                  cancel: 'Choose again',
+                  danger: true,
+                })
+              : undefined,
+            onPick: (r) => act({ type: 'pickEventCard', index: r.slot }, `${w.action(r.card, r.after)}: done.`),
+          }),
+        );
+      }
+
+      case 'takeCard':
+        return h(
+          'section',
+          { class: 'event__step', attrs: { 'aria-labelledby': 'event-step' } },
+          h(
+            'h2',
+            { class: 'section-title', attrs: { id: 'event-step', tabindex: '-1', 'data-step-focus': '' } },
+            stage.remaining > 1 ? `Take a card (${stage.remaining} picks left)` : 'Take a card',
+          ),
+          h('p', { class: 'muted', text: `The card you take goes at the end of your deck, at position ${run.deck.length + 1}.` }),
+          h(
+            'div',
+            { class: 'offers', attrs: { role: 'group', 'aria-label': 'Offered cards' } },
+            ...stage.offer.map((card, index) =>
+              fullCard(card, { action: { label: `Take ${card.name}`, onClick: () => act({ type: 'takeEventCard', index }, `Took ${card.name}.`) } }),
             ),
           ),
-        ),
-      );
-    } else if (offer) {
-      body.push(
-        h('h2', { class: 'section-title', text: offer.remaining > 1 ? `Take a card (${offer.remaining} picks left)` : 'Take a card' }),
-        h(
-          'div',
-          { class: 'offers' },
-          ...offer.offer.map((id, index) => {
-            const card = resolveCard(id, content);
-            return fullCard(card, { action: { label: `Take ${card.name}`, onClick: () => act(app.act({ type: 'takeEventCard', index })) } });
-          }),
-        ),
-      );
-    } else if (v.step?.kind === 'fight') {
-      body.push(
-        h('button', { class: 'btn btn--fight btn--big', text: 'Start the fight', attrs: { type: 'button' }, on: { click: () => act(app.act({ type: 'startFight' })) } }),
-        h('button', { class: 'btn btn--big', text: 'Open deck', attrs: { type: 'button' }, on: { click: () => app.showDeck() } }),
-      );
-    } else if (v.done) {
-      body.push(...v.log.map((l) => h('p', { class: 'muted', text: logLine(l, content) })));
-      body.push(h('button', { class: 'btn btn--primary btn--big', text: 'Back to the map', attrs: { type: 'button' }, on: { click: () => act(app.act({ type: 'leaveEvent' })) } }));
-    }
-  }
+        );
 
-  root.append(
-    app.header(`Floor ${run.floor} · ${v.event.name}, row ${node.row}`),
-    runBar(app),
-    h('p', { class: 'lede', text: v.event.text, attrs: { 'data-autofocus': '', tabindex: '-1' } }),
-    h('section', { class: 'panel' }, ...body),
-  );
+      case 'fight': {
+        const fizzles = deckFizzles(run, content);
+        const flag = fizzleFlag(fizzles.length);
+        return h(
+          'section',
+          { class: 'panel encounter event__step', attrs: { 'aria-labelledby': 'event-step' } },
+          h('h2', { class: 'section-title', text: stage.title, attrs: { id: 'event-step', tabindex: '-1', 'data-step-focus': '' } }),
+          h('p', { class: 'encounter__lead', text: stage.text }),
+          flag ? h('p', { class: 'warnline', text: `${flag} on the first pass. Open the deck to see why.` }) : null,
+          h(
+            'div',
+            { class: 'encounter__deck' },
+            h('h3', { class: 'eyebrow', text: 'Your deck, in play order' }),
+            deckSoFar(run.deck, app, [], 'Your deck, in play order', fizzles),
+          ),
+          h(
+            'div',
+            { class: 'encounter__actions' },
+            h('button', { class: 'btn btn--big', text: 'Open deck', attrs: { type: 'button' }, on: { click: () => app.showDeck() } }),
+            h('button', {
+              class: 'btn btn--fight btn--big',
+              text: 'Start the fight',
+              attrs: { type: 'button' },
+              on: { click: () => act({ type: 'startFight' }) },
+            }),
+          ),
+        );
+      }
+
+      case 'done':
+        return h(
+          'section',
+          { class: 'event__step event__done' },
+          h('button', {
+            class: 'btn btn--primary btn--big',
+            text: 'Back to the map',
+            attrs: { type: 'button' },
+            on: { click: () => act({ type: 'leaveEvent' }) },
+          }),
+        );
+    }
+  };
+
+  const run = app.run!;
+  const node = currentNode(run)!;
+  root.append(app.header(`Floor ${run.floor} · Event, row ${node.row}`), barWrap, body, live);
+  render(false);
 }

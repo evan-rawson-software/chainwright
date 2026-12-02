@@ -1,8 +1,8 @@
 // Run summary: victory or defeat, how far the run got, the fights won, what ended it, the final
 // deck, the seed, and a new run.
 
-import { resolveCard } from '../../sim';
 import type { App } from '../app';
+import { cardView, nameWithMarks } from '../cardView';
 import { h } from '../dom';
 import { seedHref } from '../seed';
 import { runSummary } from '../runView';
@@ -14,7 +14,9 @@ export function renderSummary(root: HTMLElement, app: App): void {
   root.classList.add('screen--summary');
   const stat = (k: string, v: string): HTMLElement[] => [h('dt', { text: k }), h('dd', { text: v })];
   const line = s.victory
-    ? `${s.character} beat the boss and cleared the floor.`
+    ? s.floor
+      ? `${s.character} beat the last boss and cleared every floor.`
+      : `${s.character} beat the boss and cleared the floor.`
     : s.draw
       ? `${s.character}'s run ended in a draw with ${s.endedBy}, which counts as a loss.`
       : `${s.character}'s run was ended by ${s.endedBy ?? 'an enemy'}.`;
@@ -32,7 +34,9 @@ export function renderSummary(root: HTMLElement, app: App): void {
         ...stat('Reached', s.reached),
         ...stat('Fights won', `${s.fightsWon} of ${s.fightsFought}`),
         ...(s.endedBy ? stat('Ended by', s.endedBy) : []),
+        ...(s.floor ? stat('Floor', s.floor) : []),
         ...stat('Health at the end', s.health),
+        ...stat('Gold', String(s.gold)),
         ...stat('Seed', String(s.seed)),
       ),
       h(
@@ -40,7 +44,7 @@ export function renderSummary(root: HTMLElement, app: App): void {
         { class: 'result__enemy' },
         h('h2', { class: 'eyebrow', text: `Final deck · ${s.deck.length} card${s.deck.length === 1 ? '' : 's'}` }),
         deckSoFar(s.deck, app, [], 'Final deck'),
-        h('p', { class: 'muted small', text: s.deck.map((e) => resolveCard(e, app.content).name).join(', ') }),
+        h('p', { class: 'muted small', text: s.deck.map((e) => nameWithMarks(cardView(e, app.content))).join(', ') }),
       ),
       h(
         'div',

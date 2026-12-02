@@ -2,7 +2,7 @@
 // The forecast itself (who fizzles, which conditions hold) comes from the simulation.
 
 import type { CardDef, Content, PassForecast } from '../sim';
-import { getCard } from '../sim';
+import { playedEntry, resolveCard } from '../sim';
 import { conditionOffLabel, conditionOnLabel, costUnits, formatEnergy, formatSeconds, typeLabel } from './format';
 
 export interface SlotNote {
@@ -31,7 +31,7 @@ export function forecastNotes(deck: readonly CardDef[], f: PassForecast, content
       return note;
     }
     if (card.effect.some((op) => op.op === 'repeatPrevious')) {
-      note.echo = fc.echo ? `Echoes ${getCard(fc.echo.cardId, content).name}` : 'Echoes nothing';
+      note.echo = fc.echo ? `Echoes ${resolveCard(playedEntry(fc.echo), content).name}` : 'Echoes nothing';
       if (!fc.echo) {
         // Echo copies the previous card's resolved effect: none if it is first, the previous card
         // fizzled, or the previous card is an Echo that itself repeated nothing.
