@@ -105,6 +105,9 @@ All events at one millisecond resolve together, with neither side having priorit
 - A battle is a pure function of the two combatants (deck order, starting health, max health) and a
   seed. The same inputs give the same event log on every machine and in every language.
 - Integer arithmetic only. Divisions round down.
+- Block, Poison, Might, Thorns and Chain are each capped at 9,999, and energy at 9,999 points. A
+  gain that would pass the cap stops at it. This keeps every quantity inside a 32-bit integer, so
+  runaway doubling cannot make two implementations disagree.
 - No card in the current set uses randomness in combat. The seed and a small seeded generator exist
   for the draft and for future cards.
 - The simulation returns an event log and each side's schedule of card plays. A renderer needs no
