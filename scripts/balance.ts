@@ -1,5 +1,7 @@
-// npm run balance — draft many seeded 6-card decks per character, fight every scripted enemy,
-// and print win rates and average fight length. Used to tune enemy health and enemy decks only.
+// npm run balance — draft many seeded 6-card decks per character, fight every scripted enemy of
+// floor 1 (an opening deck is a floor-1 deck; FLOOR=2, FLOOR=3 or FLOOR=all for the others), and
+// print win rates and average fight length. Used to tune enemy health and enemy decks only; the
+// whole three-floor run is measured by npm run balance:run.
 //
 // Pickers: "first" takes the first offered card; "greedy" takes the rarest card offered (ties: first).
 // Orders: "random" is a seeded shuffle; "sensible" is the best of 40 seeded shuffles by forecastPass
@@ -69,7 +71,9 @@ const bump = (m: Map<string, Map<string, Tally>>, k1: string, k2: string, won: b
   if (safe) t.safety++;
 };
 
-const enemies: EnemyDef[] = defaultContent.enemies;
+const FLOOR = process.env.FLOOR ?? '1';
+const enemies: EnemyDef[] = defaultContent.enemies.filter((e) => FLOOR === 'all' || String(e.floor ?? 1) === FLOOR);
+if (enemies.length === 0) throw new Error(`no enemies on floor ${FLOOR}`);
 for (const character of CHARACTERS) {
   const health = defaultContent.characterById.get(character)!.startingHealth;
   for (let i = 0; i < DECKS_PER_CHARACTER; i++) {
@@ -99,7 +103,9 @@ const pad = (s: string, n: number): string => s.padEnd(n);
 const LABEL = 30;
 const padL = (s: string, n: number): string => s.padStart(n);
 
-console.log(`Chainwright balance: ${DECKS_PER_CHARACTER} seeded drafts x ${CHARACTERS.length} characters x ${enemies.length} enemies per column`);
+console.log(
+  `Chainwright balance: ${DECKS_PER_CHARACTER} seeded drafts x ${CHARACTERS.length} characters x ${enemies.length} enemies per column (floor ${FLOOR})`,
+);
 console.log('Win rate of the player (draws count as losses); avg = average fight length.\n');
 const header =
   pad('enemy', LABEL) +
