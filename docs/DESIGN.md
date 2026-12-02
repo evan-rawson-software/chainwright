@@ -189,13 +189,13 @@ Fast cards and Links. Builds Chain and Might, then cashes them in. Burns energy 
 |---|---|---|---|---|---|
 | Quick Jab | Common | Attack | 1 | 0.5 | Deal 4 damage. Link (after Attack): deal 3 more. |
 | Lunge | Common | Attack | 1 | 0.8 | Deal 5 damage. Opener: deal 9 instead. |
-| Riposte | Common | Attack | 1 | 0.5 | Deal 3 damage. Link (after Guard): deal 9 instead. |
-| Parry | Common | Guard | 1 | 0.5 | Gain 5 Block. |
+| Riposte | Common | Attack | 1 | 0.5 | Deal 4 damage. Link (after Guard): deal 11 instead. |
+| Parry | Common | Guard | 1 | 0.5 | Gain 8 Block. |
 | Flourish | Common | Skill | 1 | 0.6 | Gain 1 Might. Link (after Attack): gain 2 Might instead. |
-| Flurry | Uncommon | Attack | 2 | 1.0 | Deal 3 damage three times. |
+| Flurry | Uncommon | Attack | 2 | 1.0 | Deal 4 damage three times. |
 | War Cry | Uncommon | Skill | 1 | 1.0 | Gain 2 Might. |
 | Crescendo | Uncommon | Attack | 2 | 1.2 | Deal 6 damage, plus 3 for each Chain. |
-| Thousand Cuts | Rare | Attack | 3 | 1.5 | Deal 2 damage six times. |
+| Thousand Cuts | Rare | Attack | 2 | 1.5 | Deal 2 damage six times. |
 | Bladesong | Rare | Skill | 2 | 1.0 | Gain 1 Might for each Chain. |
 
 ### 4.2 Orrin, the Warden
@@ -212,7 +212,7 @@ Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.
 | Fortify | Uncommon | Guard | 2 | 2.0 | Gain 16 Block. |
 | Counterweight | Uncommon | Attack | 1 | 1.5 | Deal 8 damage. If you have Block: deal 12 instead. |
 | Stand Fast | Uncommon | Guard | 1 | 1.0 | Gain 5 Block. Closer: gain 12 Block instead. |
-| Avalanche | Rare | Attack | 3 | 3.0 | Deal 26 damage. |
+| Avalanche | Rare | Attack | 3 | 3.0 | Deal 22 damage. |
 | Bulwark | Rare | Skill | 2 | 2.0 | Double your Block. |
 
 ### 4.3 Nettle, the Apothecary
@@ -226,10 +226,10 @@ Poison. Stacks it, then cashes it in or lets it work while she hides behind smok
 | Fester | Common | Skill | 1 | 1.0 | Apply 3 Poison. Link (after Skill): apply 6 Poison instead. |
 | Smoke Veil | Common | Guard | 1 | 1.0 | Gain 5 Block and apply 1 Poison. |
 | Lancet | Common | Attack | 1 | 0.8 | Deal 4 damage. If the enemy is Poisoned: deal 7 instead. |
-| Catalyst | Uncommon | Attack | 2 | 1.5 | Deal damage equal to twice the enemy's Poison. |
+| Catalyst | Uncommon | Attack | 2 | 1.5 | Deal damage equal to three times the enemy's Poison. |
 | Miasma | Uncommon | Skill | 2 | 3.0 | Apply 10 Poison. |
-| Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 6 instead. |
-| Plague Bloom | Rare | Skill | 2 | 2.0 | Double the enemy's Poison. |
+| Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 5 instead. |
+| Plague Bloom | Rare | Skill | 1 | 1.0 | Double the enemy's Poison. |
 | Black Draught | Rare | Skill | 0 | 1.0 | Lose 3 health. Gain 4 energy. |
 
 ### 4.4 Neutral cards

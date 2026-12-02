@@ -10,22 +10,20 @@ import {
   defaultContent,
   draftOffers,
   enemyCombatant,
-  forecastPass,
   getCard,
   shuffled,
   simulateBattle,
-  type CharacterId,
   type EnemyDef,
 } from '../src/sim';
+import { CHARACTERS, forecastOrder } from './lib/bots';
 
 const DECKS_PER_CHARACTER = Number(process.env.DECKS ?? 300);
-const CHARACTERS: CharacterId[] = ['kessa', 'orrin', 'nettle'];
 const RARITY_SCORE = { common: 1, uncommon: 2, rare: 3 } as const;
 
 type Picker = 'first' | 'greedy';
 type Order = 'random' | 'sensible';
 
-function draftDeck(seed: number, character: CharacterId, picker: Picker): string[] {
+function draftDeck(seed: number, character: (typeof CHARACTERS)[number], picker: Picker): string[] {
   return draftOffers(seed, character).map((offer) => {
     if (picker === 'first') return offer[0]!;
     let best = offer[0]!;
@@ -34,31 +32,10 @@ function draftDeck(seed: number, character: CharacterId, picker: Picker): string
   });
 }
 
-function orderScore(deck: string[]): number {
-  const f = forecastPass(deck);
-  let s = 0;
-  for (const c of f.cards) {
-    if (c.fizzles) s -= 10;
-    else if (c.conditionMet === true) s += 3;
-    else if (c.conditionMet === false) s -= 1;
-  }
-  return s;
-}
-
 function orderDeck(deck: string[], seed: number, order: Order): string[] {
   const rng = createRng(seed, 100);
   if (order === 'random') return shuffled(rng, deck);
-  let best = deck;
-  let bestScore = orderScore(deck);
-  for (let i = 0; i < 40; i++) {
-    const cand = shuffled(rng, deck);
-    const s = orderScore(cand);
-    if (s > bestScore) {
-      best = cand;
-      bestScore = s;
-    }
-  }
-  return best;
+  return forecastOrder(deck, rng, 40);
 }
 
 interface Tally {

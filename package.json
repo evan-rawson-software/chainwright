@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/sim/tsconfig.json && tsc --noEmit -p src/run/tsconfig.json",
-    "balance": "tsx scripts/balance.ts"
+    "balance": "tsx scripts/balance.ts",
+    "balance:run": "tsx scripts/balance-run.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
