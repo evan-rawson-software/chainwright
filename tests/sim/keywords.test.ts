@@ -9,7 +9,7 @@ describe('Link and Chain', () => {
     expect(qj!.conditionMet).toBe(true);
     expect(hitsOn(r, 'b', qj!.startMs)).toEqual([7]); // 4 + 3 more, one hit
     expect(rip!.conditionMet).toBe(true);
-    expect(hitsOn(r, 'b', rip!.startMs)).toEqual([9]); // instead
+    expect(hitsOn(r, 'b', rip!.startMs)).toEqual([11]); // instead
   });
 
   it('Link fails after a different type', () => {
@@ -106,11 +106,11 @@ describe('Other conditions', () => {
     expect(hitsOn(fight(['brace', 'counterweight'], IDLE), 'b', 500)).toEqual([12]);
   });
 
-  it('If the enemy is Poisoned: Lancet deals 7, Leech Vial heals 6', () => {
+  it('If the enemy is Poisoned: Lancet deals 7, Leech Vial heals 5', () => {
     expect(hitsOn(fight(['lancet'], IDLE), 'b', 0)).toEqual([4]);
     expect(hitsOn(fight(['envenom', 'lancet'], IDLE), 'b', 1000)).toEqual([7]);
     const r = fight(['envenom', 'leech-vial'], IDLE, { aHealth: 40 });
-    expect(evs(r, 'heal', 'a', 1000)[0]!.amount).toBe(6);
+    expect(evs(r, 'heal', 'a', 1000)[0]!.amount).toBe(5);
     const r2 = fight(['leech-vial'], IDLE, { aHealth: 40 });
     expect(evs(r2, 'heal', 'a', 0)[0]!.amount).toBe(3);
   });
@@ -232,11 +232,11 @@ describe('Echo', () => {
 
 describe('Effect wording (3.4)', () => {
   it('"half your Block" rounds down', () => {
-    // Parry 5 @0, Quick Step +2 @500 = 7, Focus @800, decay @1000 → 5,
-    // Shield Bash @1800 after a Skill (Link fails) → floor(5 / 2) = 2
-    const r = fight(['parry', 'quick-step', 'focus', 'shield-bash'], IDLE);
+    // Brace 3 @0, Quick Step +2 @500 = 5, Focus @800, decay @1000 → 3,
+    // Shield Bash @1800 after a Skill (Link fails) → floor(3 / 2) = 1
+    const r = fight(['brace', 'quick-step', 'focus', 'shield-bash'], IDLE);
     expect(plays(r, 'a')[3]!.conditionMet).toBe(false);
-    expect(hitsOn(r, 'b', 1800)).toEqual([2]);
+    expect(hitsOn(r, 'b', 1800)).toEqual([1]);
   });
 
   it('"Double your Block" adds the current Block', () => {
@@ -254,10 +254,10 @@ describe('Effect wording (3.4)', () => {
     expect(pb.after.poison).toBe(2);
   });
 
-  it('Catalyst deals twice the enemy’s Poison (plus Might)', () => {
+  it('Catalyst deals three times the enemy’s Poison (plus Might)', () => {
     const r = fight(['envenom', 'catalyst'], IDLE);
-    // 4 poison @0, tick at 1000 → 2; Catalyst @1000 (after pulse) → 4
-    expect(hitsOn(r, 'b', 1000)).toEqual([4]);
+    // 4 poison @0, tick at 1000 → 2; Catalyst @1000 (after pulse) → 6
+    expect(hitsOn(r, 'b', 1000)).toEqual([6]);
   });
 
   it('healing cannot exceed maximum health', () => {
