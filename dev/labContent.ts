@@ -157,7 +157,8 @@ export function floorsContent(
 ): Content {
   const enemies: EnemyDef[] = [];
   for (let f = 1; f <= floors; f++) {
-    for (const e of defaultContent.enemies) {
+    // The floor-1 roster copied onto each floor (the bundled content has its own floors 2 and 3).
+    for (const e of defaultContent.enemies.filter((x) => (x.floor ?? 1) === 1)) {
       enemies.push({ ...stripBonus(e), id: `${e.id}-f${f}`, name: `${e.name} (floor ${f})`, floor: f, ...enemy(f) });
     }
   }

@@ -29,7 +29,9 @@ import {
   runBrief,
   runSummary,
 } from '../../src/ui/runView';
-import { advanceTo, multiFloor, nextAction, playRun, restFirst, STRONG, WEAK, withEnemies } from '../run/helpers';
+import { advanceTo, multiFloor, nextAction, playRun, restFirst } from '../run/helpers';
+// One-floor wording is tested on explicit one-floor content; three-floor wording on multiFloor(3).
+import { oneFloorWith, STRONG1 as STRONG, WEAK1 as WEAK } from './oneFloor';
 
 describe('small labels', () => {
   it('rowLabel', () => {
@@ -127,7 +129,7 @@ describe('fightOutcome', () => {
     expect(fightOutcome({ ...f, nodeType: 'boss', row: 10 }, 9, STRONG).where).toBe('Boss');
   });
   it("lists the enemy's deck by name, an upgraded card with its plus sign (DESIGN.md 5.1)", () => {
-    const content = withEnemies((e) => ({ ...e, bonus: undefined, health: 1, deck: ['focus', { cardId: 'strike', upgraded: true }, 'jab'] }));
+    const content = oneFloorWith((e) => ({ ...e, health: 1, deck: ['focus', { cardId: 'strike', upgraded: true }, 'jab'] }));
     const run = advanceTo(advanceTo(createRun(3, 'orrin', content), 'encounter', content), 'reward', content);
     expect(fightOutcome(currentFight(run)!, 9, content).enemyDeck).toEqual(['Focus', 'Strike+', 'Jab']);
     const f = currentFight(playRun(3, 'orrin', STRONG).state)!;
@@ -164,6 +166,14 @@ describe('runSummary', () => {
     expect(s.fightsWon).toBe(2);
     expect(s.fightsFought).toBe(2);
     expect(s.reached).toBe(rowLabel(2, 9));
+    // The same on a run of several floors names the floor too.
+    const THREE = multiFloor(3);
+    let multi = advanceTo(createRun(5, 'nettle', THREE), 'map', THREE);
+    for (let i = 0; i < 2; i++) {
+      multi = applyAction(multi, { type: 'chooseNode', nodeId: selectableNodes(multi)[0]! }, THREE);
+      multi = advanceTo(multi, 'map', THREE);
+    }
+    expect(runSummary(multi, THREE)).toMatchObject({ fightsWon: 2, fightsFought: 2, reached: 'Floor 1 of 3, row 2 of 9', floor: 'Floor 1 of 3' });
   });
 });
 

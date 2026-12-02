@@ -1393,6 +1393,8 @@ a {
 }
 .result__stats {
   max-width: 420px;
+  /* Labels keep one line; a long value (where the run ended, a health change) wraps instead. */
+  grid-template-columns: max-content minmax(0, 1fr);
 }
 .result__enemy {
   display: flex;

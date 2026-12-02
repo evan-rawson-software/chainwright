@@ -75,7 +75,8 @@ Flow on a floor: `map` → a node → back to `map`, until the boss:
 - event: `event` → (card steps, maybe a fight and its reward) → `event` with `done` → `map`.
 - boss win: `reward` (three rares, 80 gold) → `floorCleared` (health restored to full) → `nextFloor`
   → the next floor's `map`; on the last floor → `over` with `'victory'`. With the bundled rules
-  (`rules.run.floors` is 1) the run ends in victory after the boss, as in Stage 2.
+  (`rules.run.floors` is 3) the run is won by beating the third floor's boss (DESIGN.md 5.2); a
+  content with `floors` 1 ends in victory after the first boss, as in Stage 2.
 
 ## The map
 
@@ -237,7 +238,7 @@ passLengthMs(run.deck, playerExtras(run));   // pass length including the player
 
 ## Floors
 
-`rules.run.floors` (1 in the bundled rules, at most `MAX_FLOORS` = 4) sets the number of floors.
+`rules.run.floors` (3 in the bundled rules, at most `MAX_FLOORS` = 4) sets the number of floors.
 Each enemy has an optional `floor` (default 1); a floor's normal enemies, elites and bosses are those
 on that floor (`enemiesOnFloor`), and content validation requires a full roster on every floor.
 `bossIds[f - 1]` is floor f's boss, chosen at run start (`chooseBoss(seed, content, floor)`).
