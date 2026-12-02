@@ -6,6 +6,7 @@ import {
   changeInstanceDuration,
   createRng,
   defaultContent,
+  instanceKey,
   isUpgraded,
   nextInt,
   pickWeighted,
@@ -96,6 +97,20 @@ export function eligibleSlots(
     out.push(slot);
   });
   return out;
+}
+
+/**
+ * Slots in an order that does not depend on how the deck is arranged: by instance key, then (for
+ * identical instances, which are interchangeable) by position. A random target is picked over this
+ * order, so reordering the deck cannot steer which cards a random effect hits.
+ */
+function canonicalOrder(deck: readonly DeckEntry[], slots: readonly number[]): number[] {
+  const key = (slot: number) => instanceKey(deck[slot]!);
+  return [...slots].sort((a, b) => {
+    const ka = key(a);
+    const kb = key(b);
+    return ka < kb ? -1 : ka > kb ? 1 : a - b;
+  });
 }
 
 interface Applied {
@@ -254,7 +269,7 @@ function applyEffect(state: RunState, e: EventEffect, content: Content): RunStat
       let s = state;
       let targets: number[] = [];
       for (let i = 0; i < count; i++) {
-        const slots = eligibleSlots(s.deck, e.op, filter, targets, content);
+        const slots = canonicalOrder(s.deck, eligibleSlots(s.deck, e.op, filter, targets, content));
         if (slots.length === 0) break;
         const rng = { ...s.event!.rng };
         const slot = slots[nextInt(rng, slots.length)]!;

@@ -129,6 +129,80 @@ describe('instance helpers', () => {
     expect(() => changeInstanceDuration('slam', 0.5)).toThrow(/multiple of 100/);
   });
 
+  it('a duration change always moves the card by its stated amount from what is shown; nothing is owed', () => {
+    const ms = (e: DeckEntry) => resolveCard(e).durationMs;
+    // Prime (0.5s, Prime+ 0.3s): -0.3s gives 0.2s; upgraded, 0.1s (stored -0.2s, not -0.3s); then +0.5s is +0.5s.
+    let prime = changeInstanceDuration('prime', -300);
+    expect(ms(prime)).toBe(200);
+    prime = upgradeInstance(prime);
+    expect(prime).toEqual({ cardId: 'prime', upgraded: true, durationDeltaMs: -200 });
+    expect(ms(prime)).toBe(100);
+    expect(ms(changeInstanceDuration(prime, 500))).toBe(600);
+    // Plague Bloom (1.0s, Plague Bloom+ 0.5s): shortened three times, upgraded, then +0.5s.
+    let bloom: DeckEntry = 'plague-bloom';
+    for (const want of [700, 400, 100]) {
+      bloom = changeInstanceDuration(bloom, -300);
+      expect(ms(bloom)).toBe(want);
+    }
+    bloom = upgradeInstance(bloom);
+    expect(bloom).toEqual({ cardId: 'plague-bloom', upgraded: true, durationDeltaMs: -400 });
+    expect(ms(bloom)).toBe(100);
+    expect(ms(changeInstanceDuration(bloom, 500))).toBe(600);
+    // The reverse order: upgrade first, then the changes.
+    let primeUp: DeckEntry = upgradeInstance('prime');
+    primeUp = changeInstanceDuration(primeUp, -300);
+    expect(primeUp).toEqual({ cardId: 'prime', upgraded: true, durationDeltaMs: -200 });
+    expect(ms(changeInstanceDuration(primeUp, 500))).toBe(600);
+    let bloomUp: DeckEntry = upgradeInstance('plague-bloom');
+    for (const want of [200, 100, 100]) {
+      bloomUp = changeInstanceDuration(bloomUp, -300);
+      expect(ms(bloomUp)).toBe(want);
+    }
+    expect(bloomUp).toEqual({ cardId: 'plague-bloom', upgraded: true, durationDeltaMs: -400 });
+    expect(ms(changeInstanceDuration(bloomUp, 500))).toBe(600);
+    // Repeated shortening past the minimum is never owed back either.
+    expect(ms(changeInstanceDuration(changeInstanceDuration('quick-step', -500), 300))).toBe(400);
+  });
+
+  it('a stored change larger than what is in effect (hand-made data) resolves and normalises to the change in effect', () => {
+    const stale: CardInstance = { cardId: 'prime', upgraded: true, durationDeltaMs: -300 };
+    const r = resolveCard(stale);
+    expect(r.durationMs).toBe(100);
+    expect(r.durationDeltaMs).toBe(-200);
+    expect(r.entry).toEqual({ cardId: 'prime', upgraded: true, durationDeltaMs: -200 });
+    expect(normalizeInstance(stale)).toEqual(r.entry);
+    expect(resolveCard(changeInstanceDuration(stale, 500)).durationMs).toBe(600);
+    expect(passLengthMs([stale])).toBe(passLengthMs([r.entry]));
+  });
+
+  it('every sequence of changes and an upgrade moves each card by exactly the stated amounts, clamped at 0.1s', () => {
+    const min = defaultContent.rules.minDurationMs;
+    const steps = [-500, -300, -100, 100, 300, 500];
+    let x = 12345;
+    const rand = (n: number) => ((x = (x * 1103515245 + 12345) % 2147483648), x % n);
+    for (const card of defaultContent.cardById.values()) {
+      for (let trial = 0; trial < 20; trial++) {
+        let e: DeckEntry = card.id;
+        for (let i = 0; i < 6; i++) {
+          const before = resolveCard(e).durationMs;
+          if (!isUpgraded(e) && rand(4) === 0) {
+            e = upgradeInstance(e);
+            const shown = resolveCard(e);
+            // The upgraded card keeps the change in effect, limited by the minimum.
+            expect(shown.durationMs).toBe(Math.max(min, (card.upgrade?.durationMs ?? card.durationMs) + (before - card.durationMs)));
+          } else {
+            const d = steps[rand(steps.length)]!;
+            e = changeInstanceDuration(e, d);
+            expect(resolveCard(e).durationMs, `${instanceKey(e)} ${d}`).toBe(Math.max(min, before + d));
+          }
+          // The stored change is always the one in effect.
+          expect(normalizeInstance(e)).toEqual(resolveCard(e).entry);
+          expect(resolveCard(e).durationDeltaMs).toBe(typeof e === 'string' ? 0 : (e.durationDeltaMs ?? 0));
+        }
+      }
+    }
+  });
+
   it('normalise, compare, key and base id', () => {
     expect(normalizeInstance({ cardId: 'strike', upgraded: false, durationDeltaMs: 0 })).toBe('strike');
     expect(normalizeInstance('strike')).toBe('strike');

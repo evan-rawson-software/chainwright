@@ -176,7 +176,7 @@
       "choices": [
         {
           "label": "Trade a card",
-          "summary": "Choose a card. It becomes a random different card from your pool or the neutral pool, in the same place in your order. Any upgrade is lost.",
+          "summary": "Choose a card. It becomes a random different card from your pool or the neutral pool, in the same place in your order. Any upgrade and duration change are lost.",
           "effects": [
             { "op": "transformCard", "mode": "choose" }
           ],
@@ -511,7 +511,7 @@
       "choices": [
         {
           "label": "Cast a copy",
-          "summary": "Choose a card. A copy of it is placed directly after it in your order. Lose 7 health.",
+          "summary": "Choose a card. A copy of it, with any upgrade and duration change, is placed directly after it in your order. Lose 7 health.",
           "requires": [
             { "kind": "healthAbove", "amount": 7 }
           ],
@@ -669,7 +669,7 @@
         },
         {
           "label": "Take the tower shield",
-          "summary": "Add Fortify (cost 2, 2.0s: gain 16 Block) to the end of your deck.",
+          "summary": "Add Fortify (cost 2, 2.0s: gain 18 Block) to the end of your deck.",
           "effects": [
             { "op": "addCard", "card": "fortify" }
           ],

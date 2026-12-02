@@ -205,7 +205,8 @@ upgrades), `fight`, `chance` (one weighted outcome; each chance in an event has 
 stream, so the result is fixed by the seed and the node), `startingBonus` (adds to `run.bonus`,
 each field capped at `rules.statCap`), `changeReload` (adds to `run.reloadMs`, never below
 `rules.minReloadMs`). Card-targeting effects have a `mode`: `choose` (a step), `random` (uniform
-among eligible cards, from the event's own generator) or `same` (the cards the previous
+among eligible cards, from the event's own generator, picked over the eligible cards sorted by
+`instanceKey` so the deck's order cannot steer which cards are hit) or `same` (the cards the previous
 card-targeting effect of the choice targeted, followed through any reorder). Fewer eligible cards
 than `count` affects all of them; none does nothing; the deck never goes below one card.
 

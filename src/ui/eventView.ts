@@ -113,7 +113,9 @@ const name = (e: DeckEntry, content: Content): string => resolveCard(e, content)
 export function eventLogLine(l: EventLogEntry, content: Content): string | null {
   switch (l.kind) {
     case 'health':
-      return l.amount >= 0 ? `Healed ${l.amount} health.` : `Lost ${-l.amount} health.`;
+      // A heal at full health changes nothing (logged as 0); a loss is never 0 (healthAbove requirements).
+      if (l.amount === 0) return 'Already at full health: no health gained.';
+      return l.amount > 0 ? `Healed ${l.amount} health.` : `Lost ${-l.amount} health.`;
     case 'maxHealth':
       return l.amount >= 0 ? `Maximum health raised by ${l.amount}.` : `Maximum health lowered by ${-l.amount}.`;
     case 'gold':

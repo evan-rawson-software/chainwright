@@ -49,7 +49,9 @@ interface CardInstance { cardId: string; upgraded?: boolean; durationDeltaMs?: n
 ```
 
 `durationDeltaMs` is a permanent change in multiples of 100 (negative = shorter); the effective
-duration never goes below 100ms. A plain id and `{ cardId }` with no upgrade and no change behave
+duration never goes below 100ms. The stored change never exceeds what is in effect: `changeInstanceDuration`,
+`upgradeInstance` and `normalizeInstance` reduce it (Prime at 0.2s upgrades to Prime+ at 0.1s, stored
+as -200, not -300), so a later change always moves the card by exactly its amount from what is shown. A plain id and `{ cardId }` with no upgrade and no change behave
 identically everywhere (same results, deeply equal). Decks may mix both forms.
 
 **Upgrades** live in `content/cards.json` as each card's `upgrade` entry, holding only what

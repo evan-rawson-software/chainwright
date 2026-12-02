@@ -200,6 +200,9 @@ describe('words', () => {
   });
   it('log lines', () => {
     expect(eventLogLine({ kind: 'health', amount: -4 }, WEAK)).toBe('Lost 4 health.');
+    expect(eventLogLine({ kind: 'health', amount: 7 }, WEAK)).toBe('Healed 7 health.');
+    // A heal at full health is logged as 0: say so, never "Healed 0 health."
+    expect(eventLogLine({ kind: 'health', amount: 0 }, WEAK)).toBe('Already at full health: no health gained.');
     expect(eventLogLine({ kind: 'maxHealth', amount: 5 }, WEAK)).toBe('Maximum health raised by 5.');
     expect(eventLogLine({ kind: 'gold', amount: -20 }, WEAK)).toBe('Paid 20 gold.');
     expect(eventLogLine({ kind: 'chance', index: 0, outcome: 'Lucky.' }, WEAK)).toBeNull();

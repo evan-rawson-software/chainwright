@@ -7,6 +7,7 @@ import {
   forecastPass,
   getCard,
   getEnemy,
+  instanceKey,
   resolveCard,
   stateAt,
   type CharacterId,
@@ -333,6 +334,45 @@ describe('event content', () => {
     expect(validateEvents({ events: 'x' }).ok).toBe(false);
   });
 
+  // A summary that names a card quotes it as "Name (cost N, D.Ds: text)". The quote must match the
+  // card in cards.json, so a change to a card cannot leave a stale number in an event (DESIGN.md 5.2).
+  const cardNames = [...defaultContent.cardById.values()].map((c) => c.name.replace(/[^\w ]/g, '\\$&'));
+  const QUOTE = new RegExp(`(${cardNames.join('|')}) \\(cost (\\w+), (\\d+\\.\\d)s: ([^)]*)\\)`, 'g');
+  const quoted = (text: string) => text.replace(/\.$/, '').split('. ').map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join(', ');
+  const quoteProblems = (summary: string): string[] => {
+    const out: string[] = [];
+    const matches = [...summary.matchAll(QUOTE)];
+    // Anything that looks like a quote but names no card, or is not in the quote form, is a problem too.
+    if ((summary.match(/\(cost /g) ?? []).length !== matches.length) out.push(`a card quote that is not "Card name (cost N, D.Ds: text)"`);
+    for (const [, name, cost, secs, text] of matches) {
+      const card = [...defaultContent.cardById.values()].find((c) => c.name === name)!;
+      if (cost !== String(card.cost)) out.push(`${name}: cost ${cost}, card says ${card.cost}`);
+      if (secs !== (card.durationMs / 1000).toFixed(1)) out.push(`${name}: ${secs}s, card says ${card.durationMs}ms`);
+      if (text !== quoted(card.text)) out.push(`${name}: "${text}", card says "${card.text}"`);
+    }
+    return out;
+  };
+
+  it('every summary that quotes a card quotes its current cost, duration and text', () => {
+    expect(quoteProblems('Add Fortify (cost 2, 2.0s: gain 16 Block) to the end of your deck.')).toEqual(['Fortify: "gain 16 Block", card says "Gain 18 Block."']);
+    expect(quoteProblems('Add Charge Up (cost 1, 1.5s: gain 3 energy).')).toEqual(['Charge Up: cost 1, card says 0']);
+    expect(quoteProblems('Add Black Draught (cost 0, 2.0s: lose 3 health, gain 4 energy).')).toEqual(['Black Draught: 2.0s, card says 1000ms']);
+    expect(quoteProblems('Add Fortress (cost 2, 2.0s: gain 18 Block).')).toEqual(['a card quote that is not "Card name (cost N, D.Ds: text)"']);
+    const quotedCards: string[] = [];
+    const added = (es: EventEffect[]): string[] =>
+      es.flatMap((e) => (e.op === 'addCard' ? [e.card] : e.op === 'chance' ? e.outcomes.flatMap((o) => added(o.effects)) : e.op === 'fight' ? added(e.onWin ?? []) : []));
+    for (const e of defaultEvents) {
+      for (const c of e.choices) {
+        expect(quoteProblems(c.summary), `${e.id}: ${c.label}`).toEqual([]);
+        const names = [...c.summary.matchAll(QUOTE)].map((m) => m[1]!);
+        quotedCards.push(...names);
+        // Every specific card a choice adds is quoted, so its numbers are checked here.
+        for (const id of added(c.effects)) expect(names, `${e.id}: ${c.label}`).toContain(getCard(id).name);
+      }
+    }
+    expect(quotedCards.sort()).toEqual(['Black Draught', 'Charge Up', 'Fortify']);
+  });
+
   it('a run with plain Content uses the bundled events validated against it; withEvents attaches others', () => {
     expect(eventsOf(WEAK)).toHaveLength(18);
     const custom = withEvents(WEAK, { events: [ev('only', [nothing])] });
@@ -539,6 +579,57 @@ describe('event choices', () => {
     const salle = atEvent(getEvent('kessa-empty-salle'), { deck: ['heavy-blow', 'quick-jab', 'flurry'] });
     const c = pendingCardChoice(choose(salle.s, 0, salle.content), salle.content)!;
     expect(c.eligible).toEqual([1, 2]); // 1.0s or less
+  });
+
+  it('random targets do not depend on the deck’s order: the same cards are hit however it is arranged', () => {
+    let x = 99;
+    const shuffle = <T,>(a: readonly T[]): T[] => {
+      const out = [...a];
+      for (let i = out.length - 1; i > 0; i--) {
+        x = (x * 1103515245 + 12345) % 2147483648;
+        const j = x % (i + 1);
+        [out[i], out[j]] = [out[j]!, out[i]!];
+      }
+      return out;
+    };
+    const keys = (d: readonly DeckEntry[]) => d.map((e) => instanceKey(e)).sort();
+    const minus = (a: readonly DeckEntry[], b: readonly DeckEntry[]) => {
+      const rest = keys(b);
+      return keys(a).filter((k) => (rest.includes(k) ? (rest.splice(rest.indexOf(k), 1), false) : true));
+    };
+    const cases: { event: string; character: CharacterId; index: number; deck: DeckEntry[]; hit: (before: DeckEntry[], after: DeckEntry[]) => string[] }[] = [
+      // Rag-and-Bone Cart, "Sell him two cards": the removed cards.
+      { event: 'rag-and-bone-cart', character: 'kessa', index: 1, deck: ['strike', 'guard', 'jab', 'focus', 'slam', 'strike', { cardId: 'slam', upgraded: true }, 'quick-step'], hit: (b, a) => minus(b, a) },
+      // Black Cistern, "Distil the water": the cards upgraded.
+      { event: 'nettle-black-cistern', character: 'nettle', index: 0, deck: ['envenom', 'strike', 'fester', 'lancet', 'miasma', 'envenom', 'guard'], hit: (b, a) => minus(a, b) },
+    ];
+    for (const c of cases) {
+      for (let seed = 0; seed < 4; seed++) {
+        const results = new Set<string>();
+        for (let i = 0; i < 25; i++) {
+          const deck = i === 0 ? c.deck : i === 1 ? [...c.deck].reverse() : shuffle(c.deck);
+          const { s, content } = atEvent(getEvent(c.event), { character: c.character, deck, seed: seed * 300 });
+          const t = choose(s, c.index, content);
+          results.add(JSON.stringify(c.hit(deck, t.deck)));
+        }
+        expect(results.size, `${c.event} seed ${seed}`).toBe(1);
+        expect(JSON.parse([...results][0]!)).toHaveLength(2);
+      }
+    }
+  });
+
+  it('a random effect after a reorder in the event replays from a save', () => {
+    const e = ev('sell', [choice([{ op: 'removeCard', count: 2, mode: 'random' }, { op: 'upgradeCard', count: 2, mode: 'random' }]), nothing]);
+    const content = withEvents(WEAK, { events: [e] });
+    let r = advanceTo(createRun(seedWithRow2('event', content).seed, 'kessa', content), 'event', content, { path: prefer('event') });
+    const plain = choose(r, 0, content);
+    r = applyAction(r, { type: 'reorderDeck', deck: [...r.deck].reverse() }, content);
+    r = choose(r, 0, content);
+    expect(keys(r.deck)).toEqual(keys(plain.deck));
+    expect(roundTrip(r, content)).toEqual(r);
+    function keys(d: readonly DeckEntry[]) {
+      return d.map((x) => instanceKey(x)).sort();
+    }
   });
 
   it('duplicateCard places the copy (with its upgrade and duration change) right after the original', () => {

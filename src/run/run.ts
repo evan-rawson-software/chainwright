@@ -466,10 +466,13 @@ function transition(state: RunState, action: RunAction, content: Content): RunSt
         throw new RunError(action.type, `the deck can only be reordered between fights (the run is in "${state.phase}")`);
       }
       const next = action.deck;
-      if (!Array.isArray(next) || next.some((e) => instanceErrors(e, 'card', content).length > 0) || !sameCards(next, state.deck)) {
+      if (!Array.isArray(next) || next.some((e) => instanceErrors(e, 'card', content).length > 0)) {
         throw new RunError(action.type, 'the new order must contain exactly the same cards as the deck');
       }
       const deck = next.map((e) => normalizeInstance(e, content));
+      if (!sameCards(deck, state.deck.map((e) => normalizeInstance(e, content)))) {
+        throw new RunError(action.type, 'the new order must contain exactly the same cards as the deck');
+      }
       const event = state.event ? remapEventTargets(state, deck, instanceKey) : null;
       return { ...state, deck, event };
     }

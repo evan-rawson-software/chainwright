@@ -74,13 +74,25 @@ function canonical(cardId: string, upgraded: boolean, delta: number): DeckEntry 
 }
 
 /**
+ * The duration change in effect: a stored change never takes the card further below its unchanged
+ * duration than rules.minDurationMs allows, so nothing is ever "owed" to a later change (a later
+ * +0.5s always moves the card 0.5s from what is shown). No validation.
+ */
+function effectiveDelta(card: CardDef, upgraded: boolean, delta: number, content: Content): number {
+  return Math.max(delta, content.rules.minDurationMs - unchangedDurationMs(card, upgraded));
+}
+
+/**
  * The canonical stored form of an entry: the plain card id when it is not upgraded and has no
  * duration change, otherwise `{ cardId, upgraded?: true, durationDeltaMs?: <non-zero> }` with only
- * the non-default fields. Throws a ContentError on a malformed entry or unknown card.
+ * the non-default fields, the change reduced to what is in effect (see changeInstanceDuration).
+ * Throws a ContentError on a malformed entry or unknown card.
  */
 export function normalizeInstance(entry: DeckEntry, content: Content = defaultContent): DeckEntry {
   checked(entry, content);
-  return canonical(instanceCardId(entry), isUpgraded(entry), instanceDurationDeltaMs(entry));
+  const card = content.cardById.get(instanceCardId(entry))!;
+  const upgraded = isUpgraded(entry);
+  return canonical(card.id, upgraded, effectiveDelta(card, upgraded, instanceDurationDeltaMs(entry), content));
 }
 
 /**
@@ -99,19 +111,23 @@ export function sameInstance(a: DeckEntry, b: DeckEntry): boolean {
 }
 
 /**
- * The upgraded version of an entry (keeping its duration change). Throws a ContentError if it is
- * already upgraded (DESIGN.md 2.10: an instance can be upgraded once) or malformed.
+ * The upgraded version of an entry (keeping its duration change, reduced to what is in effect on the
+ * upgraded card: Prime at 0.2s (-0.3s) upgrades to Prime+ at 0.1s, stored as -0.2s). Throws a
+ * ContentError if it is already upgraded (DESIGN.md 2.10: an instance can be upgraded once) or
+ * malformed.
  */
 export function upgradeInstance(entry: DeckEntry, content: Content = defaultContent): CardInstance {
   checked(entry, content);
   if (isUpgraded(entry)) throw new ContentError([`card "${instanceCardId(entry)}" is already upgraded`]);
-  return canonical(instanceCardId(entry), true, instanceDurationDeltaMs(entry)) as CardInstance;
+  const card = content.cardById.get(instanceCardId(entry))!;
+  return canonical(card.id, true, effectiveDelta(card, true, instanceDurationDeltaMs(entry), content)) as CardInstance;
 }
 
 /**
  * Add a permanent duration change of deltaMs (a multiple of rules.durationStepMs; negative =
- * shorter) to an entry. The stored change is clamped so the effective duration does not go below
- * rules.minDurationMs (DESIGN.md 2.10). Returns the normalised entry (a plain id if the change
+ * shorter) to an entry. The change moves the card's effective duration by deltaMs from what is in
+ * effect now, limited only by rules.minDurationMs (DESIGN.md 2.10): the stored change is reduced to
+ * what is in effect before and after adding, so it never exceeds it. Returns the normalised entry (a plain id if the change
  * comes back to 0 on a card that is not upgraded). Throws a ContentError on a malformed entry or
  * delta.
  */
@@ -122,9 +138,9 @@ export function changeInstanceDuration(entry: DeckEntry, deltaMs: number, conten
     throw new ContentError([`duration change: must be an integer multiple of ${step}, got ${String(deltaMs)}`]);
   }
   const upgraded = isUpgraded(entry);
-  const before = unchangedDurationMs(content.cardById.get(instanceCardId(entry))!, upgraded);
-  const delta = Math.max(instanceDurationDeltaMs(entry) + deltaMs, content.rules.minDurationMs - before);
-  return canonical(instanceCardId(entry), upgraded, delta);
+  const card = content.cardById.get(instanceCardId(entry))!;
+  const now = effectiveDelta(card, upgraded, instanceDurationDeltaMs(entry), content);
+  return canonical(card.id, upgraded, effectiveDelta(card, upgraded, now + deltaMs, content));
 }
 
 /** The duration of a card, upgraded or not, before any duration change. */
@@ -135,15 +151,15 @@ function unchangedDurationMs(card: CardDef, upgraded: boolean): number {
 /**
  * THE resolver: a deck entry's effective card. For an upgraded instance: the name with a plus sign
  * ("Quick Jab+") and the upgrade's cost, duration, spend limit, text, effect and conditional where
- * it changes them. Then the duration change, clamped to at least rules.minDurationMs. `id` stays the
- * base id. A plain id and a trivial instance resolve to equal cards. Throws a ContentError on a
+ * it changes them. Then the duration change, clamped to at least rules.minDurationMs (`durationDeltaMs`
+ * and `entry` carry the change in effect, as normalizeInstance gives it). `id` stays the base id. A plain id and a trivial instance resolve to equal cards. Throws a ContentError on a
  * malformed entry or unknown card.
  */
 export function resolveCard(entry: DeckEntry, content: Content = defaultContent): ResolvedCard {
   checked(entry, content);
   const base = content.cardById.get(instanceCardId(entry))!;
   const upgraded = isUpgraded(entry);
-  const delta = instanceDurationDeltaMs(entry);
+  const delta = effectiveDelta(base, upgraded, instanceDurationDeltaMs(entry), content);
   const { upgrade, ...rest } = base;
   const out: ResolvedCard = {
     ...rest,
@@ -160,7 +176,7 @@ export function resolveCard(entry: DeckEntry, content: Content = defaultContent)
     if (upgrade.effect !== undefined) out.effect = upgrade.effect;
     if (upgrade.conditional !== undefined) out.conditional = upgrade.conditional;
   }
-  out.durationMs = Math.max(content.rules.minDurationMs, unchangedDurationMs(base, upgraded) + delta);
+  out.durationMs = unchangedDurationMs(base, upgraded) + delta;
   return out;
 }
 
