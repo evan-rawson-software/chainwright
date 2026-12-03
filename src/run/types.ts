@@ -48,7 +48,7 @@ export interface RunMap {
  * fight:        the fight was simulated and stored; the UI replays it, then sends finishFight
  * reward:       after a win: take one of the offered cards or skip
  * rest:         at a rest site: heal or upgrade a card
- * shop:         at a shop: buy cards and card removal, then leave
+ * shop:         at a shop: buy cards, card removal and a card upgrade, then leave
  * event:        at an event: choose, answer its card choices, maybe start its fight, then leave
  * floorCleared: the floor's boss is beaten and more floors remain; health is full; nextFloor goes on
  * over:         the run ended (outcome says how)
@@ -123,6 +123,8 @@ export interface ShopState {
   items: ShopItem[];
   /** Card removal can be bought once per visit. */
   removalBought: boolean;
+  /** A card upgrade can be bought once per visit (Part B). */
+  upgradeBought: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -340,6 +342,7 @@ export type RunAction =
   | { type: 'restUpgrade'; index: number }
   | { type: 'buyCard'; index: number }
   | { type: 'buyRemoval'; index: number }
+  | { type: 'buyUpgrade'; index: number }
   | { type: 'leaveShop' }
   | { type: 'chooseEventOption'; index: number }
   | { type: 'pickEventCard'; index: number }

@@ -79,6 +79,18 @@ export function deckPicker(opts: DeckPickerOptions): HTMLElement {
     }),
   );
 
+  // A long deck: Up and Down (Home and End) move between the cards that can be chosen.
+  list.addEventListener('keydown', (e) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const enabled = [...buttons.values()].filter((b) => !b.disabled);
+    if (enabled.length === 0) return;
+    const at = enabled.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    e.preventDefault();
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? enabled.length - 1 : Math.max(0, Math.min(enabled.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+    enabled[to]!.focus();
+  });
+
   const renderPreview = (): void => {
     const row = rows.find((r) => r.slot === chosen);
     if (!row) {

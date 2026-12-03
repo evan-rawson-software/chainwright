@@ -11,6 +11,7 @@ import type {
   Content,
   EchoInfo,
   Op,
+  OpName,
   PlayRecord,
   ReloadWindow,
   ResolvedCard,
@@ -19,6 +20,7 @@ import type {
   SideSnapshot,
   StartingBonus,
   Value,
+  ValueRef,
   Winner,
 } from './types';
 
@@ -82,6 +84,26 @@ export interface EngineOutput {
   events: BattleEvent[];
   plays: { a: PlayRecord[]; b: PlayRecord[] };
   reloads: { a: ReloadWindow[]; b: ReloadWindow[] };
+  /** One entry per op of every non-fizzled play, in resolution order (only with opts.trace). */
+  trace?: OpTrace[];
+}
+
+/**
+ * How the engine resolved one op of a play (forecastPass reports it per card). `value` is the
+ * op's amount as evalValue computed it, before caps, Might, Primed or damageBonus; `source` is set
+ * when that amount reads a value source: `read` is what the source read and `adds` the part it
+ * contributed, floor(read * mul / div) (energy ops: both `value` and `adds` in units). `events` are
+ * the indices of the events this op produced (one per hit for damage; none for damageBonus).
+ */
+export interface OpTrace {
+  side: SideId;
+  t: number;
+  /** Index into the side's plays. */
+  playIndex: number;
+  op: OpName;
+  value: number;
+  source: { ref: ValueRef; read: number; adds: number } | null;
+  events: number[];
 }
 
 export interface EngineOptions {
@@ -89,6 +111,8 @@ export interface EngineOptions {
   stopMs: number;
   /** At stopMs, decide by health (safety stop). Otherwise just stop (forecast). */
   safetyStop: boolean;
+  /** Record an OpTrace for every op resolved (forecastPass). */
+  trace?: boolean;
 }
 
 interface Play {
@@ -101,11 +125,15 @@ interface Play {
   resolved: Resolved | null;
   ops: readonly Op[];
   linkResult: 'met' | 'failed' | null;
+  /** The deck position of the card played (for cardsBefore and nextCost). */
+  slot: number;
+  playIndex: number;
 }
 
 interface Hit {
   amount: number;
   hitIndex: number;
+  trace: OpTrace | null;
 }
 
 function makeSide(id: SideId, s: EngineSide, rules: Rules): Side {
@@ -173,10 +201,39 @@ export function opsFor(card: CardDef, conditionMet: boolean | null): readonly Op
   return c.mode === 'instead' ? c.effect : [...card.effect, ...c.effect];
 }
 
-function evalValue(v: Value, self: Side, enemy: Side, energySpent: number): number {
+/**
+ * A card's amount. `slot` is the deck position of the card being played (an Echo's own position),
+ * read by the positional refs cardsBefore and nextCost.
+ */
+function evalValue(v: Value, self: Side, enemy: Side, energySpent: number, slot: number): number {
   if (typeof v === 'number') return v;
+  return sourcePart(v, refBase(v.ref, self, enemy, energySpent, slot)) + (v.add ?? 0);
+}
+
+/** The part of a value its source contributes: floor(read * mul / div). */
+function sourcePart(v: Exclude<Value, number>, read: number): number {
+  return Math.floor((read * (v.mul ?? 1)) / (v.div ?? 1));
+}
+
+/** What a value source reads now. */
+function refBase(ref: ValueRef, self: Side, enemy: Side, energySpent: number, slot: number): number {
   let base: number;
-  switch (v.ref) {
+  switch (ref) {
+    case 'thorns':
+      base = self.thorns;
+      break;
+    case 'reloads':
+      // Passes are 1-based and the pass number goes up at each reload.
+      base = self.pass - 1;
+      break;
+    case 'cardsBefore':
+      base = slot;
+      break;
+    case 'nextCost': {
+      const next = slot + 1 < self.deck.length ? self.deck[slot + 1]! : null;
+      base = next && typeof next.cost === 'number' ? next.cost : 0;
+      break;
+    }
     case 'chain':
       base = self.chain;
       break;
@@ -190,7 +247,7 @@ function evalValue(v: Value, self: Side, enemy: Side, energySpent: number): numb
       base = energySpent;
       break;
   }
-  return Math.floor((base * (v.mul ?? 1)) / (v.div ?? 1)) + (v.add ?? 0);
+  return base;
 }
 
 function evalCondition(cond: Condition, self: Side, enemy: Side, slot: number, unit: number): boolean {
@@ -234,8 +291,29 @@ export function runEngine(
 
   // Typed helper: every event gets t, side and the side's state after it.
   type Distribute<T> = T extends BattleEvent ? Omit<T, 't' | 'side' | 'after'> : never;
-  const emit = (side: Side, e: Distribute<BattleEvent>): void => {
+  const emit = (side: Side, e: Distribute<BattleEvent>): number => {
     events.push({ t, side: side.id, ...e, after: snap(side) } as BattleEvent);
+    return events.length - 1;
+  };
+  const trace: OpTrace[] | null = opts.trace ? [] : null;
+  /** Records an op of a play (trace mode only); returns the entry to attach its events to. */
+  const traceOp = (p: Play, op: Op, value: number, scale = 1): OpTrace | null => {
+    if (!trace) return null;
+    const amount = 'amount' in op ? op.amount : 0;
+    const source =
+      typeof amount === 'number'
+        ? null
+        : (() => {
+            const read = refBase(amount.ref, p.side, p.enemy, p.resolved?.energySpent ?? 0, p.slot);
+            return { ref: amount.ref, read, adds: sourcePart(amount, read) * scale };
+          })();
+    const entry: OpTrace = { side: p.side.id, t, playIndex: p.playIndex, op: op.op, value: value * scale, source, events: [] };
+    trace.push(entry);
+    return entry;
+  };
+  /** Links an event to the op that produced it (trace mode). Always emit first: never inside `?.`. */
+  const attach = (tr: OpTrace | null, eventIndex: number): void => {
+    if (tr) tr.events.push(eventIndex);
   };
   const setChain = (s: Side, target: number, reason: 'link' | 'linkFailed' | 'fizzle' | 'reload'): void => {
     const value = Math.min(target, cap);
@@ -379,6 +457,8 @@ export function runEngine(
         resolved,
         ops: resolved ? opsFor(resolved.card, resolved.conditionMet) : [],
         linkResult,
+        slot,
+        playIndex: play.index,
       });
       // Advance the schedule.
       s.prev = { type: card.type, fizzled, resolved };
@@ -407,44 +487,54 @@ export function runEngine(
         switch (op.op) {
           case 'block': {
             const before = s.block;
-            s.block = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
-            emit(s, { kind: 'gainBlock', amount: s.block - before, ...ref });
+            const value = evalValue(op.amount, s, p.enemy, spent, p.slot);
+            const tr = traceOp(p, op, value);
+            s.block = capped(before, value, cap);
+            attach(tr, emit(s, { kind: 'gainBlock', amount: s.block - before, ...ref }));
             break;
           }
           case 'energy': {
             const before = s.energy;
-            s.energy = capped(before, evalValue(op.amount, s, p.enemy, spent) * unit, energyCap);
-            emit(s, { kind: 'gainEnergy', amount: s.energy - before, ...ref });
+            const value = evalValue(op.amount, s, p.enemy, spent, p.slot);
+            const tr = traceOp(p, op, value, unit);
+            s.energy = capped(before, value * unit, energyCap);
+            attach(tr, emit(s, { kind: 'gainEnergy', amount: s.energy - before, ...ref }));
             break;
           }
           case 'might': {
             const before = s.might;
-            s.might = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
-            emit(s, { kind: 'gainMight', amount: s.might - before, ...ref });
+            const value = evalValue(op.amount, s, p.enemy, spent, p.slot);
+            const tr = traceOp(p, op, value);
+            s.might = capped(before, value, cap);
+            attach(tr, emit(s, { kind: 'gainMight', amount: s.might - before, ...ref }));
             break;
           }
           case 'thorns': {
             const before = s.thorns;
-            s.thorns = capped(before, evalValue(op.amount, s, p.enemy, spent), cap);
-            emit(s, { kind: 'gainThorns', amount: s.thorns - before, ...ref });
+            const value = evalValue(op.amount, s, p.enemy, spent, p.slot);
+            const tr = traceOp(p, op, value);
+            s.thorns = capped(before, value, cap);
+            attach(tr, emit(s, { kind: 'gainThorns', amount: s.thorns - before, ...ref }));
             break;
           }
           case 'heal': {
-            const want = evalValue(op.amount, s, p.enemy, spent);
+            const want = evalValue(op.amount, s, p.enemy, spent, p.slot);
+            const tr = traceOp(p, op, want);
             const amount = Math.max(0, Math.min(want, s.maxHealth - s.health));
             s.health += amount;
-            emit(s, { kind: 'heal', amount, ...ref });
+            attach(tr, emit(s, { kind: 'heal', amount, ...ref }));
             break;
           }
           case 'loseHealth': {
-            const amount = evalValue(op.amount, s, p.enemy, spent);
+            const amount = evalValue(op.amount, s, p.enemy, spent, p.slot);
+            const tr = traceOp(p, op, amount);
             s.health -= amount;
-            emit(s, { kind: 'loseHealth', amount, ...ref });
+            attach(tr, emit(s, { kind: 'loseHealth', amount, ...ref }));
             break;
           }
           case 'prime':
             s.primed = true;
-            emit(s, { kind: 'primed', primed: true, ...ref });
+            attach(traceOp(p, op, 0), emit(s, { kind: 'primed', primed: true, ...ref }));
             break;
           default:
             break;
@@ -452,34 +542,41 @@ export function runEngine(
       }
     }
 
-    // 2.3 Enemy-targeted non-damage effects, both sides.
+    // 2.3 Enemy-targeted non-damage effects, both sides. Every amount is computed from the state
+    // after 2.2 before any is applied (as 2.4 does for damage), so neither side has priority: an
+    // amount can read what another 2.3 effect changes (Miasmic Veil reads your Block, Shove removes it).
+    const enemyOps: { p: Play; op: Op & { op: 'poison' | 'drainEnergy' | 'removeBlock' }; amount: number; tr: OpTrace | null }[] = [];
     for (const p of plays) {
+      const spent = p.resolved?.energySpent ?? 0;
+      for (const op of p.ops) {
+        if (op.op === 'poison' || op.op === 'drainEnergy' || op.op === 'removeBlock') {
+          const amount = evalValue(op.amount, p.side, p.enemy, spent, p.slot);
+          enemyOps.push({ p, op, amount, tr: traceOp(p, op, amount, op.op === 'drainEnergy' ? unit : 1) });
+        }
+      }
+    }
+    for (const { p, op, amount: want, tr } of enemyOps) {
       const s = p.side;
       const e = p.enemy;
-      const spent = p.resolved?.energySpent ?? 0;
       const ref = { cardId: p.card.id, ...p.tag };
-      for (const op of p.ops) {
-        switch (op.op) {
-          case 'poison': {
-            const before = e.poison;
-            e.poison = capped(before, evalValue(op.amount, s, e, spent), cap);
-            emit(e, { kind: 'poisoned', amount: e.poison - before, source: s.id, ...ref });
-            break;
-          }
-          case 'drainEnergy': {
-            const amount = Math.min(e.energy, evalValue(op.amount, s, e, spent) * unit);
-            e.energy -= amount;
-            emit(e, { kind: 'energyDrained', amount, source: s.id, ...ref });
-            break;
-          }
-          case 'removeBlock': {
-            const amount = Math.min(e.block, evalValue(op.amount, s, e, spent));
-            e.block -= amount;
-            emit(e, { kind: 'blockRemoved', amount, source: s.id, ...ref });
-            break;
-          }
-          default:
-            break;
+      switch (op.op) {
+        case 'poison': {
+          const before = e.poison;
+          e.poison = capped(before, want, cap);
+          attach(tr, emit(e, { kind: 'poisoned', amount: e.poison - before, source: s.id, ...ref }));
+          break;
+        }
+        case 'drainEnergy': {
+          const amount = Math.min(e.energy, want * unit);
+          e.energy -= amount;
+          attach(tr, emit(e, { kind: 'energyDrained', amount, source: s.id, ...ref }));
+          break;
+        }
+        case 'removeBlock': {
+          const amount = Math.min(e.block, want);
+          e.block -= amount;
+          attach(tr, emit(e, { kind: 'blockRemoved', amount, source: s.id, ...ref }));
+          break;
         }
       }
     }
@@ -497,23 +594,34 @@ export function runEngine(
         emit(s, { kind: 'primed', primed: false, cardId: p.card.id, ...p.tag });
       }
       let bonus = 0;
-      for (const op of p.ops) if (op.op === 'damageBonus') bonus += evalValue(op.amount, s, p.enemy, spent);
+      for (const op of p.ops) {
+        if (op.op !== 'damageBonus') continue;
+        const value = evalValue(op.amount, s, p.enemy, spent, p.slot);
+        traceOp(p, op, value);
+        bonus += value;
+      }
       const hits: Hit[] = [];
       for (const op of p.ops) {
         if (op.op !== 'damage') continue;
-        const perHit = evalValue(op.amount, s, p.enemy, spent) + bonus + s.might;
+        const value = evalValue(op.amount, s, p.enemy, spent, p.slot);
+        const tr = traceOp(p, op, value);
+        const perHit = value + bonus + s.might;
         const amount = doubled ? perHit * 2 : perHit;
         const n = op.hits ?? 1;
-        for (let i = 0; i < n; i++) hits.push({ amount, hitIndex: hits.length });
+        for (let i = 0; i < n; i++) hits.push({ amount, hitIndex: hits.length, trace: tr });
       }
       if (hits.length > 0) volleys.push({ p, hits, thorns: p.enemy.thorns });
     }
-    for (const v of volleys) {
+    // Each side takes the hits on it before its own Thorns damage, whichever side is listed first:
+    // when both sides attack, the first volley's Thorns waits until the second volley's hits are in.
+    const deferredThorns: (() => void)[] = [];
+    for (const [vi, v] of volleys.entries()) {
       const s = v.p.side;
       const e = v.p.enemy;
+      const defer = vi === 0 && volleys.length > 1;
       for (const h of v.hits) {
         const r = applyDamage(e, h.amount);
-        emit(e, {
+        const hitEvent = emit(e, {
           kind: 'hit',
           source: s.id,
           cardId: v.p.card.id,
@@ -522,13 +630,19 @@ export function runEngine(
           ...r,
           ...v.p.tag,
         });
+        attach(h.trace, hitEvent);
         // A hit "lands" when it deals more than 0 (before Block).
         if (h.amount > 0 && v.thorns > 0) {
-          const rt = applyDamage(s, v.thorns);
-          emit(s, { kind: 'thorns', source: e.id, amount: v.thorns, ...rt });
+          const thorns = (): void => {
+            const rt = applyDamage(s, v.thorns);
+            emit(s, { kind: 'thorns', source: e.id, amount: v.thorns, ...rt });
+          };
+          if (defer) deferredThorns.push(thorns);
+          else thorns();
         }
       }
     }
+    for (const thorns of deferredThorns) thorns();
 
     // 3. Deaths, once, at the end of the millisecond.
     const aDown = a.health <= 0;
@@ -566,5 +680,6 @@ export function runEngine(
     events,
     plays: { a: a.plays, b: b.plays },
     reloads: { a: a.reloads, b: b.reloads },
+    ...(trace ? { trace } : {}),
   };
 }

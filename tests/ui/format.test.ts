@@ -1,6 +1,6 @@
 // Pure UI formatting helpers.
 import { describe, expect, it } from 'vitest';
-import { defaultContent } from '../../src/sim';
+import { defaultContent, resolveCard } from '../../src/sim';
 import {
   conditionOffLabel,
   energyAmount,
@@ -51,15 +51,21 @@ describe('time formatting', () => {
   });
 });
 
+// Every card of the 108-card pool, plain and upgraded (Part B).
+const ALL_TEXTS = defaultContent.cards.flatMap((c) => [c, resolveCard({ cardId: c.id, upgraded: true })]);
+
 describe('splitCardText', () => {
+  it('covers the whole pool, plain and upgraded', () => {
+    expect(ALL_TEXTS).toHaveLength(216);
+  });
   it('round-trips every card text', () => {
-    for (const c of defaultContent.cards) {
+    for (const c of ALL_TEXTS) {
       const lines = splitCardText(c.text);
       expect(lines.map((parts) => parts.map((p) => p.text).join('')).join(' ')).toBe(c.text);
     }
   });
   it('puts the conditional line of every conditional card on its own line', () => {
-    for (const c of defaultContent.cards) {
+    for (const c of ALL_TEXTS) {
       expect(splitCardText(c.text).length).toBe(c.conditional ? 2 : 1);
     }
   });

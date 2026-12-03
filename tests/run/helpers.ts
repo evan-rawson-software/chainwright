@@ -33,13 +33,13 @@ export const WEAK = withEnemies((e) => ({ ...strip(e), health: 1, deck: ['focus'
 export const STRONG = withEnemies((e) => ({ ...strip(e), health: 999, deck: ['heavy-blow', 'deep-breath'] }));
 
 /**
- * Test content for a run of `floors` floors (rules.run.floors): every enemy is weak (as WEAK) and
- * copied onto each floor with the floor number in its id and name ("rust-warden-f2").
+ * Test content for a run of `floors` floors (rules.run.floors): every floor-1 enemy is weak (as WEAK)
+ * and copied onto each floor with the floor number in its id and name ("rust-warden-f2").
  */
 export function multiFloor(floors: number): Content {
   const enemies: EnemyDef[] = [];
   for (let f = 1; f <= floors; f++) {
-    for (const e of defaultContent.enemies) {
+    for (const e of defaultContent.enemies.filter((x) => (x.floor ?? 1) === 1)) {
       enemies.push({ ...strip(JSON.parse(JSON.stringify(e)) as EnemyDef), id: `${e.id}-f${f}`, name: `${e.name} (floor ${f})`, health: 1, deck: ['focus'], floor: f });
     }
   }

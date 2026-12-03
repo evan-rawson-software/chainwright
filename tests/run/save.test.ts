@@ -58,9 +58,11 @@ function randomAction(s: RunState, rng: Rng): RunAction | null {
     case 'shop': {
       const v = shopView(s)!;
       const buyable = v.items.filter((i) => i.canBuy);
-      const r = nextInt(rng, 3);
+      const r = nextInt(rng, 4);
       if (r === 0 && buyable.length > 0) return { type: 'buyCard', index: buyable[nextInt(rng, buyable.length)]!.index };
       if (r === 1 && v.removal.canBuy) return { type: 'buyRemoval', index: nextInt(rng, s.deck.length) };
+      const up = upgradeableSlots(s);
+      if (r === 2 && v.upgrade.canBuy) return { type: 'buyUpgrade', index: up[nextInt(rng, up.length)]! };
       return { type: 'leaveShop' };
     }
     case 'event': {
@@ -96,7 +98,7 @@ describe('serializeRun / deserializeRun', () => {
       actions: [{ type: 'draftPick', index: 2 }],
       check: expect.stringMatching(/^[0-9a-f]{8}$/),
     });
-    expect(RUN_SAVE_VERSION).toBe(3);
+    expect(RUN_SAVE_VERSION).toBe(4);
   });
 
   it('round-trips a state at every step of a whole run, in every phase, and play continues identically', () => {
@@ -183,11 +185,11 @@ describe('serializeRun / deserializeRun', () => {
       expect(deserializeRun('{')).toMatchObject({ error: /not valid JSON/ });
       expect(deserializeRun(undefined as unknown as string)).toMatchObject({ ok: false });
       corrupt(fight, (x) => (x.format = 'other-game'), /Not a Chainwright run save/);
-      corrupt(fight, (x) => (x.version = 2), /version 2; this game reads version 3/);
+      corrupt(fight, (x) => (x.version = 2), /version 2; this game reads version 4/);
       corrupt(fight, (x) => delete (x as Partial<Save>).version, /version undefined/);
       // A version-1 save (the whole state) is rejected as an old version.
       const v1 = JSON.stringify({ format: RUN_SAVE_FORMAT, version: 1, run: { ...fight, actions: undefined } });
-      expect(deserializeRun(v1, WEAK)).toMatchObject({ ok: false, error: /version 1; this game reads version 3/ });
+      expect(deserializeRun(v1, WEAK)).toMatchObject({ ok: false, error: /version 1; this game reads version 4/ });
     });
 
     it('bad top-level fields', () => {

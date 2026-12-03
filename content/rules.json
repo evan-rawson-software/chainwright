@@ -19,7 +19,7 @@
     "rarityWeights": { "common": 60, "uncommon": 30, "rare": 10 }
   },
   "run": {
-    "floors": 1,
+    "floors": 3,
     "rows": 9,
     "lanes": 4,
     "minNodesPerRow": 2,
@@ -56,7 +56,8 @@
       "rarityWeights": { "common": 60, "uncommon": 30, "rare": 10 },
       "prices": { "common": 40, "uncommon": 70, "rare": 120 },
       "removalPrice": 60,
-      "removalPriceStep": 20
+      "removalPriceStep": 20,
+      "upgradePrice": 80
     }
   }
 }

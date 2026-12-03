@@ -1,10 +1,14 @@
 // Development only: test content for the harness (see harness.html). Never imported by src/.
 //
-// - lab:    easy enemies, 300 starting gold, maps heavy with events and shops, and two test events
+// - lab:    easy enemies (Jab and an upgraded Jab+), 300 starting gold, maps heavy with events and
+//           shops (where a card upgrade can be bought), and two test events
 //           whose choices reach every kind of event step (a card choice with a before/after preview,
 //           a removal, a copy, a transform, a duration change, offered cards, a gamble, an event
 //           fight with and without a card reward, a permanent bonus and a shorter reload).
-// - floors: the bundled events on a two-floor run (every enemy weak), for the between-floors screen.
+// - floors: the bundled events on a three-floor run (every enemy weak), for the between-floors screen.
+// - long:   the same three floors with enemies that take 30-60 seconds to beat (many passes,
+//           Overtime), for the combat screen on long fights.
+// Any variant takes &picks=N (an opening draft of N picks) for big decks: 15, 25 or 40 cards.
 
 import eventsFile from '../content/events.json';
 import { withEvents, type RunContent } from '../src/run';
@@ -138,18 +142,37 @@ export function labContent(): RunContent {
       nodeWeights: { combat: 10, event: 40, elite: 5, rest: 15, shop: 30 },
     },
   };
-  const content = contentWith((e) => ({ ...e, health: 12, deck: ['jab'] }), rules);
+  // Each enemy's deck holds an upgraded card (DESIGN.md 5.1), shown with its plus sign after a fight.
+  const content = contentWith((e) => ({ ...e, health: 12, deck: ['jab', { cardId: 'jab', upgraded: true }] }), rules);
   return withEvents(content, { vocabulary: (eventsFile as { vocabulary: unknown }).vocabulary, events: LAB_EVENTS });
 }
 
-/** A run of `floors` floors with every enemy weak, copied onto each floor (as tests/run/helpers multiFloor). */
-export function floorsContent(floors = 2): Content {
+/**
+ * A run of `floors` floors, every enemy copied onto each floor (as tests/run/helpers multiFloor) and
+ * made weak: 1 health and a deck that never attacks, unless `enemy` says otherwise.
+ */
+export function floorsContent(
+  floors = 3,
+  enemy: (floor: number) => Pick<EnemyDef, 'health' | 'deck'> = () => ({ health: 1, deck: ['focus'] }),
+): Content {
   const enemies: EnemyDef[] = [];
   for (let f = 1; f <= floors; f++) {
-    for (const e of defaultContent.enemies) {
-      enemies.push({ ...stripBonus(e), id: `${e.id}-f${f}`, name: `${e.name} (floor ${f})`, health: 1, deck: ['focus'], floor: f });
+    // The floor-1 roster copied onto each floor (the bundled content has its own floors 2 and 3).
+    for (const e of defaultContent.enemies.filter((x) => (x.floor ?? 1) === 1)) {
+      enemies.push({ ...stripBonus(e), id: `${e.id}-f${f}`, name: `${e.name} (floor ${f})`, floor: f, ...enemy(f) });
     }
   }
   const rules: Rules = { ...defaultContent.rules, run: { ...defaultContent.rules.run, floors } };
   return contentWith((e) => e, rules, enemies);
+}
+
+/** Three floors of enemies with a lot of health and a light attack: fights run 30-60 seconds. */
+export function longFightsContent(): Content {
+  return floorsContent(3, (f) => ({ health: 180 + 30 * f, deck: ['focus', 'focus', 'jab'] }));
+}
+
+/** The same content with an opening draft of `picks` cards (big decks from the start). */
+export function withOpeningPicks(content: Content, picks: number): Content {
+  // A spread keeps the lookups and any events a variant attached (lab); only the draft changes.
+  return { ...content, rules: { ...content.rules, draft: { ...content.rules.draft, openingPicks: picks } } };
 }

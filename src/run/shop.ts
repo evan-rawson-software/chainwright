@@ -1,6 +1,7 @@
-// Shops (DESIGN.md 5.2): five cards with prices, card removal once per visit at a rising price.
+// Shops (DESIGN.md 5.2): five cards with prices, card removal once per visit at a rising price, and
+// (Part B) one card upgrade per visit for a card not yet upgraded.
 
-import { defaultContent, resolveCard, type Content, type ResolvedCard } from '../sim';
+import { defaultContent, isUpgraded, resolveCard, upgradeInstance, type Content, type ResolvedCard } from '../sim';
 import { RunError } from './errors';
 import type { RunState } from './types';
 
@@ -33,6 +34,18 @@ export interface ShopView {
     canBuy: boolean;
     reason: string | null;
   };
+  upgrade: {
+    price: number;
+    /** Bought already on this visit. */
+    bought: boolean;
+    canBuy: boolean;
+    reason: string | null;
+  };
+}
+
+/** What a card upgrade costs in a shop: rules.run.shop.upgradePrice. */
+export function upgradePrice(content: Content = defaultContent): number {
+  return content.rules.run.shop.upgradePrice;
 }
 
 /** Everything the shop screen shows: stock, prices, gold, what is affordable and why not. null outside a shop. */
@@ -51,7 +64,21 @@ export function shopView(state: RunState, content: Content = defaultContent): Sh
       : state.gold < price
         ? `Needs ${price} gold (you have ${state.gold})`
         : null;
-  return { nodeId: shop.nodeId, gold: state.gold, items, removal: { price, bought: shop.removalBought, canBuy: reason === null, reason } };
+  const upPrice = upgradePrice(content);
+  const upReason = shop.upgradeBought
+    ? 'Already bought on this visit'
+    : state.deck.every((e) => isUpgraded(e))
+      ? 'Every card in your deck is already upgraded'
+      : state.gold < upPrice
+        ? `Needs ${upPrice} gold (you have ${state.gold})`
+        : null;
+  return {
+    nodeId: shop.nodeId,
+    gold: state.gold,
+    items,
+    removal: { price, bought: shop.removalBought, canBuy: reason === null, reason },
+    upgrade: { price: upPrice, bought: shop.upgradeBought, canBuy: upReason === null, reason: upReason },
+  };
 }
 
 function needShop(state: RunState, action: string): NonNullable<RunState['shop']> {
@@ -86,6 +113,20 @@ export function buyRemoval(state: RunState, index: unknown, content: Content): R
     removalsBought: state.removalsBought + 1,
     shop: { ...shop, removalBought: true },
   };
+}
+
+/** buyUpgrade: pay to upgrade the card at a deck slot (once per visit; only a card not yet upgraded). */
+export function buyUpgrade(state: RunState, index: unknown, content: Content): RunState {
+  const shop = needShop(state, 'buyUpgrade');
+  const upgrade = shopView(state, content)!.upgrade;
+  if (!upgrade.canBuy) throw new RunError('buyUpgrade', `a card upgrade is not available (${upgrade.reason})`);
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= state.deck.length) {
+    throw new RunError('buyUpgrade', `index must be an integer in 0..${state.deck.length - 1}`);
+  }
+  if (isUpgraded(state.deck[index]!)) throw new RunError('buyUpgrade', `the card at slot ${index} is already upgraded`);
+  const deck = [...state.deck];
+  deck[index] = upgradeInstance(deck[index]!, content);
+  return { ...state, gold: state.gold - upgrade.price, deck, shop: { ...shop, upgradeBought: true } };
 }
 
 /** leaveShop: back to the map. */

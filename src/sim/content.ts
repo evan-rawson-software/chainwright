@@ -37,7 +37,7 @@ const CARD_TYPES = ['attack', 'guard', 'skill'] as const;
 const ENEMY_KINDS = ['normal', 'elite', 'boss'] as const;
 const ENEMY_TIERS = ['early', 'middle', 'late'] as const;
 const BONUS_KEYS = ['block', 'might', 'thorns', 'energy'] as const;
-const VALUE_REFS = ['chain', 'block', 'enemyPoison', 'energySpent'] as const;
+const VALUE_REFS = ['chain', 'block', 'enemyPoison', 'energySpent', 'thorns', 'reloads', 'cardsBefore', 'nextCost'] as const;
 const AMOUNT_OPS = [
   'damage',
   'damageBonus',
@@ -366,8 +366,8 @@ function checkRunRules(r: unknown, errors: string[]): void {
   const sh = r.shop;
   if (!isRec(sh)) errors.push(`${p}.shop: expected an object`);
   else {
-    checkKeys(sh, ['characterCards', 'neutralCards', 'rarityWeights', 'prices', 'removalPrice', 'removalPriceStep'], `${p}.shop`, errors);
-    for (const k of ['characterCards', 'neutralCards', 'removalPrice', 'removalPriceStep'] as const) {
+    checkKeys(sh, ['characterCards', 'neutralCards', 'rarityWeights', 'prices', 'removalPrice', 'removalPriceStep', 'upgradePrice'], `${p}.shop`, errors);
+    for (const k of ['characterCards', 'neutralCards', 'removalPrice', 'removalPriceStep', 'upgradePrice'] as const) {
       if (!isNonNegInt(sh[k])) errors.push(`${p}.shop.${k}: must be a non-negative integer`);
     }
     checkRarityWeights(sh.rarityWeights, `${p}.shop.rarityWeights`, errors);
@@ -484,11 +484,9 @@ export function validateContent(raw: RawContent): ValidationResult<Content> {
     if (!isStr(e.plan)) errors.push(`${p}.plan: required`);
     if (!isPosInt(e.health)) errors.push(`${p}.health: must be a positive integer`);
     if (!Array.isArray(e.deck) || e.deck.length === 0) {
-      errors.push(`${p}.deck: expected a non-empty array of card ids`);
+      errors.push(`${p}.deck: expected a non-empty array of card ids or card instances`);
     } else {
-      e.deck.forEach((id: unknown, j) => {
-        if (typeof id !== 'string' || !cardIds.has(id)) errors.push(`${p}.deck[${j}]: unknown card id "${String(id)}"`);
-      });
+      e.deck.forEach((entry: unknown, j) => errors.push(...enemyDeckEntryErrors(entry, `${p}.deck[${j}]`, cardIds, rules)));
     }
   });
 
@@ -523,6 +521,27 @@ export function validateContent(raw: RawContent): ValidationResult<Content> {
       enemyById: new Map(enemyList.map((e) => [e.id, e])),
     },
   };
+}
+
+/**
+ * An enemy deck entry (DESIGN.md 5.1): a card id, or a card instance {cardId, upgraded?,
+ * durationDeltaMs?} as in a player's deck (section 2.10). Mirrors deck.ts instanceErrors, which
+ * needs a finished Content.
+ */
+function enemyDeckEntryErrors(entry: unknown, p: string, cardIds: ReadonlySet<string>, rules: Rules | null): string[] {
+  if (typeof entry === 'string') return cardIds.has(entry) ? [] : [`${p}: unknown card id "${entry}"`];
+  if (!isRec(entry)) return [`${p}: expected a card id or {cardId, upgraded?, durationDeltaMs?}`];
+  const errors: string[] = [];
+  checkKeys(entry, ['cardId', 'upgraded', 'durationDeltaMs'], p, errors);
+  if (!isStr(entry.cardId)) errors.push(`${p}.cardId: required (a card id)`);
+  else if (!cardIds.has(entry.cardId)) errors.push(`${p}: unknown card id "${entry.cardId}"`);
+  if (entry.upgraded !== undefined && typeof entry.upgraded !== 'boolean') errors.push(`${p}.upgraded: must be true or false`);
+  const d = entry.durationDeltaMs;
+  const step = rules?.durationStepMs ?? 100;
+  if (d !== undefined && !(typeof d === 'number' && Number.isSafeInteger(d) && d % step === 0)) {
+    errors.push(`${p}.durationDeltaMs: must be an integer multiple of ${step}`);
+  }
+  return errors;
 }
 
 /** Validate raw JSON content and return it, or throw a ContentError listing every problem. */

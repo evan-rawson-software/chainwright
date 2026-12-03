@@ -145,11 +145,11 @@
    "source": "b",
    "cardId": "toxic-dart",
    "hitIndex": 0,
-   "amount": 2,
+   "amount": 3,
    "blocked": 0,
-   "healthDamage": 2,
+   "healthDamage": 3,
    "after": {
-    "health": 58,
+    "health": 57,
     "block": 0,
     "energy": 1000,
     "might": 0,
@@ -190,7 +190,7 @@
    "source": "b",
    "cardId": "fester",
    "after": {
-    "health": 58,
+    "health": 57,
     "block": 0,
     "energy": 1500,
     "might": 0,
@@ -213,7 +213,7 @@
    "energySpent": 1000,
    "echo": null,
    "after": {
-    "health": 58,
+    "health": 57,
     "block": 0,
     "energy": 800,
     "might": 0,
@@ -230,7 +230,7 @@
    "chain": 1,
    "reason": "link",
    "after": {
-    "health": 58,
+    "health": 57,
     "block": 0,
     "energy": 800,
     "might": 0,
@@ -268,7 +268,7 @@
    "damage": 4,
    "poisonBefore": 4,
    "after": {
-    "health": 54,
+    "health": 53,
     "block": 0,
     "energy": 1000,
     "might": 0,
@@ -291,7 +291,7 @@
    "energySpent": 1000,
    "echo": null,
    "after": {
-    "health": 54,
+    "health": 53,
     "block": 0,
     "energy": 300,
     "might": 0,
@@ -308,7 +308,7 @@
    "chain": 2,
    "reason": "link",
    "after": {
-    "health": 54,
+    "health": 53,
     "block": 0,
     "energy": 300,
     "might": 0,
@@ -325,7 +325,7 @@
    "amount": 2,
    "cardId": "flourish",
    "after": {
-    "health": 54,
+    "health": 53,
     "block": 0,
     "energy": 300,
     "might": 2,
@@ -362,11 +362,11 @@
    "t": 1500,
    "side": "b",
    "kind": "gainBlock",
-   "amount": 5,
+   "amount": 6,
    "cardId": "smoke-veil",
    "after": {
     "health": 54,
-    "block": 5,
+    "block": 6,
     "energy": 500,
     "might": 0,
     "thorns": 0,
@@ -383,7 +383,7 @@
    "source": "b",
    "cardId": "smoke-veil",
    "after": {
-    "health": 54,
+    "health": 53,
     "block": 0,
     "energy": 500,
     "might": 2,
@@ -406,7 +406,7 @@
    "energySpent": 0,
    "echo": null,
    "after": {
-    "health": 54,
+    "health": 53,
     "block": 0,
     "energy": 900,
     "might": 2,
@@ -423,7 +423,7 @@
    "chain": 0,
    "reason": "fizzle",
    "after": {
-    "health": 54,
+    "health": 53,
     "block": 0,
     "energy": 900,
     "might": 2,
@@ -440,7 +440,7 @@
    "damage": 4,
    "poisonBefore": 4,
    "after": {
-    "health": 50,
+    "health": 49,
     "block": 0,
     "energy": 1000,
     "might": 2,
@@ -457,7 +457,7 @@
    "amount": 2,
    "after": {
     "health": 54,
-    "block": 3,
+    "block": 4,
     "energy": 1000,
     "might": 0,
     "thorns": 0,
@@ -479,7 +479,7 @@
    "energySpent": 0,
    "echo": null,
    "after": {
-    "health": 50,
+    "health": 49,
     "block": 0,
     "energy": 1400,
     "might": 2,
@@ -503,7 +503,7 @@
    "echo": null,
    "after": {
     "health": 54,
-    "block": 3,
+    "block": 4,
     "energy": 500,
     "might": 0,
     "thorns": 0,
@@ -520,7 +520,7 @@
    "cardId": "spiked-plate",
    "after": {
     "health": 54,
-    "block": 3,
+    "block": 4,
     "energy": 500,
     "might": 0,
     "thorns": 2,
@@ -536,7 +536,7 @@
    "damage": 3,
    "poisonBefore": 3,
    "after": {
-    "health": 47,
+    "health": 46,
     "block": 0,
     "energy": 2000,
     "might": 2,
@@ -553,7 +553,7 @@
    "amount": 2,
    "after": {
     "health": 54,
-    "block": 1,
+    "block": 2,
     "energy": 1000,
     "might": 0,
     "thorns": 2,
@@ -575,7 +575,7 @@
    "energySpent": 1000,
    "echo": null,
    "after": {
-    "health": 47,
+    "health": 46,
     "block": 0,
     "energy": 1600,
     "might": 2,
@@ -592,7 +592,7 @@
    "damage": 2,
    "poisonBefore": 2,
    "after": {
-    "health": 45,
+    "health": 44,
     "block": 0,
     "energy": 2000,
     "might": 2,
@@ -606,7 +606,7 @@
    "t": 4000,
    "side": "b",
    "kind": "blockDecay",
-   "amount": 1,
+   "amount": 2,
    "after": {
     "health": 54,
     "block": 0,
@@ -652,7 +652,7 @@
    "blocked": 0,
    "healthDamage": 4,
    "after": {
-    "health": 41,
+    "health": 40,
     "block": 0,
     "energy": 2000,
     "might": 2,
@@ -675,7 +675,7 @@
    "energySpent": 1000,
    "echo": null,
    "after": {
-    "health": 41,
+    "health": 40,
     "block": 0,
     "energy": 1100,
     "might": 2,
@@ -689,11 +689,11 @@
    "t": 4100,
    "side": "a",
    "kind": "gainBlock",
-   "amount": 8,
+   "amount": 10,
    "cardId": "parry",
    "after": {
-    "health": 41,
-    "block": 8,
+    "health": 40,
+    "block": 10,
     "energy": 1100,
     "might": 2,
     "thorns": 0,
@@ -709,8 +709,8 @@
    "pass": 1,
    "endMs": 7600,
    "after": {
-    "health": 41,
-    "block": 8,
+    "health": 40,
+    "block": 10,
     "energy": 1600,
     "might": 2,
     "thorns": 0,
@@ -725,8 +725,8 @@
    "kind": "blockDecay",
    "amount": 2,
    "after": {
-    "health": 41,
-    "block": 6,
+    "health": 40,
+    "block": 8,
     "energy": 2000,
     "might": 2,
     "thorns": 0,
@@ -742,8 +742,8 @@
    "damage": 1,
    "poisonBefore": 1,
    "after": {
-    "health": 40,
-    "block": 6,
+    "health": 39,
+    "block": 8,
     "energy": 2000,
     "might": 2,
     "thorns": 0,
@@ -798,8 +798,8 @@
    "kind": "blockDecay",
    "amount": 2,
    "after": {
-    "health": 40,
-    "block": 4,
+    "health": 39,
+    "block": 6,
     "energy": 3000,
     "might": 2,
     "thorns": 0,
@@ -831,8 +831,8 @@
    "kind": "blockDecay",
    "amount": 2,
    "after": {
-    "health": 40,
-    "block": 2,
+    "health": 39,
+    "block": 4,
     "energy": 4000,
     "might": 2,
     "thorns": 0,
@@ -854,8 +854,8 @@
    "energySpent": 1000,
    "echo": null,
    "after": {
-    "health": 40,
-    "block": 2,
+    "health": 39,
+    "block": 4,
     "energy": 3600,
     "might": 2,
     "thorns": 0,
@@ -894,9 +894,25 @@
    "blocked": 2,
    "healthDamage": 0,
    "after": {
-    "health": 40,
-    "block": 0,
+    "health": 39,
+    "block": 2,
     "energy": 3600,
+    "might": 2,
+    "thorns": 0,
+    "poison": 0,
+    "primed": false,
+    "chain": 0
+   }
+  },
+  {
+   "t": 8000,
+   "side": "a",
+   "kind": "blockDecay",
+   "amount": 2,
+   "after": {
+    "health": 39,
+    "block": 0,
+    "energy": 4000,
     "might": 2,
     "thorns": 0,
     "poison": 0,
@@ -917,7 +933,7 @@
    "energySpent": 1000,
    "echo": null,
    "after": {
-    "health": 40,
+    "health": 39,
     "block": 0,
     "energy": 3400,
     "might": 2,
@@ -934,7 +950,7 @@
    "chain": 1,
    "reason": "link",
    "after": {
-    "health": 40,
+    "health": 39,
     "block": 0,
     "energy": 3400,
     "might": 2,
@@ -974,7 +990,7 @@
    "blocked": 0,
    "healthDamage": 2,
    "after": {
-    "health": 38,
+    "health": 37,
     "block": 0,
     "energy": 3400,
     "might": 2,
@@ -997,7 +1013,7 @@
    "energySpent": 1000,
    "echo": null,
    "after": {
-    "health": 38,
+    "health": 37,
     "block": 0,
     "energy": 2900,
     "might": 2,
@@ -1014,7 +1030,7 @@
    "chain": 2,
    "reason": "link",
    "after": {
-    "health": 38,
+    "health": 37,
     "block": 0,
     "energy": 2900,
     "might": 2,
@@ -1031,7 +1047,7 @@
    "amount": 2,
    "cardId": "flourish",
    "after": {
-    "health": 38,
+    "health": 37,
     "block": 0,
     "energy": 2900,
     "might": 4,
@@ -1072,7 +1088,7 @@
    "source": "b",
    "cardId": "toxic-dart",
    "after": {
-    "health": 38,
+    "health": 37,
     "block": 0,
     "energy": 3000,
     "might": 4,
@@ -1089,11 +1105,11 @@
    "source": "b",
    "cardId": "toxic-dart",
    "hitIndex": 0,
-   "amount": 2,
+   "amount": 3,
    "blocked": 0,
-   "healthDamage": 2,
+   "healthDamage": 3,
    "after": {
-    "health": 36,
+    "health": 34,
     "block": 0,
     "energy": 3000,
     "might": 4,
@@ -1116,7 +1132,7 @@
    "energySpent": 1000,
    "echo": null,
    "after": {
-    "health": 36,
+    "health": 34,
     "block": 0,
     "energy": 2500,
     "might": 4,
@@ -1156,7 +1172,7 @@
    "primed": true,
    "cardId": "prime",
    "after": {
-    "health": 36,
+    "health": 34,
     "block": 0,
     "energy": 2500,
     "might": 4,
@@ -1174,7 +1190,7 @@
    "source": "b",
    "cardId": "fester",
    "after": {
-    "health": 36,
+    "health": 34,
     "block": 0,
     "energy": 2500,
     "might": 4,
@@ -1191,7 +1207,7 @@
    "damage": 4,
    "poisonBefore": 4,
    "after": {
-    "health": 32,
+    "health": 30,
     "block": 0,
     "energy": 3000,
     "might": 4,
@@ -1214,7 +1230,7 @@
    "energySpent": 2000,
    "echo": null,
    "after": {
-    "health": 32,
+    "health": 30,
     "block": 0,
     "energy": 1000,
     "might": 4,
@@ -1231,7 +1247,7 @@
    "primed": false,
    "cardId": "crescendo",
    "after": {
-    "health": 32,
+    "health": 30,
     "block": 0,
     "energy": 1000,
     "might": 4,
@@ -1248,11 +1264,11 @@
    "source": "a",
    "cardId": "crescendo",
    "hitIndex": 0,
-   "amount": 32,
+   "amount": 36,
    "blocked": 0,
-   "healthDamage": 32,
+   "healthDamage": 36,
    "after": {
-    "health": 5,
+    "health": 1,
     "block": 0,
     "energy": 4000,
     "might": 0,
@@ -1271,7 +1287,7 @@
    "blocked": 0,
    "healthDamage": 2,
    "after": {
-    "health": 30,
+    "health": 28,
     "block": 0,
     "energy": 1000,
     "might": 4,
@@ -1294,7 +1310,7 @@
    "energySpent": 1000,
    "echo": null,
    "after": {
-    "health": 5,
+    "health": 1,
     "block": 0,
     "energy": 3500,
     "might": 0,
@@ -1308,11 +1324,11 @@
    "t": 10500,
    "side": "b",
    "kind": "gainBlock",
-   "amount": 5,
+   "amount": 6,
    "cardId": "smoke-veil",
    "after": {
-    "health": 5,
-    "block": 5,
+    "health": 1,
+    "block": 6,
     "energy": 3500,
     "might": 0,
     "thorns": 2,
@@ -1329,7 +1345,7 @@
    "source": "b",
    "cardId": "smoke-veil",
    "after": {
-    "health": 30,
+    "health": 28,
     "block": 0,
     "energy": 1500,
     "might": 4,
@@ -1346,7 +1362,7 @@
    "damage": 4,
    "poisonBefore": 4,
    "after": {
-    "health": 26,
+    "health": 24,
     "block": 0,
     "energy": 2000,
     "might": 4,
@@ -1362,8 +1378,8 @@
    "kind": "blockDecay",
    "amount": 2,
    "after": {
-    "health": 5,
-    "block": 3,
+    "health": 1,
+    "block": 4,
     "energy": 4000,
     "might": 0,
     "thorns": 2,
@@ -1388,7 +1404,7 @@
     "conditionMet": null
    },
    "after": {
-    "health": 26,
+    "health": 24,
     "block": 0,
     "energy": 1200,
     "might": 4,
@@ -1405,11 +1421,11 @@
    "source": "a",
    "cardId": "echo",
    "hitIndex": 0,
-   "amount": 16,
-   "blocked": 3,
-   "healthDamage": 13,
+   "amount": 18,
+   "blocked": 4,
+   "healthDamage": 14,
    "after": {
-    "health": -8,
+    "health": -13,
     "block": 0,
     "energy": 4200,
     "might": 0,
@@ -1428,7 +1444,7 @@
    "blocked": 0,
    "healthDamage": 2,
    "after": {
-    "health": 24,
+    "health": 22,
     "block": 0,
     "energy": 1200,
     "might": 4,
@@ -1443,7 +1459,7 @@
    "side": "b",
    "kind": "defeated",
    "after": {
-    "health": -8,
+    "health": -13,
     "block": 0,
     "energy": 4200,
     "might": 0,

@@ -140,3 +140,18 @@ export function playsByPass(plays: readonly PlayRecord[]): PlayRecord[][] {
 export function clampLabelX(x: number, labelWidth: number, rowWidth: number): number {
   return Math.max(0, Math.min(x, rowWidth - labelWidth));
 }
+
+/**
+ * Where a row that scrolls inside its own box should be scrolled so that the playhead at `x` stays
+ * in view: unchanged while x is well inside the view (between 10% and 85% of it), otherwise moved so
+ * x sits a fifth of the way in. Moves in jumps, not continuously, so it suits reduced motion too.
+ * Clamped to the row; 0 when the row fits.
+ */
+export function followScroll(x: number, scrollLeft: number, viewWidth: number, contentWidth: number): number {
+  const max = Math.max(0, contentWidth - viewWidth);
+  if (max === 0 || viewWidth <= 0) return 0;
+  const current = Math.max(0, Math.min(max, scrollLeft));
+  if (x >= current + viewWidth * 0.1 && x <= current + viewWidth * 0.85) return current;
+  if (x < viewWidth * 0.1) return 0;
+  return Math.max(0, Math.min(max, Math.round(x - viewWidth * 0.2)));
+}

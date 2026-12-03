@@ -74,9 +74,15 @@ const durationToMs = (s: string): number => {
 describe('cards.json matches DESIGN.md section 4', () => {
   const rows = designRows();
 
-  it('the design has 54 card rows and the content has 54 cards', () => {
-    expect(rows).toHaveLength(54);
-    expect(defaultContent.cards).toHaveLength(54);
+  it('the design has 108 card rows and the content has 108 cards', () => {
+    expect(rows).toHaveLength(108);
+    expect(defaultContent.cards).toHaveLength(108);
+  });
+
+  it('cards are grouped by owner: the original 54, then the 54 added in Stage 3 Part B', () => {
+    const owners = (cards: CardDef[]) => cards.map((c) => c.owner).filter((o, i, a) => i === 0 || a[i - 1] !== o);
+    expect(owners(defaultContent.cards.slice(0, 54))).toEqual(['kessa', 'orrin', 'nettle', 'neutral']);
+    expect(owners(defaultContent.cards.slice(54))).toEqual(['kessa', 'orrin', 'nettle', 'neutral']);
   });
 
   it('every design row matches its card exactly (name, owner, rarity, type, cost, duration, text)', () => {
@@ -111,11 +117,13 @@ describe('cards.json matches DESIGN.md section 4', () => {
     const count = (owner: string, rarity?: string): number =>
       defaultContent.cards.filter((c) => c.owner === owner && (!rarity || c.rarity === rarity)).length;
     for (const ch of ['kessa', 'orrin', 'nettle']) {
-      expect([count(ch), count(ch, 'common'), count(ch, 'uncommon'), count(ch, 'rare')]).toEqual([10, 5, 3, 2]);
+      expect([count(ch), count(ch, 'common'), count(ch, 'uncommon'), count(ch, 'rare')]).toEqual([24, 11, 8, 5]);
     }
     expect([count('neutral'), count('neutral', 'common'), count('neutral', 'uncommon'), count('neutral', 'rare')]).toEqual([
-      24, 12, 8, 4,
+      36, 17, 12, 7,
     ]);
+    // The totals line of section 4 says the same.
+    expect(design).toContain('Totals: 108 cards — 72 character cards (24 each: 11 common, 8 uncommon, 5 rare) and 36 neutral');
   });
 
   // Every number in the text (digits, and "twice"/"three times"/"six times"/"half") must appear in
@@ -173,10 +181,45 @@ describe('cards.json matches DESIGN.md section 4', () => {
   });
 });
 
+describe('value sources (DESIGN.md 3.4) are named in the text', () => {
+  const refsOf = (c: CardDef): Set<string> => {
+    const refs = new Set<string>();
+    JSON.stringify([c.effect, c.conditional ?? null], (k, v) => {
+      if (k === 'ref') refs.add(v as string);
+      return v;
+    });
+    return refs;
+  };
+  const WORDING: Record<string, RegExp> = {
+    reloads: /for each Reload/,
+    cardsBefore: /for each (\d+ )?cards? before this one/,
+    nextCost: /the next card's cost/,
+    thorns: /your Thorns/,
+    chain: /for each Chain/,
+    enemyPoison: /the enemy's Poison/,
+    energySpent: /for each energy spent/,
+  };
+  const all = [...defaultContent.cards, ...defaultContent.cards.map((c) => resolveCard({ cardId: c.id, upgraded: true }))];
+
+  it.each(Object.keys(WORDING))('%s: used exactly by the cards whose text names it (base and upgraded)', (ref) => {
+    for (const c of all) expect(refsOf(c).has(ref), `${c.name}: ${c.text}`).toBe(WORDING[ref]!.test(c.text));
+  });
+
+  it('each of the four new value sources appears on at least three cards', () => {
+    for (const ref of ['reloads', 'cardsBefore', 'nextCost', 'thorns']) {
+      expect(defaultContent.cards.filter((c) => refsOf(c).has(ref)).length, ref).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('the design describes each new value source in section 3.4', () => {
+    for (const s of ['**Reload:**', '**Cards before:**', "**Next card's cost:**", '**Your Thorns:**']) expect(design).toContain(s);
+  });
+});
+
 describe('cards.json upgrades match DESIGN.md section 4.5', () => {
   const rows = upgradeRows();
 
-  it('the design has 54 upgrade rows, one per card, in content order', () => {
+  it('the design has 108 upgrade rows, one per card, in content order', () => {
     expect(rows.map((r) => r.name)).toEqual(defaultContent.cards.map((c) => `${c.name}+`));
   });
 
@@ -289,18 +332,22 @@ describe('characters and enemies', () => {
     for (const c of defaultContent.characters) expect(design).toContain(c.identity);
   });
 
-  it('keeps the six Stage 1 enemies as the early and middle tiers', () => {
-    const tier = (t: string) => defaultContent.enemies.filter((e) => e.kind === 'normal' && e.tier === t).map((e) => e.name);
+  it('keeps the six Stage 1 enemies as the early and middle tiers of floor 1', () => {
+    const tier = (t: string) =>
+      defaultContent.enemies.filter((e) => (e.floor ?? 1) === 1 && e.kind === 'normal' && e.tier === t).map((e) => e.name);
     expect(tier('early')).toEqual(['Rust Warden', 'Gutter Fencer', 'Bog Witch']);
     expect(tier('middle')).toEqual(['Scrap Golem', 'Cinder Acolyte', 'Pale Sentinel']);
   });
 
-  it('has 3 normal enemies per tier, 3 elites and 2 bosses, all with known cards and a plan (DESIGN.md 5.1)', () => {
-    const count = (kind: string, tier?: string) =>
-      defaultContent.enemies.filter((e) => e.kind === kind && (tier === undefined || e.tier === tier)).length;
-    expect([count('normal', 'early'), count('normal', 'middle'), count('normal', 'late'), count('elite'), count('boss')]).toEqual([
-      3, 3, 3, 3, 2,
-    ]);
+  it('floor 1 has 3 normal enemies per tier, floors 2 and 3 have 2; each floor 3 elites and 2 bosses; all with known cards and a plan (DESIGN.md 5.1, 5.2)', () => {
+    expect(defaultContent.rules.run.floors).toBe(3);
+    const count = (floor: number, kind: string, tier?: string) =>
+      defaultContent.enemies.filter((e) => (e.floor ?? 1) === floor && e.kind === kind && (tier === undefined || e.tier === tier)).length;
+    const roster = (f: number) => [count(f, 'normal', 'early'), count(f, 'normal', 'middle'), count(f, 'normal', 'late'), count(f, 'elite'), count(f, 'boss')];
+    expect(roster(1)).toEqual([3, 3, 3, 3, 2]);
+    expect(roster(2)).toEqual([2, 2, 2, 3, 2]);
+    expect(roster(3)).toEqual([2, 2, 2, 3, 2]);
+    expect(defaultContent.enemies).toHaveLength(36);
     for (const e of defaultContent.enemies) {
       expect(e.deck.length).toBeGreaterThanOrEqual(4);
       expect(validateDeck(e.deck).ok).toBe(true);
@@ -460,9 +507,11 @@ describe('validation', () => {
     reject((c) => (c.enemies[0].floor = 0), /enemies\[0\].floor/);
     reject((c) => (c.enemies[0].floor = 1.5), /enemies\[0\].floor/);
     // Each floor needs its own roster.
-    reject((c) => (c.rules.run.floors = 2), /need at least 2 normal enemies in tier "early" on floor 2/);
+    reject((c) => (c.enemies = c.enemies.filter((e: { floor?: number }) => e.floor !== 3)), /need at least 2 normal enemies in tier "early" on floor 3/);
     reject((c) => c.enemies.filter((e: { kind: string }) => e.kind === 'boss').forEach((e: { floor?: number }) => (e.floor = 2)), /at least 1 boss/);
-    expect(() => loadContent({ ...base(), enemies: base().enemies.map((e: object) => ({ ...e, floor: 1 })) })).not.toThrow();
+    const oneFloor = base();
+    oneFloor.rules.run.floors = 1;
+    expect(() => loadContent({ ...oneFloor, enemies: oneFloor.enemies.map((e: object) => ({ ...e, floor: 1 })) })).not.toThrow();
   });
 
   it('validateDeck: non-empty, known ids, and owned by the character or neutral', () => {
@@ -486,9 +535,9 @@ describe('helpers', () => {
     expect(passLengthMs(['strike', 'quick-step'])).toBe(1000 + 300 + 3000);
   });
 
-  it('cardPool is the character’s 10 cards plus the 24 neutral cards', () => {
+  it('cardPool is the character’s 24 cards plus the 36 neutral cards', () => {
     const pool = cardPool('orrin');
-    expect(pool).toHaveLength(34);
+    expect(pool).toHaveLength(60);
     expect(pool.every((c) => c.owner === 'orrin' || c.owner === 'neutral')).toBe(true);
   });
 });

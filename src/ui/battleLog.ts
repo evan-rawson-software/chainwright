@@ -1,8 +1,9 @@
 // Pure: turn the simulation's event log into readable sentences and brief floating feedback.
 // Nothing here knows a rule; it only describes events the simulation already resolved.
 
-import { playedEntry, resolveCard, type BattleEvent, type Content, type PlayRecord, type SideId } from '../sim';
+import { opsFor, playedEntry, resolveCard, type BattleEvent, type Content, type DeckEntry, type PlayRecord, type SideId } from '../sim';
 import { conditionName, energyAmount, formatEnergy } from './format';
+import { readRefsOfOps, readWords } from './valueReads';
 
 export type LogTone = 'normal' | 'fizzle' | 'pulse' | 'end';
 
@@ -17,6 +18,12 @@ export interface LogEntry {
   who: string;
   text: string;
   tone: LogTone;
+  /** For a card play: the side's play index (schedule[side].plays), else null. */
+  playIndex: number | null;
+  /** For a card play: what its amounts read (DESIGN.md 3.4), e.g. ["2 Reloads"]; else []. */
+  reads: string[];
+  /** For a card play: what it did ("18 damage, gain 4 Block"), else null. */
+  effect: string | null;
 }
 
 export interface LogContext {
@@ -26,6 +33,11 @@ export interface LogContext {
   plays: Record<SideId, readonly PlayRecord[]>;
   /** The content the fight was simulated with (default: the bundled content). */
   content?: Content;
+  /**
+   * Each side's deck as it fought (result.input[side].deck). With it, a card whose amounts read
+   * the next card's cost says what that card cost; without it, that reading is left out.
+   */
+  decks?: Record<SideId, readonly DeckEntry[]>;
 }
 
 const other = (s: SideId): SideId => (s === 'a' ? 'b' : 'a');
@@ -59,12 +71,35 @@ function belongsToPlay(e: BattleEvent, side: SideId): boolean {
   }
 }
 
+export interface PlayLine {
+  text: string;
+  tone: LogTone;
+  /** What the card's amounts read (DESIGN.md 3.4): "2 Reloads", "3 cards before it"... */
+  reads: string[];
+  /** What it did, without the card's name ("18 damage, gain 4 Block"), or null for a fizzle. */
+  effect: string | null;
+}
+
+/**
+ * What a played card's amounts read, from the play itself: its pass, its position, the next card in
+ * the deck and the Thorns recorded as it was played. An Echo reads its own position and next card
+ * (DESIGN.md 3.4) with the repeated card's effect.
+ */
+function playReads(play: Extract<BattleEvent, { kind: 'play' }>, ctx: LogContext): string[] {
+  const content = ctx.content;
+  const source = play.echo ? resolveCard(playedEntry(play.echo), content) : resolveCard(playedEntry(play), content);
+  const met = play.echo ? play.echo.conditionMet : play.conditionMet;
+  const refs = readRefsOfOps(opsFor(source, met)).filter((r) => r !== 'nextCost' || ctx.decks);
+  if (refs.length === 0) return [];
+  return readWords(refs, { pass: play.pass, slot: play.slot, deck: ctx.decks?.[play.side] ?? [], thorns: play.after.thorns, content });
+}
+
 /** One sentence for a card play and everything it caused. */
 export function describePlay(
   play: Extract<BattleEvent, { kind: 'play' }>,
   group: readonly BattleEvent[],
   ctx: LogContext,
-): { text: string; tone: LogTone } {
+): PlayLine {
   const side = play.side;
   // The card as played: an upgraded card is "Strike+", with its own cost and condition.
   const card = resolveCard(playedEntry(play), ctx.content);
@@ -72,17 +107,19 @@ export function describePlay(
     const record = ctx.plays[side][play.playIndex];
     const need = card.cost === 'all' ? 1 : card.cost;
     const had = record ? `, had ${formatEnergy(record.energyBefore)}` : '';
-    return { text: `${card.name} fizzled: needed ${need} energy${had}`, tone: 'fizzle' };
+    return { text: `${card.name} fizzled: needed ${need} energy${had}`, tone: 'fizzle', reads: [], effect: null };
   }
 
-  let label = card.name;
+  const reads = playReads(play, ctx);
+  const readText = reads.join(', ');
+  let label = readText ? `${card.name} (${readText})` : card.name;
   const tags: string[] = [];
   if (play.echo) {
     const copied = resolveCard(playedEntry(play.echo), ctx.content);
     const cond = play.echo.conditionMet && copied.conditional ? `, ${conditionName(copied.conditional.condition)}` : '';
-    label = `${card.name} (repeats ${copied.name}${cond})`;
+    label = `${card.name} (repeats ${copied.name}${cond}${readText ? `; ${readText}` : ''})`;
   } else if (card.effect.some((op) => op.op === 'repeatPrevious')) {
-    return { text: `${card.name}: nothing to repeat`, tone: 'normal' };
+    return { text: `${card.name}: nothing to repeat`, tone: 'normal', reads: [], effect: 'nothing to repeat' };
   }
   if (play.conditionMet && card.conditional) tags.push(conditionName(card.conditional.condition));
   if (group.some((e) => e.kind === 'primed' && !e.primed)) tags.push('Primed');
@@ -137,7 +174,8 @@ export function describePlay(
     }
   }
 
-  let text = `${label}${tags.length ? `, ${tags.join(', ')}` : ''}: ${parts.length ? parts.join(', ') : 'no effect'}`;
+  let effect = parts.length ? parts.join(', ') : 'no effect';
+  let text = `${label}${tags.length ? `, ${tags.join(', ')}` : ''}: ${effect}`;
   const thorns = group.filter((e): e is Extract<BattleEvent, { kind: 'thorns' }> => e.kind === 'thorns');
   if (thorns.length > 0) {
     const total = thorns.reduce((s, e) => s + e.amount, 0);
@@ -145,10 +183,14 @@ export function describePlay(
     const blocked = total - health;
     const times = thorns.length > 1 ? ` (${thorns.length} times)` : '';
     const blk = blocked > 0 ? (health === 0 ? ', all blocked' : `, ${blocked} blocked`) : '';
-    text += `. Thorns hits ${objectName(ctx, side)} for ${total}${times}${blk}`;
+    const back = `. Thorns hits ${objectName(ctx, side)} for ${total}${times}${blk}`;
+    text += back;
+    effect += back;
   }
-  return { text, tone: 'normal' };
+  return { text, tone: 'normal', reads, effect };
 }
+
+const NOT_A_PLAY = { playIndex: null, reads: [] as string[], effect: null } as const;
 
 /**
  * The whole fight as log lines in time order (oldest first). Block decay is left out as noise;
@@ -170,8 +212,8 @@ export function buildLog(events: readonly BattleEvent[], ctx: LogContext): LogEn
             group.push(events[j]!);
           }
         }
-        const { text, tone } = describePlay(e, group, ctx);
-        out.push({ t: e.t, eventIndex: i, side: e.side, who: ctx.names[e.side], text, tone });
+        const { text, tone, reads, effect } = describePlay(e, group, ctx);
+        out.push({ t: e.t, eventIndex: i, side: e.side, who: ctx.names[e.side], text, tone, playIndex: e.playIndex, reads, effect });
         break;
       }
       case 'reload':
@@ -182,6 +224,7 @@ export function buildLog(events: readonly BattleEvent[], ctx: LogContext): LogEn
           who: ctx.names[e.side],
           text: `Reload: ${((e.endMs - e.t) / 1000).toFixed(1)}s, then pass ${e.pass + 1} starts`,
           tone: 'pulse',
+          ...NOT_A_PLAY,
         });
         break;
       case 'poisonTick':
@@ -192,6 +235,7 @@ export function buildLog(events: readonly BattleEvent[], ctx: LogContext): LogEn
           who: ctx.names[e.side],
           text: `Poison deals ${e.damage} (Poison now ${e.after.poison})`,
           tone: 'pulse',
+          ...NOT_A_PLAY,
         });
         break;
       case 'overtime': {
@@ -211,6 +255,7 @@ export function buildLog(events: readonly BattleEvent[], ctx: LogContext): LogEn
           who: both ? 'Overtime' : ctx.names[e.side],
           text: both ? `both sides take ${e.damage}` : `Overtime: take ${e.damage}`,
           tone: 'pulse',
+          ...NOT_A_PLAY,
         });
         break;
       }
@@ -222,6 +267,7 @@ export function buildLog(events: readonly BattleEvent[], ctx: LogContext): LogEn
           who: ctx.names[e.side],
           text: e.side === 'a' && ctx.names.a === 'You' ? 'You are defeated' : `${ctx.names[e.side]} is defeated`,
           tone: 'end',
+          ...NOT_A_PLAY,
         });
         break;
       default:

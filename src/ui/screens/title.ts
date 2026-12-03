@@ -13,7 +13,7 @@ export function renderTitle(root: HTMLElement, app: App): void {
     if (!brief.over) {
       const ok = await app.confirm({
         title: 'Start a new run?',
-        text: `Your saved run (${brief.character}, ${brief.row.toLowerCase()}, health ${brief.health.replace(/ /g, '\u00a0')}) will be lost once you choose a character.`,
+        text: `Your saved run (${brief.character}, ${brief.where.charAt(0).toLowerCase()}${brief.where.slice(1)}, health ${brief.health.replace(/ /g, '\u00a0')}) will be lost once you choose a character.`,
         confirm: 'Start a new run',
         cancel: 'Keep my run',
         danger: true,
@@ -37,8 +37,8 @@ export function renderTitle(root: HTMLElement, app: App): void {
         h(
           'dl',
           { class: 'summary title__facts' },
-          h('dt', { text: 'Row' }),
-          h('dd', { text: brief.row }),
+          h('dt', { text: brief.over ? 'Reached' : 'Where' }),
+          h('dd', { text: brief.where }),
           h('dt', { text: 'Health' }),
           h('dd', { text: brief.health }),
           h('dt', { text: brief.over ? 'Result' : 'Now' }),

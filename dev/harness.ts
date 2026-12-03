@@ -2,7 +2,7 @@
 import '../src/ui/style.css';
 import { defaultContent, loadContent, type Content, type EnemyDef } from '../src/sim';
 import { createApp } from '../src/ui/app';
-import { floorsContent, labContent } from './labContent';
+import { floorsContent, labContent, longFightsContent, withOpeningPicks } from './labContent';
 import { browserStorage, createRunStore } from '../src/ui/storage';
 
 /** The bundled content with every enemy replaced (cards, characters and rules unchanged). */
@@ -27,18 +27,24 @@ const variants: Record<string, () => Content> = {
   strong: () => withEnemies((e) => ({ ...e, health: 999, deck: ['heavy-blow', 'deep-breath'] })),
   /** Easy enemies, 300 gold, event- and shop-heavy maps, and test events reaching every event step. */
   lab: () => labContent(),
-  /** Two floors, every enemy weak: reaches the between-floors screen and a two-floor victory. */
-  floors: () => floorsContent(2),
+  /** Three floors, every enemy weak: reaches the between-floors screens and a three-floor victory. */
+  floors: () => floorsContent(3),
+  /** Three floors of enemies that take 30-60 seconds to beat: long fights, many passes, Overtime. */
+  long: () => longFightsContent(),
 };
 
 const params = new URLSearchParams(location.search);
 const name = params.get('content') ?? 'easy';
-const content = (variants[name] ?? variants.easy!)();
+// &picks=N: an opening draft of N picks, for checking the screens with big decks (15, 25, 40 cards).
+const picks = Number(params.get('picks'));
+const base = (variants[name] ?? variants.easy!)();
+const content = Number.isInteger(picks) && picks > 0 && picks <= 60 ? withOpeningPicks(base, picks) : base;
+const saveKey = `chainwright.harness.${name}${content === base ? '' : `.picks${picks}`}`;
 const root = document.querySelector<HTMLElement>('#app');
 if (root) {
   createApp(root, {
     content,
-    store: createRunStore(browserStorage, content, `chainwright.harness.${name}`),
+    store: createRunStore(browserStorage, content, saveKey),
     search: location.search,
   }).start();
 }

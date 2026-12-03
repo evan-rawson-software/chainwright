@@ -1,6 +1,7 @@
-// npm run balance:run — play many seeded whole runs (DESIGN.md 5.1, 5.2) per character with bot
-// players through the real run module, and report clear rates, where runs die, per-enemy cost, fight
-// length, shops, events and per-card pick/presence against clear rate. Used to tune enemies against
+// npm run balance:run — play many seeded whole runs (DESIGN.md 5.1, 5.2: three floors) per
+// character with bot players through the real run module, and report win rates, how far runs get,
+// where they die, per-enemy cost by floor, fight length by floor, decks, gold, shops, events and
+// per-card pick rates against progress. Used to tune enemies, cards, events and the economy against
 // the difficulty targets.
 //
 // Bots (see scripts/lib/bots.ts for the full policies):
@@ -12,29 +13,23 @@
 //   ordered   (diagnostic, only with BOTS=...) the naive bot with its deck ordered by forecastPass.
 //
 // Environment: RUNS (runs per character per bot, default 400), SEED (first seed, default 1),
-// BOTS (comma list, default "sensible,naive"), THREADS (worker threads, default: CPUs, max 8).
+// BOTS (comma list, default "sensible,naive"), THREADS (worker threads, default: CPUs, max 8),
+// CARDS (set to 0 to leave out the per-card tables), DUMP (a file to write every fight to, as
+// JSON, for offline enemy tuning).
 // Deterministic: the same RUNS and SEED give the same report on any machine and thread count.
 
+import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { defaultContent, getCard, type CharacterId } from '../src/sim';
 import { defaultEvents } from '../src/run';
-import { ALL_BOTS, BOTS, CHARACTERS, cardIdOf, playBotRun, runSeed, type BotName, type RunSummary } from './lib/bots';
+import { ALL_BOTS, BOTS, CHARACTERS, cardIdOf, playBotRun, runSeed, type BotName, type FightSummary, type RunSummary } from './lib/bots';
 
 interface Job {
   bot: BotName;
   character: CharacterId;
   indices: number[];
   firstSeed: number;
-}
-
-if (!isMainThread) {
-  const jobs = workerData as Job[];
-  const out: RunSummary[] = [];
-  for (const j of jobs) for (const i of j.indices) out.push(playBotRun(runSeed(j.firstSeed, i), j.character, j.bot));
-  parentPort!.postMessage(out);
-} else {
-  await main();
 }
 
 async function main(): Promise<void> {
@@ -77,19 +72,29 @@ async function main(): Promise<void> {
     (x, y) =>
       bots.indexOf(x.bot) - bots.indexOf(y.bot) || CHARACTERS.indexOf(x.character) - CHARACTERS.indexOf(y.character) || x.seed - y.seed,
   );
+  if (process.env.DUMP) {
+    const fights = results.flatMap((r) => r.fights.map((f) => ({ bot: r.bot, character: r.character, seed: r.seed, ...f })));
+    writeFileSync(process.env.DUMP, JSON.stringify(fights));
+  }
 
   const secs = ((performance.now() - started) / 1000).toFixed(1);
-  console.log(`Chainwright whole-run balance: ${runs} runs per character per bot, seeds from ${firstSeed} (${results.length} runs, ${threads} threads, ${secs}s)`);
-  console.log('Targets (DESIGN.md 5.2 Part A, sensible bot, one floor): clear ~60%, characters within ~8 points; a normal fight');
-  console.log('costs 6-10 health and is nearly always won, an elite 12-18; of runs reaching the boss ~60-75% win; fights ~8-30s,');
-  console.log('no safety stops. (Part B, three floors: win ~15%, reach floor 2 ~60% and floor 3 ~35%.)\n');
+  const floors = defaultContent.rules.run.floors;
+  console.log(`Chainwright whole-run balance: ${runs} runs per character per bot, seeds from ${firstSeed} (${results.length} runs, ${floors} floors, ${threads} threads, ${secs}s)`);
+  console.log('Targets (DESIGN.md 5.2 Part B, sensible bot): win the whole run ~15% (12-18%), reach floor 2 ~60% and floor 3 ~35%;');
+  console.log('whole-run win rates within ~5 points of each other, floor-1 clear rates within ~8; on every floor a normal fight is');
+  console.log('nearly always won at a modest cost, an elite costs noticeably more, and the boss is the largest single cause of death;');
+  console.log('no safety stops; fights lengthen floor by floor.\n');
   for (const bot of bots) report(bot, results.filter((r) => r.bot === bot));
   if (bots.length > 1) {
     console.log('Summary');
     for (const bot of bots) {
       const rs = results.filter((r) => r.bot === bot);
-      const cells = CHARACTERS.map((c) => `${c} ${pct(rs.filter((r) => r.character === c && r.victory).length, rs.filter((r) => r.character === c).length)}`);
-      console.log(`  ${bot.padEnd(9)} clear ${pct(rs.filter((r) => r.victory).length, rs.length).padStart(6)}   (${cells.join(', ')})`);
+      const cells = CHARACTERS.map((c) => {
+        const m = rs.filter((r) => r.character === c);
+        return `${c} ${pct(m.filter((r) => r.victory).length, m.length)}`;
+      });
+      const reach = Array.from({ length: floors - 1 }, (_, i) => `floor ${i + 2} ${pct(rs.filter((r) => r.floor >= i + 2).length, rs.length)}`);
+      console.log(`  ${bot.padEnd(9)} win ${pct(rs.filter((r) => r.victory).length, rs.length).padStart(6)}   (${cells.join(', ')}); reached ${reach.join(', ')}`);
     }
   }
 }
@@ -104,6 +109,11 @@ function pct(n: number, d: number): string {
 function avg(xs: number[]): string {
   return xs.length === 0 ? '-' : (xs.reduce((s, x) => s + x, 0) / xs.length).toFixed(1);
 }
+function quantile(xs: number[], p: number): string {
+  if (xs.length === 0) return '-';
+  const s = [...xs].sort((x, y) => x - y);
+  return s[Math.min(s.length - 1, Math.floor(p * s.length))]!.toFixed(1);
+}
 function L(s: string | number, n: number): string {
   return String(s).padEnd(n);
 }
@@ -111,61 +121,110 @@ function R(s: string | number, n: number): string {
   return String(s).padStart(n);
 }
 
+type Tagged = FightSummary & { character: CharacterId };
+const KINDS = ['combat', 'elite', 'boss'] as const;
+const kindLabel = { combat: 'normal', elite: 'elite', boss: 'boss' } as const;
+
+/** Floors cleared by a run (3 for a win). */
+const progress = (r: RunSummary): number => r.floors.filter((f) => f.cleared).length;
+
 function report(bot: BotName, rs: RunSummary[]): void {
   const rules = defaultContent.rules;
-  const rows = rules.run.rows;
+  const floors = rules.run.floors;
+  const floorList = Array.from({ length: floors }, (_, i) => i + 1);
   console.log(`=== ${bot} bot (${rs.length} runs) ===`);
 
-  // Clear rate per character.
-  console.log('\nClear rate');
+  // How far runs get, per character.
+  console.log('\nHow far runs get (share of runs; "clear f1" = reached floor 2; "f2 | reached" = cleared floor 2 of runs that reached it)');
+  const reachCols = floorList.slice(1).map((f) => `reach f${f}`);
+  console.log(
+    `  ${L('', 9)}${R('win', 7)}${reachCols.map((c) => R(c, 10)).join('')}${R('final boss', 12)}` +
+      floorList.map((f) => R(`f${f} | reached`, 15)).join('') +
+      `${R('fights won', 12)}`,
+  );
+  const winRates: number[] = [];
+  const f1Rates: number[] = [];
+  const row = (label: string, mine: RunSummary[]): void => {
+    const won = mine.filter((r) => r.victory).length;
+    const finalBoss = mine.filter((r) => r.floors[floors - 1]?.reachedBoss).length;
+    const perFloor = floorList.map((f) => {
+      const reached = mine.filter((r) => r.floor >= f).length;
+      const cleared = mine.filter((r) => r.floors[f - 1]?.cleared).length;
+      return R(pct(cleared, reached), 15);
+    });
+    console.log(
+      `  ${L(label, 9)}${R(pct(won, mine.length), 7)}${floorList.slice(1).map((f) => R(pct(mine.filter((r) => r.floor >= f).length, mine.length), 10)).join('')}` +
+        `${R(pct(finalBoss, mine.length), 12)}${perFloor.join('')}${R(avg(mine.map((r) => r.fights.filter((f) => f.won).length)), 12)}`,
+    );
+  };
   for (const c of CHARACTERS) {
     const mine = rs.filter((r) => r.character === c);
-    const won = mine.filter((r) => r.victory).length;
-    const reachedBoss = mine.filter((r) => r.fights.some((f) => f.nodeType === 'boss')).length;
-    const avgWins = avg(mine.map((r) => r.fights.filter((f) => f.won).length));
-    const floors = rules.run.floors > 1
-      ? '   reached floor ' + Array.from({ length: rules.run.floors - 1 }, (_, i) => `${i + 2}: ${pct(mine.filter((r) => r.floor >= i + 2).length, mine.length)}`).join(', ')
-      : '';
-    console.log(`  ${L(c, 8)} ${R(pct(won, mine.length), 6)}   reached boss ${R(pct(reachedBoss, mine.length), 6)}   fights won per run ${avgWins}${floors}`);
+    row(c, mine);
+    winRates.push(mine.length ? (100 * mine.filter((r) => r.victory).length) / mine.length : 0);
+    f1Rates.push(mine.length ? (100 * mine.filter((r) => r.floor >= 2 || r.victory).length) / mine.length : 0);
   }
-  const allWon = rs.filter((r) => r.victory).length;
-  const clearRates = CHARACTERS.map((c) => {
-    const m = rs.filter((r) => r.character === c);
-    return m.length ? (100 * m.filter((r) => r.victory).length) / m.length : 0;
-  });
-  console.log(`  ${L('overall', 8)} ${R(pct(allWon, rs.length), 6)}   spread between characters ${(Math.max(...clearRates) - Math.min(...clearRates)).toFixed(1)} points`);
+  row('overall', rs);
+  const spread = (xs: number[]) => (Math.max(...xs) - Math.min(...xs)).toFixed(1);
+  console.log(`  Spread between characters: whole-run win ${spread(winRates)} points, floor-1 clear ${spread(f1Rates)} points.`);
 
-  // Deaths by row and node type.
-  const deaths = rs.filter((r) => !r.victory).map((r) => r.fights[r.fights.length - 1]!);
-  console.log(`\nDeaths by row (${deaths.length} deaths; % of all runs)`);
-  const byRow: string[] = [];
-  for (let floor = 1; floor <= rules.run.floors; floor++) {
-    for (let row = 1; row <= rows + 1; row++) {
-      const here = deaths.filter((f) => f.row === row && f.floor === floor);
-      if (here.length === 0) continue;
-      const kinds = (['combat', 'elite', 'boss'] as const)
-        .flatMap((k) => [
-          [k, here.filter((f) => f.nodeType === k && f.eventId === null).length] as const,
-          [`event ${k}`, here.filter((f) => f.nodeType === k && f.eventId !== null).length] as const,
-        ])
-        .filter(([, n]) => n > 0)
-        .map(([k, n]) => `${k} ${n}`)
-        .join(', ');
-      const where = (rules.run.floors > 1 ? `f${floor} ` : '') + (row === rows + 1 ? 'boss' : `row ${row}`);
-      byRow.push(`  ${L(where, 10)} ${R(pct(here.length, rs.length), 6)}  (${kinds})`);
-    }
+  // Deaths by floor and node type.
+  const deathOf = (r: RunSummary): FightSummary | null => (r.victory ? null : r.fights[r.fights.length - 1]!);
+  const deaths = rs.map(deathOf).filter((f): f is FightSummary => f !== null);
+  console.log(`\nDeaths by floor and node type (${deaths.length} deaths; % of all runs; event fights counted separately)`);
+  console.log(`  ${L('', 8)}${R('normal', 9)}${R('elite', 9)}${R('boss', 9)}${R('event', 9)}${R('total', 9)}   largest single cause`);
+  for (const f of floorList) {
+    const here = deaths.filter((d) => d.floor === f);
+    const n = (k: (typeof KINDS)[number]) => here.filter((d) => d.nodeType === k && d.eventId === null).length;
+    const ev = here.filter((d) => d.eventId !== null).length;
+    const byEnemy = new Map<string, number>();
+    for (const d of here) byEnemy.set(d.enemyId, (byEnemy.get(d.enemyId) ?? 0) + 1);
+    const top = [...byEnemy.entries()].sort((a, b) => b[1] - a[1])[0];
+    const kindTop = [...KINDS.map((k) => [kindLabel[k], n(k)] as const), ['event', ev] as const].sort((a, b) => b[1] - a[1])[0]!;
+    console.log(
+      `  ${L(`floor ${f}`, 8)}${R(pct(n('combat'), rs.length), 9)}${R(pct(n('elite'), rs.length), 9)}${R(pct(n('boss'), rs.length), 9)}${R(pct(ev, rs.length), 9)}${R(pct(here.length, rs.length), 9)}` +
+        `   ${kindTop[0]} (${kindTop[1]}); enemy ${top ? `${defaultContent.enemyById.get(top[0])?.name ?? top[0]} (${top[1]})` : '-'}`,
+    );
   }
-  console.log(byRow.join('\n'));
+  const deathRows = deaths.map((d) => `f${d.floor} ${d.row > rules.run.rows ? 'boss' : `r${d.row}`}`);
+  const rowCounts = new Map<string, number>();
+  for (const k of deathRows) rowCounts.set(k, (rowCounts.get(k) ?? 0) + 1);
+  console.log(`  By row: ${[...rowCounts.entries()].sort().map(([k, n]) => `${k} ${n}`).join(', ')}`);
 
-  // Per enemy, with the win rate and health lost in wins per character.
-  console.log("\nEnemies (the bot's fights against each; per character: win rate / health lost in wins)");
+  // Fights by floor and kind.
+  const tagged: Tagged[] = rs.flatMap((r) => r.fights.map((f) => ({ ...f, character: r.character })));
+  console.log('\nFights by floor and kind (event fights included; hp lost is in wins)');
   console.log(
-    `  ${L('enemy', 22)}${L('kind', 8)}${R('hp', 4)}${R('fights', 8)}${R('bot wins', 10)}${R('arrive hp', 11)}${R('hp lost (wins)', 16)}${R('length', 8)}${R('overtime', 10)}${R('deaths', 8)}   ` +
+    `  ${L('', 16)}${R('fights', 8)}${R('won', 8)}${R('arrive hp', 11)}${R('hp lost', 9)}${R('median', 8)}${R('p10-p90', 12)}${R('overtime', 10)}${R('safety', 8)}   ` +
+      CHARACTERS.map((c) => L(`${c} won / lost`, 20)).join(''),
+  );
+  const fightLine = (label: string, fs: Tagged[]): string => {
+    const wins = fs.filter((f) => f.won);
+    const lens = fs.map((f) => f.endMs / 1000);
+    const perChar = CHARACTERS.map((c) => {
+      const mine = fs.filter((f) => f.character === c);
+      const w = mine.filter((f) => f.won);
+      return L(mine.length ? `${pct(w.length, mine.length)} / ${avg(w.map((f) => f.healthBefore - f.healthAfter))}` : '-', 20);
+    }).join('');
+    return (
+      `  ${L(label, 16)}${R(fs.length, 8)}${R(pct(wins.length, fs.length), 8)}${R(avg(fs.map((f) => f.healthBefore)), 11)}` +
+      `${R(avg(wins.map((f) => f.healthBefore - f.healthAfter)), 9)}${R(quantile(lens, 0.5) + 's', 8)}${R(`${quantile(lens, 0.1)}-${quantile(lens, 0.9)}s`, 12)}` +
+      `${R(pct(fs.filter((f) => f.endMs >= rules.overtimeStartMs).length, fs.length), 10)}${R(fs.filter((f) => f.endMs >= rules.safetyStopMs).length, 8)}   ${perChar}`
+    );
+  };
+  for (const f of floorList) {
+    const here = tagged.filter((x) => x.floor === f);
+    for (const k of KINDS) console.log(fightLine(`f${f} ${kindLabel[k]}`, here.filter((x) => x.nodeType === k)));
+    console.log(fightLine(`f${f} all`, here));
+  }
+  console.log(fightLine('all fights', tagged));
+
+  // Per enemy, by floor.
+  console.log("\nEnemies by floor (the bot's fights against each; per character: win rate / health lost in wins)");
+  console.log(
+    `  ${L('enemy', 22)}${L('kind', 8)}${R('hp', 5)}${R('fights', 8)}${R('bot wins', 10)}${R('arrive hp', 11)}${R('hp lost', 9)}${R('length', 8)}${R('overtime', 10)}${R('deaths', 8)}   ` +
       CHARACTERS.map((c) => L(c, 14)).join(''),
   );
-  const tagged = rs.flatMap((r) => r.fights.map((f) => ({ ...f, character: r.character })));
-  const fights = tagged;
-  const line = (label: string, kind: string, hp: string, fs: typeof tagged): string => {
+  const enemyLine = (label: string, kind: string, hp: string, fs: Tagged[]): string => {
     const wins = fs.filter((f) => f.won);
     const perChar = CHARACTERS.map((c) => {
       const mine = fs.filter((f) => f.character === c);
@@ -173,74 +232,87 @@ function report(bot: BotName, rs: RunSummary[]): void {
       return L(mine.length ? `${pct(w.length, mine.length)} / ${avg(w.map((f) => f.healthBefore - f.healthAfter))}` : '-', 14);
     }).join('');
     return (
-      `  ${L(label, 22)}${L(kind, 8)}${R(hp, 4)}${R(fs.length, 8)}${R(pct(wins.length, fs.length), 10)}${R(avg(fs.map((f) => f.healthBefore)), 11)}` +
-      `${R(avg(wins.map((f) => f.healthBefore - f.healthAfter)), 16)}${R(avg(fs.map((f) => f.endMs / 1000)) + 's', 8)}` +
+      `  ${L(label, 22)}${L(kind, 8)}${R(hp, 5)}${R(fs.length, 8)}${R(pct(wins.length, fs.length), 10)}${R(avg(fs.map((f) => f.healthBefore)), 11)}` +
+      `${R(avg(wins.map((f) => f.healthBefore - f.healthAfter)), 9)}${R(avg(fs.map((f) => f.endMs / 1000)) + 's', 8)}` +
       `${R(pct(fs.filter((f) => f.endMs >= rules.overtimeStartMs).length, fs.length), 10)}${R(fs.length - wins.length, 8)}   ${perChar}`
     );
   };
-  for (const e of defaultContent.enemies) console.log(line(e.name, e.tier ?? e.kind, String(e.health), tagged.filter((f) => f.enemyId === e.id)));
-  for (const k of ['combat', 'elite', 'boss'] as const) console.log(line(`all ${k}`, '', '', tagged.filter((f) => f.nodeType === k)));
-  const reached = rs.filter((r) => r.fights.some((f) => f.nodeType === 'boss'));
-  console.log(`  Boss: won in ${pct(reached.filter((r) => r.victory).length, reached.length)} of the ${reached.length} runs that reached it.`);
+  for (const f of floorList) {
+    console.log(`  floor ${f}`);
+    for (const e of defaultContent.enemies.filter((x) => (x.floor ?? 1) === f)) {
+      console.log(enemyLine(e.name, e.tier ?? e.kind, String(e.health), tagged.filter((x) => x.enemyId === e.id)));
+    }
+  }
+  console.log('  Bosses: won by the share of runs that reached them');
+  for (const f of floorList) {
+    const cells = defaultContent.enemies
+      .filter((e) => (e.floor ?? 1) === f && e.kind === 'boss')
+      .map((e) => {
+        const fs = tagged.filter((x) => x.enemyId === e.id && x.nodeType === 'boss');
+        return `${e.name} ${pct(fs.filter((x) => x.won).length, fs.length)} of ${fs.length}`;
+      });
+    const all = tagged.filter((x) => x.floor === f && x.nodeType === 'boss');
+    console.log(`    floor ${f}: ${cells.join('; ')} (all: ${pct(all.filter((x) => x.won).length, all.length)})`);
+  }
 
-  // Fight length.
-  const lens = fights.map((f) => f.endMs / 1000).sort((x, y) => x - y);
-  const q = (p: number) => (lens.length ? lens[Math.min(lens.length - 1, Math.floor(p * lens.length))]!.toFixed(1) : '-');
+  // Decks, rest sites, gold and shops by floor.
+  console.log('\nBy floor (runs that reached the floor; deck and gold when the floor ended: at its boss, or at death)');
   console.log(
-    `\nFight length: average ${avg(lens)}s, median ${q(0.5)}s, 10th-90th percentile ${q(0.1)}-${q(0.9)}s; ` +
-      `reached Overtime ${pct(fights.filter((f) => f.endMs >= rules.overtimeStartMs).length, fights.length)}; ` +
-      `safety stop ${fights.filter((f) => f.endMs >= rules.safetyStopMs).length} of ${fights.length}`,
+    `  ${L('', 8)}${R('runs', 6)}${R('deck', 7)}${R('upgr.', 7)}${R('rest heal/upg', 15)}${R('gold start', 12)}${R('gold end', 10)}${R('shops', 7)}${R('spent', 8)}${R('cards', 7)}${R('removals', 10)}${R('upgrades', 10)}`,
   );
-  const sum = (f: (r: RunSummary) => number) => rs.reduce((t, r) => t + f(r), 0);
-  const per = (f: (r: RunSummary) => number) => (sum(f) / Math.max(1, rs.length)).toFixed(2);
-  const rests = rs.reduce((s, r) => ({ healed: s.healed + r.rests.healed, upgraded: s.upgraded + r.rests.upgraded }), { healed: 0, upgraded: 0 });
-  console.log(
-    `Rest sites: ${rests.healed + rests.upgraded} visits: healed ${pct(rests.healed, rests.healed + rests.upgraded)}, upgraded a card ${pct(rests.upgraded, rests.healed + rests.upgraded)}. ` +
-      `Upgraded cards in the final deck: ${per((r) => r.upgradedAtEnd)} per run. Final deck size: average ${avg(rs.map((r) => r.finalDeck.length))}.`,
-  );
+  for (const f of floorList) {
+    const fl = rs.map((r) => r.floors[f - 1]).filter((x): x is NonNullable<typeof x> => x !== undefined);
+    const sum = (k: (x: (typeof fl)[number]) => number) => fl.reduce((t, x) => t + k(x), 0);
+    const per = (k: (x: (typeof fl)[number]) => number) => (sum(k) / Math.max(1, fl.length)).toFixed(2);
+    console.log(
+      `  ${L(`floor ${f}`, 8)}${R(fl.length, 6)}${R(avg(fl.map((x) => x.deckSize)), 7)}${R(avg(fl.map((x) => x.upgraded)), 7)}` +
+        `${R(`${per((x) => x.rests.healed)} / ${per((x) => x.rests.upgraded)}`, 15)}${R(avg(fl.map((x) => x.goldStart)), 12)}${R(avg(fl.map((x) => x.goldEnd)), 10)}` +
+        `${R(per((x) => x.shopVisits), 7)}${R(avg(fl.map((x) => x.spent)), 8)}${R(per((x) => x.cardsBought), 7)}${R(per((x) => x.removals), 10)}${R(per((x) => x.upgrades), 10)}`,
+    );
+  }
   const bought = rs.flatMap((r) => r.shops.bought);
   const byRarity = (['common', 'uncommon', 'rare'] as const).map((k) => `${k} ${bought.filter((id) => getCard(id).rarity === k).length}`).join(', ');
+  const sumAll = (f: (r: RunSummary) => number) => rs.reduce((t, r) => t + f(r), 0);
   console.log(
-    `Shops: ${sum((r) => r.shops.visits)} visits (${per((r) => r.shops.visits)} per run); ${bought.length} cards bought (${byRarity}), ` +
-      `${sum((r) => r.shops.removals)} removals; gold spent per run ${avg(rs.map((r) => r.shops.spent))}.`,
+    `  Whole run: ${sumAll((r) => r.shops.visits)} shop visits; ${bought.length} cards bought (${byRarity}), ${sumAll((r) => r.shops.removals)} removals, ` +
+      `${sumAll((r) => r.shops.upgrades)} upgrades; gold spent per run ${avg(rs.map((r) => r.shops.spent))}; gold at the end ${avg(rs.map((r) => r.gold))}.`,
   );
   console.log(
-    `Gold: unspent when the run reached the boss or died ${avg(rs.map((r) => r.goldUnspent))} (below 40 in ${pct(rs.filter((r) => r.goldUnspent < 40).length, rs.length)} of runs); ` +
-      `at the end, a won boss's 80 included, ${avg(rs.map((r) => r.gold))}.`,
-  );
-  console.log(
-    `Card rewards after fights: ${sum((r) => r.rewards.offered)} offered, ${pct(sum((r) => r.rewards.skipped), sum((r) => r.rewards.offered))} skipped.`,
-  );
-  const shopped = rs.filter((r) => r.shops.visits > 0);
-  console.log(
-    `  Runs that visited a shop: ${pct(shopped.length, rs.length)}, unspent gold ${avg(shopped.map((r) => r.goldUnspent))}; ` +
-      `runs that did not: unspent ${avg(rs.filter((r) => r.shops.visits === 0).map((r) => r.goldUnspent))}.`,
+    `  Final deck: ${avg(rs.map((r) => r.finalDeck.length))} cards, ${avg(rs.map((r) => r.upgradedAtEnd))} upgraded. ` +
+      `Card rewards: ${sumAll((r) => r.rewards.offered)} offered, ${pct(sumAll((r) => r.rewards.skipped), sumAll((r) => r.rewards.offered))} skipped.`,
   );
   const bonusRuns = (k: 'block' | 'might' | 'thorns' | 'energy') => rs.filter((r) => (r.bonus[k] ?? 0) > 0).length;
   console.log(
-    `Permanent effects at the end: energy ${pct(bonusRuns('energy'), rs.length)} of runs, Might ${pct(bonusRuns('might'), rs.length)}, ` +
+    `  Permanent effects at the end: energy ${pct(bonusRuns('energy'), rs.length)} of runs, Might ${pct(bonusRuns('might'), rs.length)}, ` +
       `Thorns ${pct(bonusRuns('thorns'), rs.length)}, Block ${pct(bonusRuns('block'), rs.length)}, shorter reload ${pct(rs.filter((r) => r.reloadMs < rules.reloadMs).length, rs.length)}.`,
   );
   const evFights = tagged.filter((f) => f.eventId !== null);
-  console.log(`Event fights: ${evFights.length}, won ${pct(evFights.filter((f) => f.won).length, evFights.length)}.`);
+  console.log(`  Event fights: ${evFights.length}, won ${pct(evFights.filter((f) => f.won).length, evFights.length)}.`);
 
-  // Events: how often each was seen and which choice was taken.
-  console.log('\nEvents (times seen; share of each choice taken, in order)');
+  // Events: how often each choice was taken when it was available.
+  console.log('\nEvents (times seen; for each choice, the share taken of the times it was available, and how often it was available)');
   const evIds = [...new Set(rs.flatMap((r) => r.events.map((e) => e.id)))].sort();
   for (const id of evIds) {
     const all = rs.flatMap((r) => r.events.filter((e) => e.id === id));
-    const n = Math.max(...all.map((e) => e.choice)) + 1;
-    const shares = Array.from({ length: n }, (_, i) => pct(all.filter((e) => e.choice === i).length, all.length)).join(' / ');
     const ev = defaultEvents.find((e) => e.id === id);
-    const labels = ev ? ev.choices.map((c, i) => `${c.label} ${pct(all.filter((e) => e.choice === i).length, all.length)}`).join(' / ') : shares;
-    console.log(`  ${L(id, 26)}${R(all.length, 6)}   ${labels}`);
+    const n = ev ? ev.choices.length : Math.max(...all.map((e) => e.choice)) + 1;
+    const cells = Array.from({ length: n }, (_, i) => {
+      const avail = all.filter((e) => e.available.includes(i));
+      const label = ev ? ev.choices[i]!.label : `choice ${i + 1}`;
+      return `${label} ${pct(avail.filter((e) => e.choice === i).length, avail.length)} (of ${avail.length})`;
+    });
+    console.log(`  ${L(id, 26)}${R(all.length, 6)}   ${cells.join(' / ')}`);
   }
 
-  // Cards: pick rate when offered, and clear rate of runs whose final deck holds the card.
-  console.log('\nCards (pick = taken when offered, in the opening draft, rewards, shops and events; clear = clear rate of runs ending with the card in the deck)');
+  if (process.env.CARDS === '0') {
+    console.log('');
+    return;
+  }
+  // Cards: pick rate when offered, and floors cleared by runs whose final deck holds the card.
+  console.log('\nCards (pick = taken when offered, in the opening draft, rewards, shops and events; progress = average floors cleared by runs ending with the card)');
   for (const c of CHARACTERS) {
     const mine = rs.filter((r) => r.character === c);
-    const base = mine.filter((r) => r.victory).length / Math.max(1, mine.length);
+    const base = mine.reduce((t, r) => t + progress(r), 0) / Math.max(1, mine.length);
     const ids = new Set<string>();
     for (const r of mine) for (const p of r.picks) for (const id of p.offer) ids.add(id);
     const rowsOut = [...ids].map((id) => {
@@ -257,25 +329,34 @@ function report(bot: BotName, rs: RunSummary[]): void {
           if (i >= opening && p.taken === id) laterTaken++;
         });
       const holders = mine.filter((r) => r.finalDeck.some((e) => cardIdOf(e) === id));
-      const clear = holders.length ? holders.filter((r) => r.victory).length / holders.length : NaN;
-      return { id, offered, taken, laterOffered, laterTaken, holders: holders.length, clear, delta: clear - base };
+      const prog = holders.length ? holders.reduce((t, r) => t + progress(r), 0) / holders.length : NaN;
+      return { id, offered, taken, laterOffered, laterTaken, holders: holders.length, prog, delta: prog - base };
     });
-    const shown = rowsOut.sort((x, y) => (y.holders ? y.delta : -1) - (x.holders ? x.delta : -1));
+    const shown = rowsOut.sort((x, y) => (y.holders ? y.delta : -9) - (x.holders ? x.delta : -9));
     const enough = (x: (typeof rowsOut)[number]) => x.holders >= Math.max(10, mine.length * 0.04);
-    console.log(`  ${c} (base clear ${(100 * base).toFixed(1)}%): card, rarity, pick rate (all offers / after the opening draft), runs holding it, their clear rate`);
+    console.log(`  ${c} (base progress ${base.toFixed(2)} floors): card, rarity, pick rate (all offers / after the opening draft), runs holding it, their progress, difference`);
     const line = (x: (typeof rowsOut)[number]) =>
-      `    ${L(x.id, 16)}${L(getCard(x.id).rarity, 10)}${R(pct(x.taken, x.offered), 7)}${R(pct(x.laterTaken, x.laterOffered), 7)}${R(x.holders, 6)}${R(pct(Math.round(x.clear * x.holders), x.holders), 8)}${R(((x.delta >= 0 ? '+' : '') + (100 * x.delta).toFixed(1)), 7)}`;
-    // All of the character's own cards, then the neutral cards that stand out most either way.
+      `    ${L(x.id, 16)}${L(getCard(x.id).rarity, 10)}${R(pct(x.taken, x.offered), 7)}${R(pct(x.laterTaken, x.laterOffered), 7)}${R(x.holders, 6)}${R(x.holders ? x.prog.toFixed(2) : '-', 7)}${R((x.delta >= 0 ? '+' : '') + x.delta.toFixed(2), 7)}`;
     const own = shown.filter((x) => getCard(x.id).owner === c);
     const neutral = shown.filter((x) => getCard(x.id).owner === 'neutral' && enough(x));
-    console.log(`    own cards`);
+    console.log('    own cards');
     own.forEach((x) => console.log(line(x)));
-    console.log(`    neutral cards (top and bottom 4)`);
-    const top = neutral.slice(0, 4);
-    const bottom = neutral.slice(-4).filter((x) => !top.includes(x));
+    console.log('    neutral cards (top and bottom 5)');
+    const top = neutral.slice(0, 5);
+    const bottom = neutral.slice(-5).filter((x) => !top.includes(x));
     top.forEach((x) => console.log(line(x)));
     if (bottom.length) console.log('    ...');
     bottom.forEach((x) => console.log(line(x)));
   }
   console.log('');
+}
+
+// Entry point (last, so that every module-level constant above is initialised first).
+if (!isMainThread) {
+  const jobs = workerData as Job[];
+  const out: RunSummary[] = [];
+  for (const j of jobs) for (const i of j.indices) out.push(playBotRun(runSeed(j.firstSeed, i), j.character, j.bot));
+  parentPort!.postMessage(out);
+} else {
+  await main();
 }

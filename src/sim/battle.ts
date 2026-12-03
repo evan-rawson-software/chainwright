@@ -45,7 +45,9 @@ function copyCombatant(c: Combatant, content: Content): Combatant {
 
 /** The Combatant for an enemy at full health, with its starting bonus if it has one. */
 export function enemyCombatant(enemy: EnemyDef): Combatant {
-  const out: Combatant = { deck: [...enemy.deck], health: enemy.health, maxHealth: enemy.health };
+  // An enemy's deck may hold card instances (DESIGN.md 5.1); copy them so the combatant is plain data.
+  const deck = enemy.deck.map((e) => (typeof e === 'string' ? e : { ...e }));
+  const out: Combatant = { deck, health: enemy.health, maxHealth: enemy.health };
   if (enemy.bonus !== undefined) out.bonus = { ...enemy.bonus };
   return out;
 }

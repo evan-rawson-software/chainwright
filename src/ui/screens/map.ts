@@ -1,7 +1,7 @@
 // The floor map: nodes and connections, the path taken, where the player is, what can be reached
 // now, and a strip that describes the selected node with a button to go there.
 
-import { bossOf, getNode, selectableNodes } from '../../run';
+import { bossOf, floorCount, getNode, selectableNodes } from '../../run';
 import type { App } from '../app';
 import { h } from '../dom';
 import {
@@ -13,7 +13,7 @@ import {
   type MapGeometry,
 } from '../mapLayout';
 import { runBar } from '../runBar';
-import { describeNode } from '../runView';
+import { describeNode, mapTitle } from '../runView';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const EDGE_ORDER = ['closed', 'ahead', 'taken', 'next'] as const;
@@ -71,7 +71,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     'div',
     {
       class: 'map',
-      attrs: { role: 'group', 'aria-label': `Floor map: ${run.map.rows} rows, then the boss, ${boss.name}` },
+      attrs: { role: 'group', 'aria-label': `Map of floor ${run.floor}: ${run.map.rows} rows, then the boss, ${boss.name}` },
     },
     svg,
     rowLabels,
@@ -106,7 +106,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
 
   root.append(
     app.header(
-      `Floor ${app.run!.floor} · Choose your next stop`,
+      mapTitle(run.floor, floorCount(content), boss.name),
       null,
       h('button', { class: 'btn', text: 'Abandon run', attrs: { type: 'button' }, on: { click: () => void app.abandon() } }),
     ),
@@ -118,7 +118,14 @@ export function renderMap(root: HTMLElement, app: App): () => void {
   // ----- behaviour ---------------------------------------------------------------------------
   const renderStrip = (): void => {
     if (selected === null) {
-      infoTitle.textContent = selectable.length === 1 ? 'One way on' : 'Choose your next stop';
+      infoTitle.textContent =
+        current === null
+          ? floorCount(content) > 1
+            ? `Choose your first stop on floor ${run.floor}`
+            : 'Choose your first stop'
+          : selectable.length === 1
+            ? 'One way on'
+            : 'Choose your next stop';
       infoText.textContent = `Select a node with a dashed ring (${selectable.length === 1 ? 'one is' : `${selectable.length} are`} reachable now) to see what it is.`;
       goBtn.hidden = true;
       return;

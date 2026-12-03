@@ -21,7 +21,9 @@ import { resolveCard, type Content, type DeckEntry } from '../../src/sim';
 import { eventLogLine, eventScreen, fightWords } from '../../src/ui/eventView';
 import { eventPickRows, pickWords, removalRows, upgradeRows } from '../../src/ui/pickerView';
 import { bonusWords, extrasSummary, fightOutcome, shownFight } from '../../src/ui/runView';
-import { advanceTo, WEAK } from '../run/helpers';
+import { advanceTo, multiFloor } from '../run/helpers';
+// One-floor wording on explicit one-floor content; the floor-prefixed wording on multiFloor(3).
+import { WEAK1 as WEAK } from './oneFloor';
 
 function seedWithRow2(type: MapNode['type'], content: Content): { seed: number; parent: string; node: string } {
   for (let seed = 0; seed < 5000; seed++) {
@@ -151,6 +153,9 @@ describe('eventScreen', () => {
     const o = fightOutcome(f, s.map.rows, content);
     expect(o.eventName).toBe('The Test Yard');
     expect(o.where).toMatch(/^The Test Yard, row 2/);
+    // On a run of several floors the same fight is placed on its floor.
+    const three = withEvents(multiFloor(3), { events: [EV] });
+    expect(fightOutcome({ ...f, enemyId: `${f.enemyId}-f1` }, s.map.rows, three).where).toBe('Floor 1 · The Test Yard, row 2 of 9');
     expect(o.gold).toBe(0);
     const done = eventScreen(s, content)!;
     expect(done.stage.kind).toBe('done');

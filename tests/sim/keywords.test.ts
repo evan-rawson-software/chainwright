@@ -24,14 +24,14 @@ describe('Link and Chain', () => {
     expect(plays(r, 'a')[1]!.conditionMet).toBe(false);
   });
 
-  it('Chain +1 each time a Link triggers; Crescendo deals 6 plus 3 per Chain', () => {
+  it('Chain +1 each time a Link triggers; Crescendo deals 8 plus 3 per Chain', () => {
     // energy: 2 @0, 3→2 @1000, 2.5→1.5 @1500, 2.0→0 @2000
     const r = fight(['jab', 'quick-jab', 'quick-jab', 'crescendo'], IDLE);
     expect(evs(r, 'chain', 'a').slice(0, 2).map((e) => [e.t, e.chain, e.reason])).toEqual([
       [1000, 1, 'link'],
       [1500, 2, 'link'],
     ]);
-    expect(hitsOn(r, 'b', 2000)).toEqual([12]);
+    expect(hitsOn(r, 'b', 2000)).toEqual([14]);
   });
 
   it('Chain resets when a Link card fails its condition', () => {
@@ -223,7 +223,7 @@ describe('Echo', () => {
 
   it('repeats self, enemy and energy effects (Black Draught, Toxic Dart)', () => {
     const r = fight(['black-draught', 'echo'], IDLE);
-    expect(after(r, 'a', 1000).health).toBe(54);
+    expect(after(r, 'a', 1000).health).toBe(56);
     expect(evs(r, 'gainEnergy', 'a', 1000)[0]!.amount).toBe(4000);
     const r2 = fight(['toxic-dart', 'echo'], IDLE);
     expect(after(r2, 'b', 500).poison).toBe(4);
@@ -267,7 +267,7 @@ describe('Effect wording (3.4)', () => {
   });
 
   it('"Lose N health" can defeat you', () => {
-    const r = fight(['black-draught'], IDLE, { aHealth: 3 });
+    const r = fight(['black-draught'], IDLE, { aHealth: 2 });
     expect(r.winner).toBe('b');
     expect(r.endMs).toBe(0);
   });

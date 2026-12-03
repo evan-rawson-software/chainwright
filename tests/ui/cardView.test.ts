@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveCard } from '../../src/sim';
 import { cardView, durationDeltaWords, formatDurationDelta, hasMarks, marksFor, nameWithMarks } from '../../src/ui/cardView';
-import { removalStatus, shopItemStatus } from '../../src/ui/shopView';
+import { removalStatus, shopItemStatus, shopRulesLine, upgradeStatus } from '../../src/ui/shopView';
 
 describe('duration changes in words', () => {
   it('formats a signed change with a real minus sign, and words', () => {
@@ -89,5 +89,16 @@ describe('shop words', () => {
       reason: 'Already bought on this visit',
     });
     expect(removalStatus({ price: 80, bought: false, canBuy: false, reason: 'Needs 80 gold (you have 10)' }).reason).toBe('Needs 80 gold (you have 10)');
+  });
+  it('a card upgrade (Part B)', () => {
+    expect(upgradeStatus({ price: 80, bought: false, canBuy: true, reason: null })).toEqual({ tag: null, tone: 'off', reason: null });
+    expect(upgradeStatus({ price: 80, bought: true, canBuy: false, reason: 'Already bought on this visit' })).toEqual({
+      tag: 'Bought this visit',
+      tone: 'done',
+      reason: 'Already bought on this visit',
+    });
+    const all = { price: 80, bought: false, canBuy: false, reason: 'Every card in your deck is already upgraded' };
+    expect(upgradeStatus(all)).toEqual({ tag: 'Unavailable', tone: 'off', reason: 'Every card in your deck is already upgraded' });
+    expect(shopRulesLine({ upgrade: all })).toContain('One card upgrade can be bought per visit, for 80 gold.');
   });
 });

@@ -42,7 +42,7 @@ import {
   rewardOfferForKind,
   shopStockFor,
 } from './seeded';
-import { buyCard, buyRemoval, leaveShop } from './shop';
+import { buyCard, buyRemoval, buyUpgrade, leaveShop } from './shop';
 import type { FightRecord, MapNode, RunAction, RunPhase, RunState } from './types';
 
 export { RunError };
@@ -275,6 +275,7 @@ function copyAction(a: RunAction, next: RunState): RunAction {
     case 'restUpgrade':
     case 'buyCard':
     case 'buyRemoval':
+    case 'buyUpgrade':
     case 'chooseEventOption':
     case 'pickEventCard':
     case 'takeEventCard':
@@ -373,7 +374,7 @@ function transition(state: RunState, action: RunAction, content: Content): RunSt
           return {
             ...moved,
             phase: 'shop',
-            shop: { nodeId: node.id, items: shopStockFor(state.seed, state.characterId, node, content), removalBought: false },
+            shop: { nodeId: node.id, items: shopStockFor(state.seed, state.characterId, node, content), removalBought: false, upgradeBought: false },
           };
         case 'event':
           return enterEvent(moved, node, content);
@@ -436,6 +437,8 @@ function transition(state: RunState, action: RunAction, content: Content): RunSt
       return buyCard(state, action.index, content);
     case 'buyRemoval':
       return buyRemoval(state, action.index, content);
+    case 'buyUpgrade':
+      return buyUpgrade(state, action.index, content);
     case 'leaveShop':
       return leaveShop(state);
 

@@ -37,6 +37,12 @@ validateDeck(deck, 'kessa');          // { ok: true, value: ResolvedCard[] } | {
 ```
 
 Show `card.text` as the card's text. `effect`/`conditional` are the machine-readable version.
+An amount is a number or `{ ref, mul?, div?, add? }` = `floor(ref * mul / div) + add`, where `ref` is
+`chain`, `block`, `enemyPoison`, `energySpent`, `thorns`, `reloads` (times this side has reloaded:
+0 on pass 1), `cardsBefore` (the played card's slot) or `nextCost` (the next card's effective cost; 0
+for the last card or a cost-"all" card). These are value sources only: no new condition kinds, so
+nothing that switches over `Condition` changes. An Echo reads `cardsBefore` and `nextCost` for its
+own slot (DESIGN.md 3.4).
 Every function that takes a deck takes plain ids or card instances (next section).
 
 ## Card instances and upgrades (DESIGN.md 2.10)
@@ -120,6 +126,8 @@ const offers = draftOffers(runSeed, 'kessa'); // string[6][3]: card ids, 3 disti
 // offers do not depend on picks (unlimited pool), so precompute them and let the player pick one per offer.
 
 const enemy = pickEnemy(runSeed);             // a normal enemy: { id, name, kind, tier, health, plan, deck, bonus? }
+// An enemy's deck holds card ids or card instances ({ cardId, upgraded: true }: DESIGN.md 5.1),
+// validated at load like a player's deck entries; use enemyCombatant(enemy) to fight it.
 
 // Later drafts (after battles): keep one generator in your run state ({ state: number } is plain data).
 const rng = createRng(runSeed, 3);
@@ -157,13 +165,37 @@ forecastPass(deck, { bonus: run.bonus, reloadMs: run.reloadMs });
 f.passLengthMs;   // 7900 (cards + reload)
 f.reloadStartMs;  // 4900
 f.cards[3];       // { slot: 3, cardId: 'overload', startMs: 1900, endMs: 2900,
-                  //   energyAvailable: 900, energyAfter: 900, fizzles: true, conditionMet: null, echo: null }
+                  //   energyAvailable: 900, energyAfter: 900, fizzles: true, conditionMet: null, echo: null,
+                  //   effects: [] }
 f.cards[4].conditionMet; // false → "Link/condition will not trigger" marker; null = no conditional line
 f.energyCurve;    // [{ t, energy }…] from 0 to passLengthMs; linear between points, two points at
                   // the same t are an instant jump (paying / gaining). Draw it as a polyline.
 f.fizzleCount;
 f.cards[i].instance; // present for an upgraded or duration-changed card (resolveCard(playedEntry(f.cards[i])))
 ```
+
+**What each card resolved to.** `f.cards[i].effects` lists, per effect, what the card came to on the
+first pass, taken from the forecast fight's own events (never re-derived), in resolution order
+(self effects, enemy effects, then damage); `[]` for a fizzle or an Echo that repeats nothing:
+
+```ts
+forecastPass(['jab', 'cumulative-dose']).cards[1].effects;
+// [{ op: 'poison', amount: 1, source: { ref: 'cardsBefore', read: 1, adds: 0 } }]
+forecastPass(['prime', 'tempo-cut']).cards[1].effects;
+// [{ op: 'damage', amount: 8, hits: 1, source: { ref: 'cardsBefore', read: 1, adds: 1 } }]
+```
+
+- `op` is the card op (`damage`, `block`, `poison`, `energy`, `prime`, …). `amount` is what its
+  events show: per hit for `damage` (with Might, Primed and any `damageBonus`; `hits` events),
+  energy in units, and what was actually gained, drained or removed (after caps). The forecast
+  player starts hurt, so `heal` shows the full heal. `damageBonus` has no event: its `amount` is the
+  bonus the engine added to each hit. `prime` is 0.
+- `source` is set when the amount reads a value source: `read` is what the source read as the card
+  resolved (`cardsBefore`: its slot, an Echo's own; `nextCost`: the next card's effective cost, 0 for
+  none or "all"; `reloads`: 0 on pass 1; `thorns`, `block`, … the state then) and `adds` is what it
+  contributed, `floor(read * mul / div)`, before the fixed `add`, Might and Primed (energy ops: in
+  units). `adds: 0` means the source adds nothing where the card stands (Cumulative Dose with one
+  card before it). Upgraded, duration-changed and Echoed cards report what they resolved to.
 
 `forecastPass(deck, content)` (the old form) still works; so does `forecastPass(deck, extras, content)`.
 
@@ -242,12 +274,20 @@ side's full `SideSnapshot` right after it), so a log line or a floating number n
 that card was upgraded or had a duration change: show `resolveCard(playedEntry(event)).name`. Several events share one millisecond; they are already in
 resolution order.
 
+Neither side has priority at one millisecond (DESIGN.md 2.5): every enemy-targeted amount (Poison,
+energy drain, Block removal) of both sides is computed from the state after both sides' self
+effects before any is applied, and every hit from the state after those, so Miasmic Veil reads the
+same Block whether or not the enemy's Shove is listed first. Within a millisecond side `a`'s events
+come before side `b`'s, but the state they reach does not depend on that order: when both sides
+attack, each side's log shows the hits it takes before the Thorns damage it takes. Fighting
+`(x, y)` and `(y, x)` gives the same fight with the sides swapped (`tests/sim/symmetry.test.ts`).
+
 ## Other exports
 
 - Types: `CardDef`, `CardUpgrade`, `CardInstance`, `DeckEntry`, `ResolvedCard`, `CardRef`,
   `Combatant`, `CombatantExtras`, `CharacterDef`, `EnemyDef`, `BattleInput`, `BattleResult`,
   `BattleEvent`, `PlayRecord`, `ReloadWindow`, `SideSnapshot`, `BattleView`, `SideView`,
-  `PassForecast`, …
+  `PassForecast`, `ForecastCard`, `ForecastEffect`, …
 - `opsFor(card, conditionMet)`: the ops a card applies (for tooltips that want structured data).
 - `ContentError` (thrown by `loadContent`/`getCard` with an `errors: string[]` list).
 - `bonusErrors(bonus, path)`: validation messages for a starting bonus (empty when valid).

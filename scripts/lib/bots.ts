@@ -25,8 +25,9 @@
 //     is still reachable, else nothing; a fight is simulated against the tier's enemies at the
 //     current health, and each loss in it costs 120.
 //   * Rest sites: heals or upgrades the best card, whichever is worth more.
-//   * Shops: repeatedly buys the card (at its best position) or the removal that is worth most net
-//     of the gold's value, while one gains practice score by a margin; then leaves.
+//   * Shops: repeatedly buys the card (at its best position), the removal or the card upgrade
+//     (Part B) that is worth most net of the gold's value, while one gains practice score by a
+//     margin; then leaves.
 //   * Events: values each available choice's effects (gold, health, maximum health, cards,
 //     upgrades, removals, duplicates, transforms, duration changes, permanent bonuses and reload by
 //     practice fights, odds-weighted gambles, simulated event fights) and takes the best; on a tie,
@@ -313,7 +314,8 @@ function chooseNodeSensible(state: RunState): string {
 //   bonus (starting Block/Might/Thorns/energy, reload): its practice-score gain, which is roughly
 //   health kept per fight, times the fights it will still help in (`horizon`: 3 at the start of the
 //   floor, falling to 1 for the boss alone).
-// - Gold: GOLD_VALUE health per gold while a shop is still reachable, else nothing.
+// - Gold: GOLD_VALUE health per gold while a shop is still reachable (on this floor or a later
+//   one), half that while the bot holds RICH_GOLD or more, else nothing.
 // - Risk: a fight is simulated against the tier's enemies (with the event's enemy bonus) at the
 //   current health; each loss in that panel costs DEATH_COST.
 
@@ -329,14 +331,25 @@ function hpWeight(state: RunState, healthAfter: number): number {
   return f < 0.4 ? 1.5 : f < 0.6 ? 1.2 : 1;
 }
 
-/** Fights (weighted) a permanent deck change will still help in. */
-function horizon(state: RunState, content: Content): number {
-  const left = content.rules.run.rows - (lastRow(state) ?? 0);
-  return Math.min(3, Math.max(1, 1 + 0.25 * left));
+/** Floors still to play after the current one. */
+function floorsAfter(state: RunState, content: Content): number {
+  return Math.max(0, content.rules.run.floors - state.floor);
 }
 
-/** Whether a shop can still be reached after the current node. */
-function shopAhead(state: RunState): boolean {
+/**
+ * Fights (weighted) a permanent deck change will still help in: 3 at the start of a floor, falling
+ * to 1 for the boss alone, plus FLOOR_HORIZON for each floor still to come (judged against this
+ * floor's enemies, so later floors count for less than their fights).
+ */
+const FLOOR_HORIZON = 1;
+function horizon(state: RunState, content: Content): number {
+  const left = content.rules.run.rows - (lastRow(state) ?? 0);
+  return Math.min(3, Math.max(1, 1 + 0.25 * left)) + FLOOR_HORIZON * floorsAfter(state, content);
+}
+
+/** Whether a shop can still be reached after the current node (on this floor, or on a later one). */
+function shopAhead(state: RunState, content: Content = defaultContent): boolean {
+  if (floorsAfter(state, content) > 0) return true;
   const seen = new Set<string>();
   const cur = state.path[state.path.length - 1];
   const stack = cur === undefined ? selectableNodes(state) : [...getNode(state, cur).next];
@@ -351,7 +364,10 @@ function shopAhead(state: RunState): boolean {
   return false;
 }
 
-const goldValue = (state: RunState): number => (shopAhead(state) ? GOLD_VALUE : 0);
+/** Gold above this is worth half as much: a rich bot spends instead of hoarding for later floors. */
+const RICH_GOLD = 150;
+const goldValue = (state: RunState, content: Content = defaultContent): number =>
+  shopAhead(state, content) ? (state.gold >= RICH_GOLD ? GOLD_VALUE / 2 : GOLD_VALUE) : 0;
 
 type Change = (deck: DeckEntry[], slot: number) => DeckEntry[];
 
@@ -441,7 +457,7 @@ function fightRisk(ctx: Ctx, state: RunState, kind: 'normal' | 'elite', enemyBon
 function effectsValue(ctx: Ctx, state: RunState, effects: readonly EventEffect[]): number {
   const { content } = ctx;
   const h = horizon(state, content);
-  const gv = goldValue(state);
+  const gv = goldValue(state, content);
   let v = 0;
   let health = state.health;
   for (let i = 0; i < effects.length; i++) {
@@ -539,14 +555,17 @@ function effectsValue(ctx: Ctx, state: RunState, effects: readonly EventEffect[]
   return v;
 }
 
-/** The sensible bot's best shop purchase now (card or removal), or null to leave. */
-function shopChoice(ctx: Ctx, state: RunState): { action: RunAction; deck?: DeckEntry[]; score: number; kind: 'card' | 'removal'; price: number } | null {
+/** The sensible bot's best shop purchase now (card, removal or upgrade), or null to leave. */
+function shopChoice(
+  ctx: Ctx,
+  state: RunState,
+): { action: RunAction; deck?: DeckEntry[]; score: number; kind: 'card' | 'removal' | 'upgrade'; price: number } | null {
   const { content } = ctx;
   const v = shopView(state, content)!;
   const panel = panelFor(state, content);
   const current = practiceOfCurrent(ctx, state.deck, panel);
   const h = horizon(state, content);
-  const gv = goldValue(state);
+  const gv = goldValue(state, content);
   let best: ReturnType<typeof shopChoice> = null;
   let bestValue = 0;
   for (const it of v.items) {
@@ -573,6 +592,17 @@ function shopChoice(ctx: Ctx, state: RunState): { action: RunAction; deck?: Deck
       }
     });
   }
+  if (v.upgrade.canBuy) {
+    const up: Change = (d, i) => ((d[i] = upgradeInstance(d[i]!, content)), d);
+    const slot = bestSlot(ctx, state, upgradeableSlots(state), up);
+    const sc = practiceScore(up([...state.deck], slot), panel, content, ctx.extras);
+    const gain = sc - current;
+    const value = gain * h - v.upgrade.price * gv;
+    if (gain >= MIN_GAIN && value > bestValue) {
+      bestValue = value;
+      best = { action: { type: 'buyUpgrade', index: slot }, score: sc, kind: 'upgrade', price: v.upgrade.price };
+    }
+  }
   return best;
 }
 
@@ -598,8 +628,32 @@ export interface FightSummary {
   healthAfter: number;
   won: boolean;
   endMs: number;
-  /** The deck, in order, used in this fight. */
+  /** The deck, in order, used in this fight, and the player's maximum health and permanent extras. */
   deck: DeckEntry[];
+  maxHealth: number;
+  bonus: StartingBonus;
+  reloadMs: number;
+}
+
+/** One floor of a run, as the bot played it. */
+export interface FloorSummary {
+  floor: number;
+  /** Whether the run reached this floor's boss, and beat it. */
+  reachedBoss: boolean;
+  cleared: boolean;
+  /** The deck when the floor ended (at its boss fight, or when the run died on it). */
+  deckSize: number;
+  upgraded: number;
+  /** Gold at the start of the floor, and when it ended (before the boss's gold). */
+  goldStart: number;
+  goldEnd: number;
+  /** Shop activity on this floor. */
+  shopVisits: number;
+  cardsBought: number;
+  removals: number;
+  upgrades: number;
+  spent: number;
+  rests: { healed: number; upgraded: number };
 }
 
 export interface RunSummary {
@@ -616,16 +670,18 @@ export interface RunSummary {
   gold: number;
   goldUnspent: number;
   rests: { healed: number; upgraded: number };
-  shops: { visits: number; cardsBought: number; removals: number; spent: number; bought: string[] };
-  /** Each event seen and the choice taken. */
-  events: { id: string; choice: number }[];
+  shops: { visits: number; cardsBought: number; removals: number; upgrades: number; spent: number; bought: string[] };
+  /** Each event seen, the floor, the choices available and the choice taken. */
+  events: { id: string; floor: number; available: number[]; choice: number }[];
   /** Card rewards offered after fights (the last boss's excluded) and how many were skipped. */
   rewards: { offered: number; skipped: number };
-  /** Upgraded cards in the final deck (rest sites, events and duplicates of upgraded cards). */
+  /** Upgraded cards in the final deck (rest sites, shops, events and duplicates of upgraded cards). */
   upgradedAtEnd: number;
   /** The permanent extras at the end. */
   bonus: StartingBonus;
   reloadMs: number;
+  /** Each floor the run reached, in order. */
+  floors: FloorSummary[];
 }
 
 const BOT_STREAM = 9_000_000;
@@ -701,7 +757,48 @@ function bestSlot(ctx: Ctx, state: RunState, slots: readonly number[], change: (
   return best;
 }
 
-type Rec = { picks: PickRecord[]; rests: RunSummary['rests']; shops: RunSummary['shops']; events: RunSummary['events']; goldAtBoss: number | null; rewardsOffered: number; rewardsSkipped: number };
+type Rec = {
+  picks: PickRecord[];
+  rests: RunSummary['rests'];
+  shops: RunSummary['shops'];
+  events: RunSummary['events'];
+  goldAtBoss: number | null;
+  rewardsOffered: number;
+  rewardsSkipped: number;
+  floors: FloorSummary[];
+};
+
+/** The record of the floor the run is on (started on first use). */
+function floorRec(rec: Rec, state: RunState): FloorSummary {
+  let f = rec.floors[state.floor - 1];
+  if (!f) {
+    f = {
+      floor: state.floor,
+      reachedBoss: false,
+      cleared: false,
+      deckSize: 0,
+      upgraded: 0,
+      goldStart: state.gold,
+      goldEnd: state.gold,
+      shopVisits: 0,
+      cardsBought: 0,
+      removals: 0,
+      upgrades: 0,
+      spent: 0,
+      rests: { healed: 0, upgraded: 0 },
+    };
+    rec.floors[state.floor - 1] = f;
+  }
+  return f;
+}
+
+/** Note the deck and gold as the floor ends (its boss fight starts, or the run ends on it). */
+function closeFloor(rec: Rec, state: RunState): void {
+  const f = floorRec(rec, state);
+  f.deckSize = state.deck.length;
+  f.upgraded = state.deck.filter((e) => isUpgraded(e)).length;
+  f.goldEnd = state.gold;
+}
 
 /** The bot's next action(s). Returns the action list to apply in order. */
 function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
@@ -721,13 +818,21 @@ function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
       return [{ type: 'draftPick', index: i }, { type: 'reorderDeck', deck }];
     }
     case 'map': {
+      floorRec(rec, state); // starts the floor's record with its starting gold
       const options = selectableNodes(state);
       const nodeId = sensible ? chooseNodeSensible(state) : options[nextInt(ctx.rng, options.length)]!;
-      if (getNode(state, nodeId).type === 'shop') rec.shops.visits++;
+      if (getNode(state, nodeId).type === 'shop') {
+        rec.shops.visits++;
+        floorRec(rec, state).shopVisits++;
+      }
       return [{ type: 'chooseNode', nodeId }];
     }
     case 'encounter':
-      if (getNode(state, state.path[state.path.length - 1]!).type === 'boss') rec.goldAtBoss = state.gold;
+      if (getNode(state, state.path[state.path.length - 1]!).type === 'boss') {
+        rec.goldAtBoss = state.gold;
+        floorRec(rec, state).reachedBoss = true;
+        closeFloor(rec, state);
+      }
       return [{ type: 'startFight' }];
     case 'fight':
       return [{ type: 'finishFight' }];
@@ -763,9 +868,11 @@ function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
       const healValue = heal * hpWeight(state, state.health) * (panelFor(state, content).length === 1 ? 1.3 : 1);
       if (!upgrade || healValue >= upgrade.value) {
         rec.rests.healed++;
+        floorRec(rec, state).rests.healed++;
         return [{ type: 'restHeal' }];
       }
       rec.rests.upgraded++;
+      floorRec(rec, state).rests.upgraded++;
       return [{ type: 'restUpgrade', index: upgrade.slot }];
     }
     case 'shop': {
@@ -773,11 +880,20 @@ function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
       const c = shopChoice(ctx, state);
       if (!c) return [{ type: 'leaveShop' }];
       const panel = panelFor(state, content);
+      const fr = floorRec(rec, state);
       rec.shops.spent += c.price;
+      fr.spent += c.price;
       if (c.kind === 'removal') {
         rec.shops.removals++;
+        fr.removals++;
         return [c.action];
       }
+      if (c.kind === 'upgrade') {
+        rec.shops.upgrades++;
+        fr.upgrades++;
+        return [c.action];
+      }
+      fr.cardsBought++;
       const v = shopView(state, content)!;
       const item = v.items[(c.action as { index: number }).index]!;
       rec.shops.cardsBought++;
@@ -803,7 +919,7 @@ function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
             }
           }
         }
-        rec.events.push({ id: ev.event.id, choice: pick });
+        rec.events.push({ id: ev.event.id, floor: state.floor, available: ok.map((c) => c.index), choice: pick });
         return [{ type: 'chooseEventOption', index: pick }];
       }
       if (ev.done) return [{ type: 'leaveEvent' }];
@@ -847,6 +963,7 @@ function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
       return [{ type: 'pickEventCard', index: slot }];
     }
     case 'floorCleared':
+      floorRec(rec, state).cleared = true;
       return [{ type: 'nextFloor' }];
     case 'over':
       return [];
@@ -859,17 +976,21 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
   const rec = {
     picks: [] as PickRecord[],
     rests: { healed: 0, upgraded: 0 },
-    shops: { visits: 0, cardsBought: 0, removals: 0, spent: 0, bought: [] as string[] },
+    shops: { visits: 0, cardsBought: 0, removals: 0, upgrades: 0, spent: 0, bought: [] as string[] },
     events: [] as RunSummary['events'],
     goldAtBoss: null as number | null,
     rewardsOffered: 0,
     rewardsSkipped: 0,
+    floors: [] as FloorSummary[],
   };
   let state = createRun(seed, character, content);
   for (let guard = 0; state.phase !== 'over'; guard++) {
-    if (guard > 3000) throw new Error(`run ${seed}/${character}/${bot} did not end`);
+    if (guard > 6000) throw new Error(`run ${seed}/${character}/${bot} did not end`);
     for (const action of decide(ctx, state, rec)) state = applyAction(state, action, content);
   }
+  const last = floorRec(rec, state);
+  if (state.outcome === 'victory') last.cleared = true;
+  else if (!last.reachedBoss) closeFloor(rec, state);
   return {
     seed,
     character,
@@ -887,6 +1008,9 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
       won: f.winner === 'a',
       endMs: f.endMs,
       deck: [...f.deck],
+      maxHealth: f.maxHealth,
+      bonus: { ...f.bonus },
+      reloadMs: f.reloadMs,
     })),
     picks: rec.picks,
     finalDeck: [...state.deck],
@@ -899,6 +1023,7 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
     upgradedAtEnd: state.deck.filter((e) => isUpgraded(e)).length,
     bonus: { ...state.bonus },
     reloadMs: state.reloadMs,
+    floors: rec.floors,
   };
 }
 
