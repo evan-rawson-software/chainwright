@@ -16,6 +16,7 @@ jobs:
     outputs:
       # The artifact this attempt uploaded. Re-running only the deploy job keeps this output, so the
       # deploy reads the artifact of the attempt that built it; a full re-run uploads a new name.
+      # upload-pages-artifact keeps the artifact 1 day by default: after a day, re-run all jobs.
       pages_artifact: github-pages-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4

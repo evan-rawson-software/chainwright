@@ -145,9 +145,13 @@ export function prBody(
   }
 
   out.push('### Before merging', '');
-  if (merge.added.length) out.push('- Read the decks above; an outlier in strength, or a name you would not ship, is reason enough to leave it out.');
+  if (merge.added.length) {
+    out.push(
+      '- Read the decks above; an outlier in strength, or a name you would not ship, is reason enough to leave it out.',
+      `- To leave a deck out, delete its line from \`${CONTRIBUTED_PATH}\` in this pull request (and remove the \`Closes\` line of its issue if you leave out all of that issue's decks), or close the pull request.`,
+    );
+  }
   out.push(
-    `- To leave a deck out, delete its line from \`${CONTRIBUTED_PATH}\` in this pull request (and remove the \`Closes\` line of its issue if you leave out all of that issue's decks), or close the pull request.`,
     '- If you squash-merge, check the commit message GitHub proposes: by default it can be this description.',
     '- Pull requests opened by a workflow do not start the CI workflow; the collection already ran the type check, the tests and the build on this change. Closing and reopening the pull request runs CI if you want it here too.',
     '',

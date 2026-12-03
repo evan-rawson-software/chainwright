@@ -12,7 +12,9 @@ const ROOT = new URL('../../', import.meta.url);
 const read = (path: string): string => readFileSync(new URL(path, ROOT), 'utf8');
 const load = (path: string): Rec => parse(read(path)) as Rec;
 
-const WORKFLOWS = readdirSync(new URL('.github/workflows/', ROOT)).filter((f) => f.endsWith('.yml'));
+/** GitHub runs workflow files ending .yml or .yaml. */
+const isYaml = (f: string): boolean => /\.ya?ml$/.test(f);
+const WORKFLOWS = readdirSync(new URL('.github/workflows/', ROOT)).filter(isYaml);
 const SUBMISSION_WORKFLOWS = ['rival-check.yml', 'rival-collect.yml'];
 
 interface Step {
@@ -61,7 +63,8 @@ const ALLOWED_ACTIONS = new Set([
 /**
  * Every expression the workflows may use where a value reaches an action, a shell or the machine:
  * `with:` inputs, `env:` (workflow, job and step), `runs-on`, `container`, `services`,
- * `working-directory`, `shell` and `defaults`. Each entry is an exact "location | expression" pair;
+ * `working-directory`, `shell`, `defaults`, `environment` (name and url), `concurrency` (workflow
+ * and job) and job `outputs` (checked where they are defined). Each entry is an exact "location | expression" pair;
  * anything else (another expression, the same expression elsewhere, a computed index such as
  * github[format(...)], a value carried through env, steps, needs or matrix) is refused. These are
  * the pairs the repository's workflows use today; adding one is a reviewed change to this list.
@@ -78,6 +81,10 @@ const GUARDED_ALLOWED = new Set([
   'with.actions/download-artifact@v4.path | runner.temp',
   'with.actions/upload-pages-artifact@v4.name | github.run_attempt',
   'with.actions/deploy-pages@v4.artifact_name | needs.check.outputs.pages_artifact',
+  'concurrency | github.event.issue.number',
+  'environment | steps.deployment.outputs.page_url',
+  'outputs.pages_artifact | github.run_attempt',
+  'outputs.changed | steps.collect.outputs.changed',
 ]);
 
 /** Every expression in a guarded location of a workflow, as "location | expression". */
@@ -92,9 +99,12 @@ export function guardedExpressions(wf: Rec): string[] {
   };
   envOf(wf.env);
   add('defaults', wf.defaults);
+  add('concurrency', wf.concurrency);
   for (const [, job] of jobsOf(wf)) {
     envOf(job.env);
-    for (const k of ['runs-on', 'container', 'services', 'defaults']) add(k, job[k]);
+    for (const k of ['runs-on', 'container', 'services', 'defaults', 'concurrency', 'environment']) add(k, job[k]);
+    if (typeof job.outputs === 'object' && job.outputs !== null) for (const [k, v] of Object.entries(job.outputs as Rec)) add(`outputs.${k}`, v);
+    else add('outputs', job.outputs);
     for (const step of stepsOf(job) as (Step & Rec)[]) {
       envOf(step.env);
       for (const k of ['working-directory', 'shell']) add(k, step[k]);
@@ -222,6 +232,10 @@ describe('every workflow', () => {
     for (const f of SUBMISSION_WORKFLOWS) expect(WORKFLOWS).toContain(f);
   });
 
+  it('lists .yaml workflow files as well as .yml', () => {
+    expect(['ci.yml', 'extra.yaml', 'README.md', 'x.yml.bak'].filter(isYaml)).toEqual(['ci.yml', 'extra.yaml']);
+  });
+
   it.each(WORKFLOWS)('%s: no pull_request_target or workflow_run, actions pinned like ci.yml, nothing from the event inside run blocks', (file) => {
     expect(generalProblems(load(`.github/workflows/${file}`))).toEqual([]);
     expect(read(`.github/workflows/${file}`)).not.toMatch(/pull_request_target|workflow_run/);
@@ -316,6 +330,26 @@ describe('every workflow', () => {
     for (const field of ['working-directory', 'shell']) {
       expect(generalProblems(commentWorkflow([{ run: 'true', [field]: '${{ github.event.comment.body }}' } as Step])), field).toHaveLength(1);
     }
+    // An environment name or url, a concurrency group (workflow or job) and a job output from the event.
+    for (const [field, value] of [
+      ['environment', { name: '${{ github.event.comment.body }}' }],
+      ['environment', { name: 'x', url: '${{ github.event.comment.body }}' }],
+      ['environment', '${{ github.event.comment.body }}'],
+      ['concurrency', { group: '${{ github.event.comment.body }}', 'cancel-in-progress': false }],
+      ['concurrency', '${{ github.event.comment.body }}'],
+      ['outputs', { body: '${{ github.event.comment.body }}' }],
+    ] as const) {
+      const wf = commentWorkflow([{ run: 'true' }]);
+      ((wf.jobs as Rec).echo as Rec)[field] = value;
+      expect(generalProblems(wf), `${field} ${JSON.stringify(value)}`).toHaveLength(1);
+    }
+    const wfConc = commentWorkflow([{ run: 'true' }]);
+    wfConc.concurrency = { group: 'c-${{ github.event.comment.body }}' };
+    expect(generalProblems(wfConc)).toEqual(['expression not on the allow-list: concurrency | github.event.comment.body']);
+    // Allowed pairs elsewhere are not allowed here.
+    const moved = commentWorkflow([{ run: 'true' }]);
+    ((moved.jobs as Rec).echo as Rec).outputs = { changed: '${{ github.run_attempt }}' };
+    expect(generalProblems(moved)).toHaveLength(1);
     const wfEnv = commentWorkflow([{ run: 'true' }]);
     wfEnv.env = { X: '${{ github.event.comment.body }}' };
     expect(generalProblems(wfEnv)).toHaveLength(1);
