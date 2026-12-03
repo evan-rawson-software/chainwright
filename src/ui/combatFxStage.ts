@@ -12,13 +12,15 @@
 // (the health trail, the chain on a row, the Primed charge, low health, Overtime) are a few class
 // and style changes made only when they change. Layout is read once per frame, before any writes.
 
-import type { BattleView, CardType, SideId, SideView } from '../sim';
+import type { BattleView, SideId, SideView } from '../sim';
 import {
+  LINK_LOCK,
+  bannerText,
+  chargedSlotAt,
   firstLiveIndex,
   healGlow,
   healthTrail,
   linkedSlotsAt,
-  nextAttackSlot,
   numberSize,
   type Cue,
   type CueKind,
@@ -151,15 +153,32 @@ function layoutRect(el: HTMLElement): Rect {
 const cx = (r: Rect): number => r.x + r.w / 2;
 const cy = (r: Rect): number => r.y + r.h / 2;
 
+/**
+ * A rounded-rectangle path (CanvasRenderingContext2D.roundRect is missing in older browsers:
+ * Safari before 16, Firefox before 112).
+ */
+export function roundRectPath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number): void {
+  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  g.moveTo(x + r, y);
+  g.lineTo(x + w - r, y);
+  g.arcTo(x + w, y, x + w, y + r, r);
+  g.lineTo(x + w, y + h - r);
+  g.arcTo(x + w, y + h, x + w - r, y + h, r);
+  g.lineTo(x + r, y + h);
+  g.arcTo(x, y + h, x, y + h - r, r);
+  g.lineTo(x, y + r);
+  g.arcTo(x, y, x + r, y, r);
+  g.closePath();
+}
+
 export function createFxStage(opts: {
   root: HTMLElement;
   anchors: Record<SideId, FxSideAnchor>;
-  types: Record<SideId, CardType[]>;
   plan: FxPlan;
   mode: FxMode;
   endMs: number;
 }): FxStage {
-  const { root, anchors, types, endMs } = opts;
+  const { root, anchors, endMs } = opts;
   let plan = opts.plan;
   let mode = opts.mode;
   const canvas = h('canvas', { class: 'fx-canvas', attrs: { 'aria-hidden': 'true' } });
@@ -171,7 +190,13 @@ export function createFxStage(opts: {
   const banner = h('div', { class: 'fx-banner', attrs: { 'aria-hidden': 'true' } }, bannerWord, bannerSub);
   banner.hidden = true;
   document.body.append(vignette, canvas, banner);
-  const ctx = canvas.getContext('2d');
+  // A browser may give no 2D context (or none at all): then only the DOM effects play.
+  let ctx: CanvasRenderingContext2D | null = null;
+  try {
+    ctx = canvas.getContext('2d');
+  } catch {
+    ctx = null;
+  }
 
   let vw = 0;
   let vh = 0;
@@ -273,8 +298,8 @@ export function createFxStage(opts: {
   };
   const visible = (r: Rect): boolean => r.w > 0 && r.y + r.h > -40 && r.y < vh + 40;
 
-  // ----- canvas primitives -----
-  const g = ctx!;
+  // ----- canvas primitives (only ever called with a context: render returns first without one) -----
+  const g = ctx as CanvasRenderingContext2D;
   /** Text is set in one font at one size and scaled: changing the canvas font is costly, and this runs many times a frame. */
   const BASE_PX = 20;
   const setFont = (): void => {
@@ -289,13 +314,14 @@ export function createFxStage(opts: {
    */
   const SPRITE_PX = 48;
   const sprites = new Map<string, { img: HTMLCanvasElement; w: number; h: number }>();
-  function sprite(str: string, fill: string): { img: HTMLCanvasElement; w: number; h: number } {
+  function sprite(str: string, fill: string): { img: HTMLCanvasElement; w: number; h: number } | null {
     const key = `${fill}|${str}`;
     let sp = sprites.get(key);
     if (sp) return sp;
     if (sprites.size > 160) sprites.delete(sprites.keys().next().value!);
     const c = document.createElement('canvas');
-    const x = c.getContext('2d')!;
+    const x = c.getContext('2d');
+    if (!x) return null;
     const font = `800 ${SPRITE_PX}px 'Space Grotesk', Inter, system-ui, sans-serif`;
     x.font = font;
     const pad = 10;
@@ -322,6 +348,7 @@ export function createFxStage(opts: {
   function text(str: string, x: number, y: number, size: number, fill: string, alpha: number, scale = 1, _weight = 700): void {
     if (alpha <= 0.01) return;
     const sp = sprite(str, fill);
+    if (!sp) return;
     const k = (scale * size) / SPRITE_PX;
     g.globalAlpha = Math.min(1, alpha);
     g.drawImage(sp.img, x - (sp.w * k) / 2, y - (sp.h * k) / 2, sp.w * k, sp.h * k);
@@ -357,7 +384,7 @@ export function createFxStage(opts: {
     if (alpha <= 0.01) return;
     g.globalAlpha = alpha;
     g.beginPath();
-    g.roundRect(r.x - pad, r.y - pad, r.w + 2 * pad, r.h + 2 * pad, radius + pad);
+    roundRectPath(g, r.x - pad, r.y - pad, r.w + 2 * pad, r.h + 2 * pad, radius + pad);
     if (fill) {
       g.fillStyle = fill;
       g.fill();
@@ -561,7 +588,8 @@ export function createFxStage(opts: {
         l.data = linkedSlotsAt(plan, c.side, c.eventIndex).map((x) => x.slot);
         break;
       case 'overtimeTick':
-        if (full) anim(pulse, [{ opacity: 0 }, { opacity: 0.85, offset: 0.2 }, { opacity: 0 }], c.dur, l);
+        // The red pulse at the edges is a flash: only when the screen-wide flash limit allows it.
+        if (full && c.flash) anim(pulse, [{ opacity: 0 }, { opacity: 0.85, offset: 0.2 }, { opacity: 0 }], c.dur, l);
         break;
       case 'knockout':
         if (full) {
@@ -579,10 +607,11 @@ export function createFxStage(opts: {
         }
         break;
       case 'banner': {
-        const word = c.label === 'draw' ? 'Draw' : c.label === 'a' ? 'Victory' : 'Defeat';
-        bannerWord.textContent = word;
-        bannerSub.textContent = c.label === 'draw' ? 'Nobody is left standing' : c.label === 'a' ? 'The enemy is down' : 'You are down';
-        banner.dataset.tone = c.label === 'draw' ? 'draw' : c.label === 'a' ? 'win' : 'loss';
+        // How the fight ended comes from the simulation: a knockout, or the time limit (nobody down).
+        const words = bannerText(plan.winner, plan.endReason, plan.cues.filter((x) => x.kind === 'knockout').length > 1);
+        bannerWord.textContent = words.word;
+        bannerSub.textContent = words.sub;
+        banner.dataset.tone = words.tone;
         banner.hidden = false;
         anim(
           banner,
@@ -754,7 +783,7 @@ export function createFxStage(opts: {
           const sx = hb.x - 20 + (hb.w + 40) * easeOut(clamp01(p / 0.7));
           g.save();
           g.beginPath();
-          g.roundRect(hb.x - 5, hb.y - 5, hb.w + 10, hb.h + 10, 12);
+          roundRectPath(g, hb.x - 5, hb.y - 5, hb.w + 10, hb.h + 10, 12);
           g.clip();
           line(sx, hb.y - 8, sx - 14, hb.y + hb.h + 8, '#ffffff', a * 0.7, 6);
           g.restore();
@@ -1103,7 +1132,7 @@ export function createFxStage(opts: {
     const [x, y] = pt;
     const prev = tileRect(c.side, c.slot - 1);
     const cur = tileRect(c.side, c.slot);
-    const lock = 0.22;
+    const lock = LINK_LOCK;
     const k = clamp01(p / lock);
     const size = 8 + 3 * c.mag;
     // The words: in from the start, stamped bigger the moment the links lock, fading at the end.
@@ -1159,10 +1188,9 @@ export function createFxStage(opts: {
       toggle(a.panel, 'has-block', on && sv.block > 0);
       const level = on ? String(Math.min(6, sv.chain)) : '0';
       if (a.chips.chain.dataset.level !== level) a.chips.chain.dataset.level = level;
-      // Primed: the next Attack on the row carries a charge.
+      // Primed: the card the simulation used it on carries the charge (none if it is never used).
       const lane = a.lane;
-      const pos = sv.position;
-      const nextSlot = on && sv.primed && !ended ? nextAttackSlot(types[side], pos.phase === 'reload' ? 0 : pos.slot + 1) : null;
+      const nextSlot = on && !ended ? chargedSlotAt(plan, side, v.eventCount) : null;
       if (nextSlot !== charged[side]) {
         if (charged[side] !== null) lane.tiles[charged[side]!]?.classList.remove('fx-charged');
         if (nextSlot !== null) lane.tiles[nextSlot]?.classList.add('fx-charged');
@@ -1223,7 +1251,10 @@ export function createFxStage(opts: {
       root.dataset.fx = m;
       vignette.dataset.fx = m;
       if (m === 'off') {
-        g.clearRect(0, 0, canvas.width, canvas.height);
+        if (ctx) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
         drewLast = false;
         canvas.hidden = true;
       }
@@ -1307,14 +1338,29 @@ export function createFxStage(opts: {
       g.globalAlpha = 1;
     },
     destroy() {
-      retireAll();
-      window.removeEventListener('resize', resize);
-      document.fonts?.removeEventListener?.('loadingdone', fontsReady);
-      sprites.clear();
-      canvas.remove();
-      vignette.remove();
-      banner.remove();
-      for (const side of ['a', 'b'] as const) for (const el of linkEls[side].values()) el.remove();
+      // Each step on its own, so one that fails (this also runs after a failure) leaves nothing behind.
+      const steps: (() => void)[] = [
+        () => canvas.remove(),
+        () => vignette.remove(),
+        () => banner.remove(),
+        () => window.removeEventListener('resize', resize),
+        () => document.fonts?.removeEventListener?.('loadingdone', fontsReady),
+        () => {
+          for (const side of ['a', 'b'] as const) for (const el of linkEls[side].values()) el.remove();
+        },
+        () => {
+          for (const l of live.values()) for (const a of l.anims) a.cancel();
+          live.clear();
+        },
+        () => sprites.clear(),
+      ];
+      for (const step of steps) {
+        try {
+          step();
+        } catch {
+          // keep going
+        }
+      }
     },
   };
   return stage;

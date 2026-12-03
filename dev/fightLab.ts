@@ -1,12 +1,12 @@
 // Development only: the real combat screen on hand-built fights, for checking its effects
-// (harness.html?fight=chain|poison|overtime|big|defeat|draw). Never imported by src/.
+// (harness.html?fight=chain|poison|overtime|big|defeat|timeout). Never imported by src/.
 //
 // Each scenario replaces one bundled enemy (Rust Warden) with its own deck, health and bonus and
 // mounts renderCombat with a stand-in for the app: "See result" shows a small panel with
 // "Watch again", which replays the same fight (review mode), as the real after-fight screen does.
 
 import type { FightRecord, RunState } from '../src/run';
-import { defaultContent, loadContent, type CharacterId, type Content, type DeckEntry, type EnemyDef, type StartingBonus } from '../src/sim';
+import { defaultContent, loadContent, type CharacterId, type Content, type DeckEntry, type EnemyDef, type Rules, type StartingBonus } from '../src/sim';
 import type { App } from '../src/ui/app';
 import { h } from '../src/ui/dom';
 import { renderCombat } from '../src/ui/screens/combat';
@@ -19,6 +19,8 @@ export interface FightScenario {
   bonus?: StartingBonus;
   enemy: Pick<EnemyDef, 'name' | 'health' | 'deck'> & { bonus?: StartingBonus };
   seed?: number;
+  /** Rules changed for this fight only. */
+  rules?: Partial<Rules>;
 }
 
 const ENEMY_ID = 'rust-warden';
@@ -64,6 +66,14 @@ export const FIGHT_SCENARIOS: Record<string, () => FightScenario> = {
     health: 60,
     enemy: { name: 'Iron Giant', health: 300, deck: ['slam', 'prime', 'heavy-blow', 'focus', 'charge-up'] },
   }),
+  /** No Overtime: Guard and Jab against three Guards runs to the time limit, the player ahead on health. */
+  timeout: () => ({
+    character: 'orrin',
+    deck: ['guard', 'jab'],
+    health: 60,
+    enemy: { name: 'Stone Wall', health: 50, deck: ['guard', 'guard', 'guard'] },
+    rules: { overtimeStartMs: 10_000_000 },
+  }),
 };
 
 export function scenarioContent(s: FightScenario): Content {
@@ -73,7 +83,7 @@ export function scenarioContent(s: FightScenario): Content {
     enemies: defaultContent.enemies.map((e) =>
       e.id === ENEMY_ID ? ({ ...JSON.parse(JSON.stringify(e)), name: s.enemy.name, health: s.enemy.health, deck: s.enemy.deck, bonus: s.enemy.bonus } as EnemyDef) : e,
     ),
-    rules: defaultContent.rules,
+    rules: { ...defaultContent.rules, ...s.rules },
   });
 }
 

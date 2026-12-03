@@ -97,7 +97,7 @@ export interface Cue {
   /** Intensity 0..1 (a hit relative to the target's maximum health, the Chain reached…). */
   mag: number;
   tone: FxTone;
-  /** Allowed a bright flash (rate-limited, so nothing flashes three or more times a second at 2×). */
+  /** Allowed a bright flash (rate-limited over the whole screen: at most three in any second of real time, at 1× or 2×; see flashAt). */
   flash: boolean;
   /** Short text the cue may show ("Opener", "×2", "screen", …). */
   label: string;
@@ -119,8 +119,14 @@ export const VOLLEY_GAP_MS = 80;
 export const MAX_VOLLEY = 8;
 /** How long an impact (sparks, number) lasts after it lands. */
 export const IMPACT_MS = 650;
-/** At least this long between two bright flashes on one side (≤ 2.9 a second even at 2×). */
+/**
+ * At least this long (fight ms) between any two bright flashes anywhere on the screen. At 2× that is
+ * 350 ms of real time, so no one-second window holds more than three (the finale's slow-motion only
+ * spreads them further apart).
+ */
 export const FLASH_GAP_MS = 700;
+/** Share of a link cue's life at which its two rings lock together (and its flash, if any, fires). */
+export const LINK_LOCK = 0.22;
 /** At least this long between two shakes of the same panel, and of the screen. */
 export const SHAKE_GAP_MS = 450;
 export const SCREEN_SHAKE_GAP_MS = 1200;
@@ -168,14 +174,27 @@ export const EVENT_HANDLING: Record<BattleEvent['kind'], 'cue' | 'ignored'> = {
 };
 
 export interface FxPlan {
+  /** The fight's end, how it ended and who won (from the simulation). */
+  endMs: number;
+  endReason: BattleResult['endReason'];
+  winner: BattleResult['winner'];
   /** Every cue, sorted by start. */
   cues: Cue[];
   /** The longest cue, so a renderer can find the cues live at t from a sorted list. */
   maxDur: number;
-  /** Fight ms the finishing blow lands (the last strike's impact at the end), or null without a knockout. */
+  /**
+   * Fight ms the finishing blow lands: the landing of the cue that brought the loser to 0 health
+   * (whatever its kind), the later one when both fall; null without a knockout (a time-limit end).
+   */
   koImpact: number | null;
-  /** Where the effects clock stops: the end of the finale (endMs when there is none). */
+  /** Where the effects clock stops: the end of the finale, after which no cue is live. */
   finaleEnd: number;
+  /**
+   * Each time a side was Primed and then used it up, per the event log: Primed from event `from`
+   * until event `until` (the primed:false event), consumed by the play at `slot` on pass `pass`.
+   * Primed never used before the fight ended has no entry.
+   */
+  primed: Record<SideId, { from: number; until: number; slot: number; pass: number; playIndex: number }[]>;
   /** Links per side in event order, for the chain drawn on each row (linkedSlotsAt). */
   links: Record<SideId, { eventIndex: number; slot: number; pass: number; chain: number }[]>;
   /** Event indices at which each side's Chain went back to 0. */
@@ -239,11 +258,16 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
     a: result.input.a.deck.map((e) => resolveCard(e, opts.content).conditional?.condition ?? null),
     b: result.input.b.deck.map((e) => resolveCard(e, opts.content).conditional?.condition ?? null),
   };
+  const endMs = result.endMs;
   const plan: FxPlan = {
+    endMs,
+    endReason: result.endReason,
+    winner: result.winner,
     cues: [],
     maxDur: 0,
     koImpact: null,
-    finaleEnd: result.endMs,
+    finaleEnd: endMs,
+    primed: { a: [], b: [] },
     links: { a: [], b: [] },
     chainResets: { a: [], b: [] },
     drops: { a: [], b: [] },
@@ -252,10 +276,21 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
   // Health and Chain bookkeeping runs in every mode (the static displays use it).
   const health: Record<SideId, number> = { a: result.initial.a.health, b: result.initial.b.health };
   const chain: Record<SideId, number> = { a: result.initial.a.chain, b: result.initial.b.chain };
-  const lastPlay: Record<SideId, PlayInfo | null> = { a: null, b: null };
+  const lastPlay: Record<SideId, (PlayInfo & { playIndex: number }) | null> = { a: null, b: null };
+  const primedSince: Record<SideId, number | null> = { a: null, b: null };
   for (let i = 0; i < events.length; i++) {
     const e = events[i]!;
-    if (e.kind === 'play') lastPlay[e.side] = { slot: e.slot, pass: e.pass, type: deckTypes[e.side][e.slot]!, fizzled: e.fizzled };
+    if (e.kind === 'play') lastPlay[e.side] = { slot: e.slot, pass: e.pass, type: deckTypes[e.side][e.slot]!, fizzled: e.fizzled, playIndex: e.playIndex };
+    if (e.kind === 'primed') {
+      if (e.primed) primedSince[e.side] ??= i;
+      else {
+        // Used up by the play that resolves with the doubling (the side's play at this millisecond).
+        const p = lastPlay[e.side];
+        const from = primedSince[e.side];
+        if (p && from !== null) plan.primed[e.side].push({ from, until: i, slot: p.slot, pass: p.pass, playIndex: p.playIndex });
+        primedSince[e.side] = null;
+      }
+    }
     const h = e.after.health;
     if (h < health[e.side]) plan.drops[e.side].push({ t: e.t, before: health[e.side], after: h });
     else if (h > health[e.side]) plan.gains[e.side].push({ t: e.t, before: health[e.side], after: h });
@@ -272,7 +307,6 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
   if (mode === 'off') return plan;
 
   const cues = plan.cues;
-  const lastFlash: Record<SideId, number> = { a: -Infinity, b: -Infinity };
   const lastShake: Record<SideId, number> = { a: -Infinity, b: -Infinity };
   let lastScreenShake = -Infinity;
   let overtimeStarted = false;
@@ -293,10 +327,12 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
     cues.push(cue);
     return cue;
   };
-  const allowFlash = (side: SideId, t: number): boolean => {
-    if (calm || t - lastFlash[side] < FLASH_GAP_MS) return false;
-    lastFlash[side] = t;
-    return true;
+  // Flashes are only candidates here; selectFlashes keeps those the screen-wide limit allows.
+  const flashOk = !calm;
+  /** When each event is shown landing (the cue that describes it), for timing the knockout. */
+  const landAt: number[] = [];
+  const land = (indices: readonly number[], at: number): void => {
+    for (const k of indices) landAt[k] = at;
   };
 
   // Walk one millisecond at a time: events at the same ms are coalesced into one cue per side and kind.
@@ -306,16 +342,17 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
     let j = i;
     while (j < events.length && events[j]!.t === t) j++;
     const plays: Partial<Record<SideId, { info: PlayInfo; index: number; primedUsed: boolean }>> = {};
-    const sums = new Map<string, { kind: CueKind; side: SideId; from: SideId | null; amount: number; eventIndex: number }>();
+    const sums = new Map<string, { kind: CueKind; side: SideId; from: SideId | null; amount: number; eventIndex: number; indices: number[] }>();
     const sum = (kind: CueKind, side: SideId, from: SideId | null, amount: number, eventIndex: number): void => {
       const key = `${kind}:${side}`;
       const s = sums.get(key);
-      if (s) s.amount += amount;
-      else sums.set(key, { kind, side, from, amount, eventIndex });
+      if (s) {
+        s.amount += amount;
+        s.indices.push(eventIndex);
+      } else sums.set(key, { kind, side, from, amount, eventIndex, indices: [eventIndex] });
     };
-    const hits: Record<SideId, Extract<BattleEvent, { kind: 'hit' }>[]> = { a: [], b: [] };
-    const hitIdx: Record<SideId, number> = { a: -1, b: -1 };
-    const thorns: Record<SideId, { amount: number; blocked: number; damage: number; index: number } | null> = { a: null, b: null };
+    const hits: Record<SideId, { e: Extract<BattleEvent, { kind: 'hit' }>; k: number }[]> = { a: [], b: [] };
+    const thorns: Record<SideId, { amount: number; blocked: number; damage: number; index: number; indices: number[] } | null> = { a: null, b: null };
     let defeated: SideId[] = [];
 
     for (let k = i; k < j; k++) {
@@ -329,7 +366,7 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
           if (e.fizzled) {
             add({ kind: 'fizzle', side: e.side, slot: e.slot, start: t, dur: 620, amount: 0, tone: 'neutral', eventIndex: k, flash: false });
           } else {
-            add({ kind: 'fire', side: e.side, slot: e.slot, start: t, dur: 520, amount: 0, tone: type, eventIndex: k, flash: allowFlash(e.side, t) });
+            add({ kind: 'fire', side: e.side, slot: e.slot, start: t, dur: 520, amount: 0, tone: type, eventIndex: k, flash: flashOk });
             if (e.energySpent > 0) {
               add({ kind: 'cost', side: e.side, slot: e.slot, start: t, dur: 420, amount: Math.round(e.energySpent / 1000), tone: 'energy', eventIndex: k });
             }
@@ -341,14 +378,14 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
           break;
         }
         case 'hit':
-          if (hitIdx[e.side] < 0) hitIdx[e.side] = k;
-          hits[e.side].push(e);
+          hits[e.side].push({ e, k });
           break;
         case 'thorns': {
-          const th = thorns[e.side] ?? { amount: 0, blocked: 0, damage: 0, index: k };
+          const th = thorns[e.side] ?? { amount: 0, blocked: 0, damage: 0, index: k, indices: [] };
           th.amount += e.amount;
           th.blocked += e.blocked;
           th.damage += e.healthDamage;
+          th.indices.push(k);
           thorns[e.side] = th;
           break;
         }
@@ -405,7 +442,7 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
               mag: chainMagnitude(e.chain),
               tone: 'chain',
               eventIndex: k,
-              flash: allowFlash(e.side, t),
+              flash: flashOk,
             });
           } else if (e.chain === 0 && before > 0 && e.reason !== 'reload') {
             const p = plays[e.side]?.info;
@@ -421,7 +458,7 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
         case 'overtime':
           if (!overtimeStarted) {
             overtimeStarted = true;
-            add({ kind: 'overtimeStart', side: 'a', start: t, dur: 1600, amount: e.damage, tone: 'overtime', eventIndex: k, flash: !calm });
+            add({ kind: 'overtimeStart', side: 'a', start: t, dur: 1600, amount: e.damage, tone: 'overtime', eventIndex: k, flash: flashOk });
           }
           sum('overtimeTick', e.side, null, e.damage, k);
           break;
@@ -448,10 +485,14 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
       for (let h = 0; h < n; h++) {
         // The last drawn hit carries any hits beyond the cap.
         const group = h === n - 1 ? list.slice(h) : [list[h]!];
-        const healthDamage = group.reduce((s, x) => s + x.healthDamage, 0);
-        const blocked = group.reduce((s, x) => s + x.blocked, 0);
+        const healthDamage = group.reduce((s, x) => s + x.e.healthDamage, 0);
+        const blocked = group.reduce((s, x) => s + x.e.blocked, 0);
         totalDamage += healthDamage;
         const impact = t + (calm ? 0 : TRAVEL_MS + h * VOLLEY_GAP_MS);
+        land(
+          group.map((x) => x.k),
+          impact,
+        );
         add({
           kind: 'strike',
           side: target,
@@ -464,15 +505,15 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
           extra: blocked,
           mag: hitMagnitude(healthDamage, maxHealth[target]),
           tone: play ? play.info.type : 'attack',
-          eventIndex: hitIdx[target] + h,
+          eventIndex: group[0]!.k,
           index: h,
           label: charged ? '×2' : group.length > 1 ? `×${group.length}` : '',
         });
-        if (blocked > 0 && group[group.length - 1]!.after.block === 0) blockBefore = h;
+        if (blocked > 0 && group[group.length - 1]!.e.after.block === 0) blockBefore = h;
       }
       if (blockBefore >= 0) {
         const impact = t + (calm ? 0 : TRAVEL_MS + blockBefore * VOLLEY_GAP_MS);
-        add({ kind: 'shieldBreak', side: target, start: impact, dur: 700, amount: 0, tone: 'block', eventIndex: hitIdx[target], label: 'broken' });
+        add({ kind: 'shieldBreak', side: target, start: impact, dur: 700, amount: 0, tone: 'block', eventIndex: list[0]!.k, label: 'broken' });
       }
       const frac = totalDamage / maxHealth[target];
       const landed = t + (calm ? 0 : TRAVEL_MS + (n - 1) * VOLLEY_GAP_MS);
@@ -488,9 +529,9 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
           amount: totalDamage,
           mag: Math.min(1, frac / 0.4),
           tone: 'health',
-          eventIndex: hitIdx[target],
+          eventIndex: list[0]!.k,
           label: big ? 'screen' : 'panel',
-          flash: allowFlash(target, t),
+          flash: flashOk,
         });
       }
     }
@@ -498,6 +539,7 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
       const th = thorns[side];
       if (!th) continue;
       const start = t + (calm ? 0 : TRAVEL_MS);
+      land(th.indices, start + (calm ? 0 : 140));
       add({
         kind: 'thornsJab',
         side,
@@ -515,8 +557,12 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
     for (const s of sums.values()) {
       // Nothing happened (e.g. removing Block from a side with none): nothing to show.
       if (s.amount <= 0) continue;
-      const play = s.from ? plays[s.from] : plays[s.side];
+      // Pulse effects (Block decay, Poison, Overtime) come from no card, even when one is played at the same millisecond.
+      const pulse = s.kind === 'blockDecay' || s.kind === 'poisonTick' || s.kind === 'overtimeTick';
+      const play = pulse ? undefined : s.from ? plays[s.from] : plays[s.side];
       const slot = play ? play.info.slot : null;
+      // Health lost this way lands when its cue starts.
+      land(s.indices, t);
       const base = { side: s.side, from: s.from, slot, amount: s.amount, eventIndex: s.eventIndex };
       switch (s.kind) {
         case 'shieldUp':
@@ -565,7 +611,8 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
           add({ ...base, kind: 'primed', start: t, dur: 900, tone: 'primed' });
           break;
         case 'overtimeTick':
-          add({ ...base, kind: 'overtimeTick', start: t, dur: 700, tone: 'overtime', mag: hitMagnitude(s.amount, maxHealth[s.side]) });
+          // Its flash is the red pulse at the screen's edges (one per pulse, for both sides).
+          add({ ...base, kind: 'overtimeTick', start: t, dur: 700, tone: 'overtime', mag: hitMagnitude(s.amount, maxHealth[s.side]), flash: flashOk && s.side === 'a' });
           break;
         default:
           break;
@@ -573,20 +620,42 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
     }
 
     if (j >= events.length && result.endReason === 'knockout' && defeated.length) {
-      // The finish: the last strike's impact (or the end itself), then the banner.
-      const impacts = cues.filter((c) => c.start >= t && c.kind === 'strike').map((c) => c.impact);
-      const ko = Math.max(result.endMs, ...impacts);
-      plan.koImpact = ko;
+      // The finish lands with the cue that brought the loser to 0 (a strike, Thorns, a Poison or
+      // Overtime pulse, the loser's own card), the later one when both fall; then the banner.
+      let ko = t;
       for (const loser of defeated) {
-        add({ kind: 'knockout', side: loser, start: ko, dur: 1500, amount: 0, tone: 'health', eventIndex: j - 1, mag: 1, flash: !calm, label: defeated.length > 1 ? 'both' : '' });
+        let hp = k0Health(loser);
+        let killer = -1;
+        for (let k = i; k < j; k++) {
+          const e = events[k]!;
+          if (e.side !== loser) continue;
+          if (hp > 0 && e.after.health <= 0) killer = k;
+          hp = e.after.health;
+        }
+        if (killer >= 0) ko = Math.max(ko, landAt[killer] ?? t);
       }
+      plan.koImpact = ko;
+      defeated.forEach((loser, n) => {
+        // One full-screen flash for the finish, even when both fall.
+        add({ kind: 'knockout', side: loser, start: ko, dur: 1500, amount: 0, tone: 'health', eventIndex: j - 1, mag: 1, flash: flashOk && n === 0, label: defeated.length > 1 ? 'both' : '' });
+      });
       if (!calm) add({ kind: 'shake', side: defeated[0]!, start: ko, dur: 420, amount: 0, mag: 1, tone: 'health', eventIndex: j - 1, label: 'screen' });
     }
     defeated = [];
     i = j;
   }
 
-  // The banner, for a knockout or the safety stop.
+  // Nothing of either row's ongoing play outlives the fight: a cue from before the end stops at
+  // the end, and a reload or new pass that would begin at the end does not begin. What plays on is
+  // the finale: what resolved at the last millisecond (the finishing blow and its card), blows
+  // already in flight landing, the knockout and the banner.
+  for (let k = cues.length - 1; k >= 0; k--) {
+    const c = cues[k]!;
+    if ((c.kind === 'reloadSweep' || c.kind === 'rowReset') && c.start >= endMs) cues.splice(k, 1);
+    else if (c.start < endMs && !landsInFinale(c, endMs)) c.dur = Math.max(0, Math.min(c.dur, endMs - c.start));
+  }
+
+  // The banner, for a knockout or the time limit.
   const bannerAt = (plan.koImpact ?? result.endMs) + (plan.koImpact !== null ? BANNER_AT : 150);
   add({
     kind: 'banner',
@@ -598,11 +667,61 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
     eventIndex: events.length - 1,
     label: result.winner === 'draw' ? 'draw' : result.winner,
   });
-  plan.finaleEnd = bannerAt + BANNER_MS;
+  // The effects clock stops once every cue is over, so nothing is left live (or drawn) at the end.
+  plan.finaleEnd = cues.reduce((m, c) => Math.max(m, c.start + c.dur), bannerAt + BANNER_MS);
 
   cues.sort((x, y) => x.start - y.start || x.eventIndex - y.eventIndex);
   plan.maxDur = cues.reduce((m, c) => Math.max(m, c.dur), 0);
+  selectFlashes(cues);
   return plan;
+
+  /** A side's health just before the first event at the current millisecond. */
+  function k0Health(side: SideId): number {
+    let hp = result.initial[side].health;
+    for (let k = 0; k < i; k++) if (events[k]!.side === side) hp = events[k]!.after.health;
+    return hp;
+  }
+}
+
+/** A blow thrown before the end that lands after it: part of the finale (it already happened in the fight). */
+function landsInFinale(c: Cue, endMs: number): boolean {
+  return (c.kind === 'strike' || c.kind === 'thornsJab') && c.impact > endMs;
+}
+
+/** When a cue's bright flash goes off: at its start, except a link's, when its rings lock. */
+export function flashAt(c: Cue): number {
+  return c.kind === 'link' ? c.start + LINK_LOCK * c.dur : c.start;
+}
+
+/**
+ * Keep the flash candidates that the whole screen's limit allows: any two at least FLASH_GAP_MS
+ * apart, so at most three go off in any second of real time even at 2×. The knockout comes
+ * first, then the start of Overtime, then the rest in time order.
+ */
+function selectFlashes(cues: Cue[]): void {
+  const rank = (c: Cue): number => (c.kind === 'knockout' ? 0 : c.kind === 'overtimeStart' ? 1 : 2);
+  const candidates = cues.filter((c) => c.flash).sort((x, y) => rank(x) - rank(y) || flashAt(x) - flashAt(y) || x.eventIndex - y.eventIndex);
+  const kept: number[] = [];
+  for (const c of candidates) {
+    const at = flashAt(c);
+    if (kept.some((k) => Math.abs(k - at) < FLASH_GAP_MS)) c.flash = false;
+    else kept.push(at);
+  }
+}
+
+/** The result banner's words: the outcome, and how the fight ended (a knockout or the time limit). */
+export function bannerText(winner: BattleResult['winner'], endReason: BattleResult['endReason'], bothDown = false): { word: string; sub: string; tone: 'win' | 'loss' | 'draw' } {
+  const word = winner === 'draw' ? 'Draw' : winner === 'a' ? 'Victory' : 'Defeat';
+  const tone = winner === 'draw' ? 'draw' : winner === 'a' ? 'win' : 'loss';
+  let sub: string;
+  if (endReason === 'safetyStop') {
+    sub = winner === 'draw' ? 'Time ran out with health level' : winner === 'a' ? 'Time ran out, and you had more health' : 'Time ran out, and the enemy had more health';
+  } else if (bothDown) {
+    sub = winner === 'draw' ? 'Nobody is left standing' : winner === 'a' ? 'Both fell, and you had more health left' : 'Both fell, and the enemy had more health left';
+  } else {
+    sub = winner === 'draw' ? 'Nobody is left standing' : winner === 'a' ? 'The enemy is down' : 'You are down';
+  }
+  return { word, sub, tone };
 }
 
 function badgeLabel(c: Condition): string {
@@ -724,11 +843,12 @@ export function progress(c: Cue, t: number): number {
   return c.dur <= 0 ? 1 : Math.max(0, Math.min(1, (t - c.start) / c.dur));
 }
 
-/** The next upcoming Attack on a row (for the Primed charge), or null: from `fromSlot`, wrapping to the next pass. */
-export function nextAttackSlot(types: readonly CardType[], fromSlot: number): number | null {
-  for (let k = 0; k < types.length; k++) {
-    const s = (fromSlot + k) % types.length;
-    if (types[s] === 'attack') return s;
-  }
+/**
+ * The tile that carries the Primed charge on `side`'s row once `eventCount` events have happened:
+ * the slot of the play that the simulation used Primed on, while the side is Primed; null when it
+ * is not, or when the Primed is never used before the fight ends.
+ */
+export function chargedSlotAt(plan: FxPlan, side: SideId, eventCount: number): number | null {
+  for (const p of plan.primed[side]) if (p.from < eventCount && eventCount <= p.until) return p.slot;
   return null;
 }

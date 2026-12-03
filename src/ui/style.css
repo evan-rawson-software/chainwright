@@ -2926,6 +2926,11 @@ a {
 .screen--combat .hbar__fill {
   position: relative;
   z-index: 1;
+}
+/* Full and Reduced draw their own trail behind the fill, so the fill itself moves at once; Off
+   keeps the plain bar's easing. */
+.screen--combat[data-fx='full'] .hbar__fill,
+.screen--combat[data-fx='reduced'] .hbar__fill {
   transition: none;
 }
 .hbar__lost {

@@ -20,7 +20,7 @@ import { cardView, type CardView } from '../cardView';
 import { bonusWords, shownFight } from '../runView';
 import { buildLog, floatsFor, visibleLog, type FloatLabel, type LogEntry } from '../battleLog';
 import { advanceClock, planEffects, type FxMode } from '../combatFx';
-import { createFxStage, type ChipKind, type FxLaneAnchor, type FxSideAnchor } from '../combatFxStage';
+import { createFxStage, type ChipKind, type FxLaneAnchor, type FxSideAnchor, type FxStage } from '../combatFxStage';
 import { h, prefersReducedMotion, setText } from '../dom';
 import { FX_MODES, loadFxMode, saveFxMode } from '../fxSetting';
 import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
@@ -419,28 +419,88 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   );
 
   // ----- effects -----
+  // The effects layer can never stop playback: every call into it goes through fx(), and the first
+  // error switches it off for the rest of this fight (the plain screen, as Off shows it), is
+  // reported once, and the fight plays on.
   const fxMode0: FxMode = loadFxMode(reduced);
   fxSelect.value = fxMode0;
-  const stage = createFxStage({
-    root,
-    anchors: { a: { lane: laneA.anchor, ...statusA.anchor }, b: { lane: laneB.anchor, ...statusB.anchor } },
-    types: {
-      a: result.input.a.deck.map((e) => resolveCard(e, content).type),
-      b: result.input.b.deck.map((e) => resolveCard(e, content).type),
-    },
-    plan: planEffects(result, { content, mode: fxMode0 }),
-    mode: fxMode0,
-    endMs: result.endMs,
-  });
+  const anchors = { a: { lane: laneA.anchor, ...statusA.anchor }, b: { lane: laneB.anchor, ...statusB.anchor } };
+  let stage: FxStage | null = null;
+  let fxFailed = false;
+  const fxFail = (err: unknown): void => {
+    const s = stage;
+    stage = null;
+    if (!fxFailed) {
+      fxFailed = true;
+      console.error('Chainwright: the combat effects failed and are off for the rest of this fight; the fight plays on.', err);
+    }
+    try {
+      s?.destroy();
+    } catch {
+      // destroy is best-effort; the plain screen below does not depend on it
+    }
+    plainScreen();
+  };
+  /** A Web Animation the effects layer started (not one of the stylesheet's own animations or transitions). */
+  const fxAnimation = (an: Animation): boolean =>
+    !(typeof CSSAnimation !== 'undefined' && an instanceof CSSAnimation) && !(typeof CSSTransition !== 'undefined' && an instanceof CSSTransition);
+  /** Undo what the effects layer may have left on the screen, so it shows as with Off. */
+  const plainScreen = (): void => {
+    try {
+      root.dataset.fx = 'off';
+      for (const side of ['a', 'b'] as const) {
+        const a = anchors[side];
+        a.lane.root.classList.remove('is-defeated');
+        for (const tl of a.lane.tiles) tl.classList.remove('fx-charged');
+        a.lane.linkLayer.replaceChildren();
+        a.panel.classList.remove('is-low', 'has-block', 'is-winner');
+        a.chips.chain.dataset.level = '0';
+        for (const el of [a.lane.root, a.panel, a.hbar, a.block, a.energy, ...a.lane.tiles, ...Object.values(a.chips)]) {
+          for (const an of el.getAnimations?.() ?? []) if (fxAnimation(an)) an.cancel();
+        }
+      }
+      for (const an of root.getAnimations?.() ?? []) if (fxAnimation(an)) an.cancel();
+      // The layer's own overlays, should it have failed while building them.
+      for (const el of document.querySelectorAll('body > .fx-canvas, body > .fx-vignette, body > .fx-banner')) el.remove();
+      fxSelect.value = 'off';
+      fxSelect.disabled = true;
+      fxControl.title = 'Effects are off for this fight (they hit an error)';
+    } catch {
+      // the fight plays on regardless
+    }
+  };
+  /** Call into the effects layer; a throw turns the effects off for this fight instead of reaching playback. */
+  const fx = <T>(f: (s: FxStage) => T): T | undefined => {
+    if (!stage) return undefined;
+    try {
+      return f(stage);
+    } catch (err) {
+      fxFail(err);
+      return undefined;
+    }
+  };
+  try {
+    stage = createFxStage({ root, anchors, plan: planEffects(result, { content, mode: fxMode0 }), mode: fxMode0, endMs: result.endMs });
+  } catch (err) {
+    fxFail(err);
+  }
+  const fxMode = (): FxMode => stage?.mode ?? 'off';
   /** Where the effects clock stops: after the finale (or at the end, with effects off). */
-  const stopAt = (): number => (stage.mode === 'off' ? result.endMs : stage.plan.finaleEnd);
+  const stopAt = (): number => (stage && stage.mode !== 'off' ? stage.plan.finaleEnd : result.endMs);
   let lastView: ReturnType<typeof stateAt> | null = null;
   const setFx = (mode: FxMode): void => {
+    if (!stage) return;
     saveFxMode(mode);
-    stage.setMode(mode, planEffects(result, { content, mode }));
+    fx((s) => s.setMode(mode, planEffects(result, { content, mode })));
     // After the fight, a new setting shows the final state rather than replaying the finale.
     if (ended) ft = stopAt();
     render(true);
+  };
+  /** Advance the effects clock; the plain clock when the effects are off (or fail). */
+  const advance = (dt: number): number => {
+    const plain = Math.min(result.endMs, ft + dt * speed);
+    if (!stage || stage.mode === 'off') return plain;
+    return fx((s) => advanceClock(s.plan, result.endMs, ft, dt, speed, s.mode)) ?? plain;
   };
 
   // ----- rendering -----
@@ -520,7 +580,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     statusA.update(v.a);
     statusB.update(v.b);
     if (v.eventCount !== lastEventCount || force) {
-      if (lastEventCount >= 0 && !reduced && stage.mode === 'off' && v.eventCount > lastEventCount && v.eventCount - lastEventCount <= MAX_FLOAT_EVENTS) {
+      if (lastEventCount >= 0 && !reduced && fxMode() === 'off' && v.eventCount > lastEventCount && v.eventCount - lastEventCount <= MAX_FLOAT_EVENTS) {
         const fl = floatsFor(events, lastEventCount, v.eventCount);
         laneA.addFloats(fl.filter((f) => f.side === 'a'), v.a);
         laneB.addFloats(fl.filter((f) => f.side === 'b'), v.b);
@@ -532,7 +592,11 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     renderOvertime(v.eventCount);
     if (v.winner && !ended) end(v.winner);
     lastView = v;
-    stage.render(ft, v, ended);
+    fx((s) => s.render(ft, v, ended));
+    settle();
+  };
+  /** Once the clock has stopped after the end, there is nothing left to pause. */
+  const settle = (): void => {
     if (ended && ft >= stopAt() && !pauseBtn.disabled) {
       setPaused(false);
       pauseBtn.disabled = true;
@@ -567,29 +631,33 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   };
 
   const frame = (now: number): void => {
+    // The next frame first, so nothing below can end the loop.
+    raf = requestAnimationFrame(frame);
+    const dt = last === null ? 0 : Math.min(now - last, MAX_FRAME_MS);
+    last = now;
     // Read layout for the effects first, before this frame writes anything.
-    stage.measure();
-    if (last !== null && !paused && ft < stopAt()) {
-      ft = advanceClock(stage.plan, result.endMs, ft, Math.min(now - last, MAX_FRAME_MS), speed, stage.mode);
+    fx((s) => s.measure());
+    if (dt > 0 && !paused && ft < stopAt()) {
+      ft = advance(dt);
       t = Math.min(ft, result.endMs);
       render();
     } else if (lastView) {
       // Paused or finished: keep what is on screen lined up (rows can still be scrolled).
-      stage.render(ft, lastView, ended);
+      const v = lastView;
+      fx((s) => s.render(ft, v, ended));
+      settle();
     }
-    last = now;
-    raf = requestAnimationFrame(frame);
   };
 
   const setPaused = (p: boolean): void => {
     paused = p;
     pauseBtn.textContent = p ? 'Resume' : 'Pause';
     root.classList.toggle('is-paused', p);
-    stage.setPaused(p);
+    fx((s) => s.setPaused(p));
   };
   const setSpeed = (s: number): void => {
     speed = s;
-    stage.setSpeed(s);
+    fx((st) => st.setSpeed(s));
     speed1.setAttribute('aria-pressed', String(s === 1));
     speed2.setAttribute('aria-pressed', String(s === 2));
   };
@@ -609,6 +677,6 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   return () => {
     cancelAnimationFrame(raf);
     ro.disconnect();
-    stage.destroy();
+    fx((s) => s.destroy());
   };
 }
