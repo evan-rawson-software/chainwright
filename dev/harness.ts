@@ -2,6 +2,7 @@
 import '../src/ui/style.css';
 import { defaultContent, loadContent, type Content, type EnemyDef } from '../src/sim';
 import { createApp } from '../src/ui/app';
+import { mountFight } from './fightLab';
 import { floorsContent, labContent, longFightsContent, withOpeningPicks } from './labContent';
 import { browserStorage, createRunStore } from '../src/ui/storage';
 
@@ -41,7 +42,11 @@ const base = (variants[name] ?? variants.easy!)();
 const content = Number.isInteger(picks) && picks > 0 && picks <= 60 ? withOpeningPicks(base, picks) : base;
 const saveKey = `chainwright.harness.${name}${content === base ? '' : `.picks${picks}`}`;
 const root = document.querySelector<HTMLElement>('#app');
-if (root) {
+// &fight=NAME: the combat screen alone on a hand-built fight (fightLab.ts), for its effects.
+const fight = params.get('fight');
+if (root && fight) {
+  mountFight(root, fight);
+} else if (root) {
   createApp(root, {
     content,
     store: createRunStore(browserStorage, content, saveKey),
