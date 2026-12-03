@@ -10,7 +10,8 @@
 //   saved run with a new one played (by a simple scripted player) to the map with a Rival node
 //   reachable, to the step before a floor-1 rival fight (of that source), or to the end of the run
 //   (over: heading for Rival nodes; win: avoiding them, and only a victory counts). &seed= and
-//   &char= choose the first seed tried and the character. The parameters are then removed from the
+//   &char= choose the first seed tried and the character; &pool=none plays a run with no rivals at
+//   all (every Rival node holds a stand-in elite). The parameters are then removed from the
 //   address, so reloading resumes the saved run instead of building it again.
 // - &links=1: a page of ready-made run links for this harness content: valid ones and broken ones.
 
@@ -130,9 +131,9 @@ function nextAction(s: RunState, content: Content, goal: string | null, avoidRiv
  * A run, from `seed` on (trying later seeds when one does not get there), played to the target:
  * the step before a floor-1 rival fight of that source, or the end of the run.
  */
-export function playTo(content: Content, target: HarnessTarget, seed: number, collected: readonly RivalSnapshot[], character: CharacterId): RunState | null {
+export function playTo(content: Content, target: HarnessTarget, seed: number, collected: readonly RivalSnapshot[], character: CharacterId, bundled: readonly RivalSnapshot[] = defaultRivals): RunState | null {
   for (let tries = 0; tries < 200; tries++) {
-    let s = createRun(seed + tries, character, { collected, bundled: defaultRivals }, content);
+    let s = createRun(seed + tries, character, { collected, bundled }, content);
     const goal = targetNode(s, target);
     const toEnd = target === 'over' || target === 'win';
     if (target.startsWith('rival') && goal === null) continue;
@@ -167,7 +168,9 @@ export function prepareHarness(params: URLSearchParams, content: Content, store:
     const loaded = rivals.load();
     const seed = Number(params.get('seed')) || 1;
     const character = (['kessa', 'orrin', 'nettle'].includes(params.get('char') ?? '') ? params.get('char') : 'kessa') as CharacterId;
-    const run = playTo(content, at, seed, loaded.ok ? loaded.rivals : [], character);
+    // &pool=none: a run with no rivals at all, so every Rival node holds a stand-in elite.
+    const none = params.get('pool') === 'none';
+    const run = playTo(content, at, seed, none || !loaded.ok ? [] : loaded.rivals, character, none ? [] : defaultRivals);
     if (run) {
       store.save(run);
       notes.push(`Harness: a run (seed ${run.seed}) was played to "${at}".`);
@@ -180,6 +183,7 @@ export function prepareHarness(params: URLSearchParams, content: Content, store:
     url.searchParams.delete('collect');
     url.searchParams.delete('seed');
     url.searchParams.delete('char');
+    url.searchParams.delete('pool');
     history.replaceState(history.state, '', url.href);
   }
   return notes.length ? notes.join(' ') : null;
