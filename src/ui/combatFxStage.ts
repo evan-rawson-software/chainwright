@@ -1204,6 +1204,11 @@ export function createFxStage(opts: {
     }
     const ot = on && plan.cues.some((c) => c.kind === 'overtimeStart' && c.start <= ft);
     toggle(vignette, 'is-on', ot);
+    // Once the effects timeline is over (and after Skip), every looping effect stops: the final
+    // state stays on screen, still.
+    const over = ended && ft >= (mode === 'off' ? endMs : plan.finaleEnd);
+    toggle(root, 'is-fx-done', over);
+    toggle(vignette, 'is-fx-done', over);
     // The finish: the loser's row stays broken, the winner's panel lit.
     const done = on && ended && (plan.koImpact === null || ft >= plan.koImpact + (mode === 'full' ? 1200 : 0));
     for (const side of ['a', 'b'] as const) {

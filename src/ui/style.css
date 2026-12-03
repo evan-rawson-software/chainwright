@@ -3122,6 +3122,15 @@ a {
   transform: translateY(4px);
 }
 
+/* Once the effects timeline has ended (or after Skip) every loop stops; the final state stays, still. */
+.screen--combat.is-fx-done .status.is-low .hbar::after,
+.screen--combat.is-fx-done .chip--poison::after,
+.screen--combat.is-fx-done .chip--chain::after,
+.screen--combat.is-fx-done .tile.fx-charged::before,
+.fx-vignette.is-fx-done {
+  animation: none !important;
+}
+
 /* Pause stops every loop where it is. */
 .screen--combat.is-paused,
 .screen--combat.is-paused *,

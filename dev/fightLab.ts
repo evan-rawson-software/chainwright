@@ -1,5 +1,5 @@
 // Development only: the real combat screen on hand-built fights, for checking its effects
-// (harness.html?fight=chain|poison|overtime|big|defeat|timeout). Never imported by src/.
+// (harness.html?fight=chain|poison|overtime|big|defeat|timeout|lastgasp). Never imported by src/.
 //
 // Each scenario replaces one bundled enemy (Rust Warden) with its own deck, health and bonus and
 // mounts renderCombat with a stand-in for the app: "See result" shows a small panel with
@@ -73,6 +73,13 @@ export const FIGHT_SCENARIOS: Record<string, () => FightScenario> = {
     health: 60,
     enemy: { name: 'Stone Wall', health: 50, deck: ['guard', 'guard', 'guard'] },
     rules: { overtimeStartMs: 10_000_000 },
+  }),
+  /** Poison applied and energy gained 0.2s before the knockout: their numbers play out in the finale. */
+  lastgasp: () => ({
+    character: 'nettle',
+    deck: ['wind-up', 'hunker', 'miasmic-veil', 'procession', 'counterblow', 'heavy-blow', 'long-infusion'],
+    health: 40,
+    enemy: { name: 'Needle Kin', health: 47, deck: ['procession', 'strike', 'needle-spray', 'lancet'] },
   }),
 };
 

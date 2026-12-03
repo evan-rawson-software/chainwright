@@ -192,9 +192,11 @@ export interface FxPlan {
   /**
    * Each time a side was Primed and then used it up, per the event log: Primed from event `from`
    * until event `until` (the primed:false event), consumed by the play at `slot` on pass `pass`.
-   * Primed never used before the fight ended has no entry.
+   * `shownFrom` is when its tile takes the charge: once Primed and once that slot's earlier plays
+   * (a fizzle of the same card on an earlier pass) are behind it. Primed never used before the
+   * fight ended has no entry.
    */
-  primed: Record<SideId, { from: number; until: number; slot: number; pass: number; playIndex: number }[]>;
+  primed: Record<SideId, { from: number; until: number; shownFrom: number; slot: number; pass: number; playIndex: number }[]>;
   /** Links per side in event order, for the chain drawn on each row (linkedSlotsAt). */
   links: Record<SideId, { eventIndex: number; slot: number; pass: number; chain: number }[]>;
   /** Event indices at which each side's Chain went back to 0. */
@@ -276,18 +278,23 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
   // Health and Chain bookkeeping runs in every mode (the static displays use it).
   const health: Record<SideId, number> = { a: result.initial.a.health, b: result.initial.b.health };
   const chain: Record<SideId, number> = { a: result.initial.a.chain, b: result.initial.b.chain };
-  const lastPlay: Record<SideId, (PlayInfo & { playIndex: number }) | null> = { a: null, b: null };
+  const lastPlay: Record<SideId, (PlayInfo & { playIndex: number; prevSameSlot: number }) | null> = { a: null, b: null };
   const primedSince: Record<SideId, number | null> = { a: null, b: null };
+  /** The event index of each slot's latest play, per side. */
+  const slotPlayedAt: Record<SideId, Map<number, number>> = { a: new Map(), b: new Map() };
   for (let i = 0; i < events.length; i++) {
     const e = events[i]!;
-    if (e.kind === 'play') lastPlay[e.side] = { slot: e.slot, pass: e.pass, type: deckTypes[e.side][e.slot]!, fizzled: e.fizzled, playIndex: e.playIndex };
+    if (e.kind === 'play') {
+      lastPlay[e.side] = { slot: e.slot, pass: e.pass, type: deckTypes[e.side][e.slot]!, fizzled: e.fizzled, playIndex: e.playIndex, prevSameSlot: slotPlayedAt[e.side].get(e.slot) ?? -1 };
+      slotPlayedAt[e.side].set(e.slot, i);
+    }
     if (e.kind === 'primed') {
       if (e.primed) primedSince[e.side] ??= i;
       else {
         // Used up by the play that resolves with the doubling (the side's play at this millisecond).
         const p = lastPlay[e.side];
         const from = primedSince[e.side];
-        if (p && from !== null) plan.primed[e.side].push({ from, until: i, slot: p.slot, pass: p.pass, playIndex: p.playIndex });
+        if (p && from !== null) plan.primed[e.side].push({ from, until: i, shownFrom: Math.max(from, p.prevSameSlot), slot: p.slot, pass: p.pass, playIndex: p.playIndex });
         primedSince[e.side] = null;
       }
     }
@@ -645,14 +652,15 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
     i = j;
   }
 
-  // Nothing of either row's ongoing play outlives the fight: a cue from before the end stops at
-  // the end, and a reload or new pass that would begin at the end does not begin. What plays on is
-  // the finale: what resolved at the last millisecond (the finishing blow and its card), blows
-  // already in flight landing, the knockout and the banner.
+  // The rows' continuing play does not outlive the fight: a reload sweep stops at the end, and a
+  // reload or new pass that would begin at or after the end does not begin. Everything else that
+  // happened before the end plays out in full into the finale (its travel, impact and number), as
+  // do the last millisecond, the knockout and the banner.
   for (let k = cues.length - 1; k >= 0; k--) {
     const c = cues[k]!;
-    if ((c.kind === 'reloadSweep' || c.kind === 'rowReset') && c.start >= endMs) cues.splice(k, 1);
-    else if (c.start < endMs && !landsInFinale(c, endMs)) c.dur = Math.max(0, Math.min(c.dur, endMs - c.start));
+    if (!ROW_PLAY.has(c.kind)) continue;
+    if (c.start >= endMs) cues.splice(k, 1);
+    else c.dur = Math.min(c.dur, endMs - c.start);
   }
 
   // The banner, for a knockout or the time limit.
@@ -683,10 +691,8 @@ export function planEffects(result: BattleResult, opts: { content?: Content; mod
   }
 }
 
-/** A blow thrown before the end that lands after it: part of the finale (it already happened in the fight). */
-function landsInFinale(c: Cue, endMs: number): boolean {
-  return (c.kind === 'strike' || c.kind === 'thornsJab') && c.impact > endMs;
-}
+/** Cues of a row's continuing play (reloading, starting the next pass): they stop when the fight ends. */
+export const ROW_PLAY: ReadonlySet<CueKind> = new Set<CueKind>(['reloadSweep', 'rowReset']);
 
 /** When a cue's bright flash goes off: at its start, except a link's, when its rings lock. */
 export function flashAt(c: Cue): number {
@@ -849,6 +855,6 @@ export function progress(c: Cue, t: number): number {
  * is not, or when the Primed is never used before the fight ends.
  */
 export function chargedSlotAt(plan: FxPlan, side: SideId, eventCount: number): number | null {
-  for (const p of plan.primed[side]) if (p.from < eventCount && eventCount <= p.until) return p.slot;
+  for (const p of plan.primed[side]) if (p.shownFrom < eventCount && eventCount <= p.until) return p.slot;
   return null;
 }

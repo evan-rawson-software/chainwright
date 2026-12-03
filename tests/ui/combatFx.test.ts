@@ -465,6 +465,23 @@ describe('the Primed charge', () => {
     for (const n of [from + 1, reload, reload + 1, k]) expect(chargedSlotAt(plan, 'a', n)).toBe(0);
     expect(plan.primed.a[0]).toMatchObject({ from, until: k, slot: 0, pass: 2 });
   });
+  it('does not mark a card through its own fizzle on an earlier pass', () => {
+    // Flurry (slot 3) fizzles at 2s on pass 1 while Primed; it uses Primed on pass 2.
+    const r = fightWith(side(['bladesong', 'prime', 'parry', 'flurry'], 38), side(['guard', 'bloodroot-tonic', 'fester', 'second-wind'], 33), {}, 175);
+    const fizzle = r.events.findIndex((e) => e.kind === 'play' && e.side === 'a' && e.slot === 3 && e.pass === 1);
+    expect(fizzle).toBeGreaterThan(0);
+    expect((r.events[fizzle] as Extract<BattleEvent, { kind: 'play' }>).fizzled).toBe(true);
+    expect(r.events[fizzle]!.t).toBe(2000);
+    const plan = planEffects(r);
+    const used = plan.primed.a[0]!;
+    expect([used.slot, used.pass]).toEqual([3, 2]);
+    expect(used.from).toBeLessThan(fizzle);
+    // Primed, but its tile is not marked until that fizzle is behind it.
+    for (let n = used.from + 1; n <= fizzle; n++) expect(chargedSlotAt(plan, 'a', n)).toBeNull();
+    for (let n = fizzle + 1; n <= used.until; n++) expect(chargedSlotAt(plan, 'a', n)).toBe(3);
+    expect(chargedSlotAt(plan, 'a', used.until + 1)).toBeNull();
+  });
+
   it('marks nothing when Primed is never used before the fight ends', () => {
     // Prime with no Attack in the deck.
     const none = vsIdle(['prime', 'guard', 'echo']);
@@ -663,7 +680,7 @@ describe('over random fights from the real card pool', () => {
       }
     });
 
-    it(`${mode}: nothing outlives the fight but the finale, and nothing is live once the effects clock stops`, () => {
+    it(`${mode}: the rows' continuing play stops at the end, and nothing is live once the effects clock stops`, () => {
       let clipped = 0;
       for (const r of fights) {
         const plan = planEffects(r, { mode });
@@ -671,15 +688,61 @@ describe('over random fights from the real card pool', () => {
         for (const c of plan.cues) {
           const end = c.start + c.dur;
           expect(end).toBeLessThanOrEqual(plan.finaleEnd);
-          // The finale: what resolved at the last millisecond, blows in flight landing, the knockout and the banner.
-          const finale = c.start >= r.endMs || ((c.kind === 'strike' || c.kind === 'thornsJab') && c.impact > r.endMs);
-          if (!finale) expect(end, `${c.kind} at ${c.start} (end ${r.endMs})`).toBeLessThanOrEqual(r.endMs);
-          // A row's reload never plays on after the end, nor starts at it.
-          if (c.kind === 'reloadSweep' || c.kind === 'rowReset') expect(end).toBeLessThanOrEqual(r.endMs);
+          // A row's reload never plays on after the end, nor starts at or after it.
+          if (c.kind === 'reloadSweep' || c.kind === 'rowReset') {
+            expect(c.start).toBeLessThan(r.endMs);
+            expect(end).toBeLessThanOrEqual(r.endMs);
+          }
           if (c.kind === 'reloadSweep' && c.start + c.dur === r.endMs) clipped++;
         }
       }
       if (mode === 'full') expect(clipped).toBeGreaterThan(0);
+    });
+
+    it(`${mode}: everything that happened before the end plays out in full, its number shown for its whole time`, () => {
+      // How long each cue's number (or words) stays up after it lands, at the least.
+      const shown: Partial<Record<CueKind, number>> = {
+        strike: 650,
+        thornsJab: 650,
+        shieldUp: 760,
+        shieldBreak: 700,
+        heal: 900,
+        selfHarm: 700,
+        poisonSplash: 760,
+        poisonTick: 760,
+        energyGain: 560,
+        energyDrain: 520,
+        might: 900,
+        thorns: 900,
+        primed: 900,
+        overtimeTick: 700,
+        chainBreak: 800,
+        link: 900,
+      };
+      let nearEnd = 0;
+      for (const r of fights) {
+        const plan = planEffects(r, { mode });
+        for (const c of plan.cues) {
+          const min = shown[c.kind];
+          if (min === undefined || c.start >= r.endMs) continue;
+          // Its number is drawn: there is something to show...
+          if (c.kind === 'strike' || c.kind === 'thornsJab') {
+            // A hit of 0 (e.g. Long Game before any reload) has no number to draw.
+            if (c.amount + c.extra === 0) {
+              const e = r.events[c.eventIndex]!;
+              expect(e.kind === 'hit' || e.kind === 'thorns' ? e.amount : -1).toBe(0);
+              continue;
+            }
+          }
+          else if (!(c.kind === 'shieldBreak' && c.label === 'broken')) expect(c.amount, c.kind).toBeGreaterThan(0);
+          // ...and it stays up from its landing for its full time, even when that runs into the finale.
+          expect(c.start + c.dur - c.impact, `${c.kind} at ${c.start} (end ${r.endMs})`).toBeGreaterThanOrEqual(min);
+          if (c.start + c.dur > r.endMs) nearEnd++;
+        }
+        // Played out cues still end before the effects clock stops.
+        expect(plan.cues.every((c) => c.start + c.dur <= plan.finaleEnd)).toBe(true);
+      }
+      expect(nearEnd).toBeGreaterThan(50);
     });
   }
 
