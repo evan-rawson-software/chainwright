@@ -385,7 +385,7 @@ function checkRivalRules(v: unknown, rows: number, floors: number, errors: strin
     errors.push(`${p}: expected an object`);
     return;
   }
-  checkKeys(v, ['rows', 'minPerFloor', 'deckSize', 'health'], p, errors);
+  checkKeys(v, ['rows', 'minPerFloor', 'deckSize', 'maxCopies', 'health'], p, errors);
   let span = 0;
   // Like elites: never in the first row (all normal combat) or the last (all rest sites).
   if (rows && checkRowRange(v.rows, `${p}.rows`, rows - 1, errors)) {
@@ -397,6 +397,7 @@ function checkRivalRules(v: unknown, rows: number, floors: number, errors: strin
   if (!isRec(d) || !isPosInt(d.min) || !isPosInt(d.max) || d.min > d.max || d.max > 255) {
     errors.push(`${p}.deckSize: expected {min, max} with 1 <= min <= max <= 255`);
   } else checkKeys(d, ['min', 'max'], `${p}.deckSize`, errors);
+  if (!isPosInt(v.maxCopies) || v.maxCopies > 255) errors.push(`${p}.maxCopies: must be an integer 1..255`);
   const hp = v.health;
   if (!Array.isArray(hp) || (floors && hp.length < floors)) {
     errors.push(`${p}.health: expected one list of health values per floor`);

@@ -192,6 +192,8 @@ export interface RivalBounds {
   floors: number;
   rows: RowRange;
   deckSize: IntRange;
+  /** The most copies of one card (by card id) a snapshot holds. */
+  maxCopies: number;
   reloadMs: { min: number; max: number };
 }
 
@@ -204,6 +206,7 @@ export function rivalBounds(content: Content = defaultContent): RivalBounds {
     floors: r.run.floors,
     rows: { ...r.run.rivals.rows },
     deckSize: { ...r.run.rivals.deckSize },
+    maxCopies: r.run.rivals.maxCopies,
     // An event that lengthens the reload (none in the bundled content) lifts the top; the depth check limits it.
     reloadMs: { min: r.minReloadMs, max: r.reloadMs + visits * rise },
   };
@@ -291,6 +294,14 @@ export function rivalSnapshotProblems(raw: unknown, content: Content = defaultCo
       }
       deck.push(norm);
     });
+    // At most rules.run.rivals.maxCopies copies of any one card, upgraded or not, whatever its duration.
+    if (deck.length === raw.deck.length) {
+      const copies = new Map<string, number>();
+      for (const e of deck) copies.set(instanceCardId(e), (copies.get(instanceCardId(e)) ?? 0) + 1);
+      for (const [id, n] of copies) {
+        if (n > b.maxCopies) problems.push(`it has ${n} copies of ${content.cardById.get(id)!.name}; a deck may have at most ${b.maxCopies} copies of one card`);
+      }
+    }
   }
   if (problems.length) return { problems, value: null };
   const value: RivalSnapshot = {

@@ -238,6 +238,8 @@ export interface RivalRules {
   minPerFloor: number;
   /** A legal snapshot's deck size (DESIGN.md 6.1: 1 to 40 cards). */
   deckSize: IntRange;
+  /** The most copies of any one card a legal snapshot holds, counted by card id (upgrades and duration changes alike). */
+  maxCopies: number;
   /**
    * The rival's health by the Rival node's floor and row: health[floor - 1][row - rows.from].
    * One list per floor of the run, each with one entry per row of `rows`.

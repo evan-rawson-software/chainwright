@@ -64,7 +64,7 @@ const rivalHealthContent = (hp: number, base: Content = WEAK): Content =>
 
 describe('legality bounds', () => {
   it('the depth-independent limits come from the rules; the rest depends on floor and row (legality.test.ts)', () => {
-    expect(rivalBounds()).toEqual({ floors: 3, rows: { from: 4, to: 8 }, deckSize: { min: 1, max: 40 }, reloadMs: { min: 1000, max: 3000 } });
+    expect(rivalBounds()).toEqual({ floors: 3, rows: { from: 4, to: 8 }, deckSize: { min: 1, max: 40 }, maxCopies: 6, reloadMs: { min: 1000, max: 3000 } });
   });
 });
 

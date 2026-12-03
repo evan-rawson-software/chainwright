@@ -302,7 +302,9 @@ name of at most 20 characters).
   each error `"<path>: <plain sentence>"`; `rivalSnapshotProblems(raw)` gives the sentences alone;
   never throws, never trusts its input; `value` is a fresh copy safe to store). The shape first: a
   known character; floor 1..`rules.run.floors`; row in `rules.run.rivals.rows` (4-8); 1 to 40 cards
-  (`rules.run.rivals.deckSize`); every card known and in that character's pool or the neutral pool;
+  (`rules.run.rivals.deckSize`); at most 6 copies of any one card, counted by card id whatever its
+  upgrade or duration change (`rules.run.rivals.maxCopies`; `"it has 7 copies of Parry; a deck may
+  have at most 6 copies of one card"`); every card known and in that character's pool or the neutral pool;
   every instance valid and canonical (`{ cardId: 'x' }` or `upgraded: false` are refused: write
   `'x'`); a reload between `rivalBounds().reloadMs` (1.0s to 3.0s); no unknown or missing fields;
   the name a string (sanitised in the copy). Then **depth** (`legality.ts`, DESIGN.md 6.1): the
@@ -564,5 +566,5 @@ Tunable numbers are in `content/rules.json` under `run`, validated at load: floo
 node weights, the rows each type may use, per-floor minimums, tier rows, heal percent, reward
 rarity odds, starting gold, gold per fight kind, and the shop (cards per pool, rarity odds, prices,
 removal price and step, upgrade price), and `rivals` (`rows`: the Rival node rows and the rows a
-snapshot may come from; `minPerFloor`; `deckSize`: a legal snapshot's 1 to 40 cards; `health`: the
+snapshot may come from; `minPerFloor`; `deckSize`: a legal snapshot's 1 to 40 cards; `maxCopies`: the most copies of one card it may hold, 6; `health`: the
 rival's health by floor and row, `health[floor - 1][row - rows.from]`; a first draft, for tuning).

@@ -109,6 +109,11 @@ const base = (over: Partial<RivalSnapshot>): RivalSnapshot => ({
   name: 'x',
   ...over,
 });
+/** n cards from Kessa's and the neutral pool, cycling, so no card repeats more than the copy limit allows. */
+const varied = (n: number): string[] => {
+  const ids = defaultContent.cards.filter((c) => c.owner === 'kessa' || c.owner === 'neutral').map((c) => c.id);
+  return Array.from({ length: n }, (_, i) => ids[i % ids.length]!);
+};
 const reason = (s: unknown): string => {
   const r = validateRivalSnapshot(s);
   return r.ok ? 'LEGAL' : r.errors.join(' | ');
@@ -121,10 +126,10 @@ describe('decks no run could build are refused, with a reason', () => {
         const s = { characterId: 'kessa', floor: f, row: r, deck: Array(40).fill({ cardId: 'jab', durationDeltaMs: -900 }), bonus: { might: 21, thorns: 42, energy: 21 }, reloadMs: 1000, name: 'Nice deck' };
         expect(reason(s)).not.toBe('LEGAL');
         // Even with a deck size the depth allows.
-        expect(reason({ ...s, deck: Array(depthLimits('kessa', f, r).maxCards).fill('jab') })).toMatch(/Thorns|extra energy|Might/);
+        expect(reason({ ...s, deck: varied(depthLimits('kessa', f, r).maxCards) })).toMatch(/Thorns|extra energy|Might/);
       }
     }
-    expect(reason({ ...base({}), floor: 1, row: 4, deck: Array(40).fill('jab') })).toMatch(/it has 40 cards, but a run can have at most 13 by floor 1, row 4/);
+    expect(reason({ ...base({}), floor: 1, row: 4, deck: varied(40) })).toMatch(/it has 40 cards, but a run can have at most 13 by floor 1, row 4/);
   });
 
   it('a bonus one above what the depth allows', () => {
@@ -168,7 +173,7 @@ describe('decks no run could build are refused, with a reason', () => {
     const up = (n: number) => Array.from({ length: n }, () => ({ cardId: 'strike', upgraded: true as const }));
     expect(reason(base({ floor: 1, row: 4, deck: [...up(2), 'jab'] }))).toBe('LEGAL');
     expect(reason(base({ floor: 1, row: 4, deck: [...up(3), 'jab'] }))).toMatch(/3 of its cards are upgraded, but a run can have at most 2 upgraded cards by floor 1, row 4/);
-    expect(reason(base({ floor: 1, row: 4, deck: Array(14).fill('jab') }))).toMatch(/it has 14 cards, but a run can have at most 13/);
+    expect(reason(base({ floor: 1, row: 4, deck: varied(14) }))).toMatch(/it has 14 cards, but a run can have at most 13/);
   });
 
   it('duration changes: reachable amounts only, no more changed cards than events, a copy carries its original’s change', () => {
@@ -185,6 +190,25 @@ describe('decks no run could build are refused, with a reason', () => {
     expect(reason(base({ deck: [cut('strike'), cut('strike')] }))).toBe('LEGAL');
     expect(reason(base({ floor: 1, row: 4, deck: [cut('strike'), cut('strike')] }))).toBe('LEGAL'); // rows 2 and 3: the wheel, then the moulds
     expect(reason(base({ floor: 1, row: 4, deck: [cut('strike'), cut('strike'), cut('strike')] }))).toMatch(/3 of its cards have changed durations/);
+  });
+});
+
+describe('at most 6 copies of one card (rules.run.rivals.maxCopies)', () => {
+  const copies = (n: number, entry: RivalSnapshot['deck'][number] = 'strike') => base({ floor: 3, row: 8, deck: [...Array(n).fill(entry), 'parry'] });
+  it('accepts 6 copies and refuses 7, counting upgraded and duration-changed copies of the card alike', () => {
+    expect(defaultContent.rules.run.rivals.maxCopies).toBe(6);
+    expect(reason(copies(6))).toBe('LEGAL');
+    expect(reason(copies(7))).toBe('rival: it has 7 copies of Strike; a deck may have at most 6 copies of one card');
+    const mixed = base({ floor: 3, row: 8, deck: ['strike', 'strike', 'strike', 'strike', 'strike', { cardId: 'strike', upgraded: true }, { cardId: 'strike', durationDeltaMs: 500 }] });
+    expect(reason(mixed)).toBe('rival: it has 7 copies of Strike; a deck may have at most 6 copies of one card');
+  });
+  it('the whole bundled pool keeps to it', () => {
+    for (const s of defaultRivals) {
+      const n = new Map<string, number>();
+      for (const e of s.deck) n.set(typeof e === 'string' ? e : e.cardId, (n.get(typeof e === 'string' ? e : e.cardId) ?? 0) + 1);
+      expect(Math.max(...n.values())).toBeLessThanOrEqual(6);
+      expect(validateRivalSnapshot(s).ok).toBe(true);
+    }
   });
 });
 

@@ -522,6 +522,9 @@ describe('validation', () => {
     reject((c) => (c.rules.run.rivals.minPerFloor = -1), /minPerFloor/);
     reject((c) => (c.rules.run.rivals.deckSize = { min: 0, max: 40 }), /deckSize/);
     reject((c) => (c.rules.run.rivals.deckSize = { min: 1, max: 300 }), /deckSize/);
+    reject((c) => (c.rules.run.rivals.maxCopies = 0), /maxCopies/);
+    reject((c) => (c.rules.run.rivals.maxCopies = 2.5), /maxCopies/);
+    reject((c) => delete (c.rules.run.rivals as { maxCopies?: number }).maxCopies, /maxCopies/);
     reject((c) => c.rules.run.rivals.health.pop(), /rivals.health: expected one list of health values per floor/);
     reject((c) => c.rules.run.rivals.health[1].pop(), /rivals.health\[1\]: expected 5 health value/);
     reject((c) => (c.rules.run.rivals.health[0][0] = 0), /rivals.health\[0\]/);

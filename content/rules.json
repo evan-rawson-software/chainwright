@@ -63,6 +63,7 @@
       "rows": { "from": 4, "to": 8 },
       "minPerFloor": 1,
       "deckSize": { "min": 1, "max": 40 },
+      "maxCopies": 6,
       "health": [
         [13, 13, 12, 12, 12],
         [17, 18, 18, 19, 19],
