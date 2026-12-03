@@ -123,7 +123,9 @@ describe('describeNode', () => {
     expect(describeNode(twice, shop, WEAK).text).toContain(`card removal for ${s.removalPrice + 2 * s.removalPriceStep} gold`);
     const allUp: RunState = { ...run, deck: [{ cardId: 'strike', upgraded: true }] };
     expect(describeNode(allUp, shop, WEAK).text).not.toContain('upgrade for');
-    expect(describeNode(allUp, shop, WEAK).text).toContain('already upgraded');
+    expect(describeNode(allUp, shop, WEAK).text).toBe(
+      `Five cards for sale and card removal for ${removalPrice(allUp, WEAK)} gold. Every card in your deck is already upgraded. You have 123 gold.`,
+    );
   });
 });
 

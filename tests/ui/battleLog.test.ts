@@ -202,7 +202,7 @@ describe('forecast notes', () => {
     const n = forecastNotes(d.map((id) => getCard(id)), forecastPass(d));
     // The amount is the forecast's (Wind-Up: energy equal to the next card's cost).
     expect(n[0]).toMatchObject({ value: { label: 'Next costs 3: adds 3 energy', ok: true, detail: 'The next card, Avalanche, costs 3. That adds 3 energy.' }, why: null });
-    expect(n[0]!.value!.marker).toBe('Next 3: +3 energy');
+    expect(n[0]!.value!.marker).toBe('Adds 3 energy');
     // Positional notes with nothing to compute keep their label on the tile.
     expect(n[6]!.value!.marker).toBe('No next card');
     expect(n[2]!.value).toMatchObject({ label: 'Next costs All', ok: false });
@@ -263,6 +263,8 @@ describe('forecast notes', () => {
     expect(tn.value!.detail).toMatch(/On the first pass it reads 0 Thorns, which adds 0 damage, for 5 damage in all\.$/);
     const b = forecastNotes([getCard('barbed-retort')], forecastPass(['barbed-retort'], { bonus: { thorns: 2 } }), undefined, { bonus: { thorns: 2 } });
     expect(b[0]!.value).toMatchObject({ label: 'Reads your Thorns: adds 4 damage', ok: true });
+    expect(b[0]!.value!.marker).toBe('Adds 4 damage');
+    expect(tn.value!.marker).toBe('Reads your Thorns');
     expect(n[1]!.fizzle).not.toBeNull();
     expect(n[2]!.value).toMatchObject({ label: '2 cards before: adds 2 damage', ok: true });
     // A failed Link's reason wins over a value note.
@@ -275,7 +277,7 @@ describe('forecast notes', () => {
     const d = ['jab', 'cumulative-dose', 'jab', 'cumulative-dose'];
     const f = forecastPass(d);
     const n = forecastNotes(d.map((id) => getCard(id)), f);
-    expect(n[1]).toMatchObject({ value: { label: '1 card before: adds 0 Poison', ok: false, marker: '1 before: +0 Poison' } });
+    expect(n[1]).toMatchObject({ value: { label: '1 card before: adds 0 Poison', ok: false, marker: 'Adds 0 Poison' } });
     expect(n[1]!.why).toBe('It counts the 1 card ahead of it, which is too few to add anything yet: move it later in the deck.');
     expect(n[3]).toMatchObject({ value: { label: '3 cards before: adds 1 Poison', ok: true }, why: null });
     expect(n[3]!.value!.detail).toBe('It counts the 3 cards ahead of it in your deck. That adds 1 Poison, for 2 Poison in all.');

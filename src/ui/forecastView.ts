@@ -21,7 +21,7 @@ export interface SlotNote {
    * own amounts (ForecastCard.effects). `ok` is false when the reading adds nothing where the card
    * stands (a likely mistake; `why` says so). An Echo gets one when the card it repeats reads its
    * place, which an Echo counts from its own position. `marker` is the short form for the card's
-   * tile ("1 before: +0 Poison"); `label` the full one ("1 card before: adds 0 Poison").
+   * tile ("Adds 0 Poison"); `label` the full one ("1 card before: adds 0 Poison").
    */
   value: { label: string; ok: boolean; detail: string; marker: string } | null;
   /** One or two plain sentences explaining a problem, or null when there is none. */
@@ -87,8 +87,8 @@ function valueNote(
   const pre = echoOf ? `It repeats ${echoOf} from its own place. ` : '';
   const off = (label: string, why: string, marker = label) => ({ value: { label, ok: false, detail: pre + why, marker }, why: pre + why });
   const on = (label: string, detail: string, marker = label) => ({ value: { label, ok: true, detail: pre + detail, marker }, why: null });
-  /** "+2 Poison": what the source adds, short, for a tile. */
-  const plus = (e: ForecastEffect): string => `+${amountWords(e.op, e.source!.adds, e.hits)}`;
+  /** "Adds 2 Poison": what the source adds, short enough for a tile (the label has the reading). */
+  const plus = (e: ForecastEffect): string => `Adds ${amountWords(e.op, e.source!.adds, e.hits)}`;
   const effectOf = (ref: ValueRef): ForecastEffect | undefined => effects.find((e) => e.source?.ref === ref);
   /** " That adds 4 Block, for 6 Block in all." when the forecast has the effect. */
   const result = (e: ForecastEffect | undefined): string => (e ? ` That ${addsWords(e)}${inAll(e)}.` : '');
@@ -102,11 +102,11 @@ function valueNote(
       return off(
         `Next costs ${next.cost}: ${addsWords(e)}`,
         `The next card, ${next.name}, costs ${next.cost}, which is too little to add anything.`,
-        `Next ${next.cost}: ${plus(e)}`,
+        plus(e),
       );
     }
     return e
-      ? on(`Next costs ${next.cost}: ${addsWords(e)}`, `The next card, ${next.name}, costs ${next.cost}.${result(e)}`, `Next ${next.cost}: ${plus(e)}`)
+      ? on(`Next costs ${next.cost}: ${addsWords(e)}`, `The next card, ${next.name}, costs ${next.cost}.${result(e)}`, plus(e))
       : on(`Next costs ${next.cost}`, `The next card, ${next.name}, costs ${next.cost}.`);
   }
   if (refs.includes('cardsBefore')) {
@@ -117,11 +117,11 @@ function valueNote(
       return off(
         `${before}: ${addsWords(e)}`,
         `It counts the ${plural(slot, 'card')} ahead of it, which is too few to add anything yet: move it later in the deck.`,
-        `${slot} before: ${plus(e)}`,
+        plus(e),
       );
     }
     return e
-      ? on(`${before}: ${addsWords(e)}`, `It counts the ${plural(slot, 'card')} ahead of it in your deck.${result(e)}`, `${slot} before: ${plus(e)}`)
+      ? on(`${before}: ${addsWords(e)}`, `It counts the ${plural(slot, 'card')} ahead of it in your deck.${result(e)}`, plus(e))
       : on(before, `It counts the ${plural(slot, 'card')} ahead of it in your deck.`);
   }
   if (refs.includes('reloads')) {
@@ -144,7 +144,7 @@ function valueNote(
       shown ? `Reads your Thorns: ${addsWords(shown)}` : 'Reads your Thorns',
       'It adds your Thorns as it plays, so it grows with every Thorns you gain before it, this pass and earlier ones.' +
         (e ? ` On the first pass it reads ${e.source!.read} Thorns, which ${addsWords(e)}${inAll(e)}.` : ''),
-      shown ? `Thorns: ${plus(shown)}` : 'Reads your Thorns',
+      shown ? plus(shown) : 'Reads your Thorns',
     );
   }
   return { value: null, why: null };

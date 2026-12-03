@@ -274,12 +274,20 @@ side's full `SideSnapshot` right after it), so a log line or a floating number n
 that card was upgraded or had a duration change: show `resolveCard(playedEntry(event)).name`. Several events share one millisecond; they are already in
 resolution order.
 
+Neither side has priority at one millisecond (DESIGN.md 2.5): every enemy-targeted amount (Poison,
+energy drain, Block removal) of both sides is computed from the state after both sides' self
+effects before any is applied, and every hit from the state after those, so Miasmic Veil reads the
+same Block whether or not the enemy's Shove is listed first. Within a millisecond side `a`'s events
+come before side `b`'s, but the state they reach does not depend on that order: when both sides
+attack, each side's log shows the hits it takes before the Thorns damage it takes. Fighting
+`(x, y)` and `(y, x)` gives the same fight with the sides swapped (`tests/sim/symmetry.test.ts`).
+
 ## Other exports
 
 - Types: `CardDef`, `CardUpgrade`, `CardInstance`, `DeckEntry`, `ResolvedCard`, `CardRef`,
   `Combatant`, `CombatantExtras`, `CharacterDef`, `EnemyDef`, `BattleInput`, `BattleResult`,
   `BattleEvent`, `PlayRecord`, `ReloadWindow`, `SideSnapshot`, `BattleView`, `SideView`,
-  `PassForecast`, …
+  `PassForecast`, `ForecastCard`, `ForecastEffect`, …
 - `opsFor(card, conditionMet)`: the ops a card applies (for tooltips that want structured data).
 - `ContentError` (thrown by `loadContent`/`getCard` with an `errors: string[]` list).
 - `bonusErrors(bonus, path)`: validation messages for a starting bonus (empty when valid).

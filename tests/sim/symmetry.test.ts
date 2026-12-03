@@ -75,7 +75,7 @@ describe('neither side has priority at one millisecond (2.5)', () => {
     expectMirror(ab, ba);
   });
 
-  it('random decks from all 108 cards, with upgrades, bonuses and equal reloads, mirror event for event', () => {
+  it('random decks from all 108 cards, with upgrades, duration changes, bonuses and equal reloads, mirror event for event', () => {
     const ids = defaultContent.cards.map((c) => c.id);
     expect(ids.length).toBe(108);
     const rng = createRng(20261203, 7);
@@ -83,7 +83,10 @@ describe('neither side has priority at one millisecond (2.5)', () => {
       const n = 3 + nextInt(rng, 6);
       return Array.from({ length: n }, () => {
         const cardId = ids[nextInt(rng, ids.length)]!;
-        return nextInt(rng, 3) === 0 ? { cardId, upgraded: true } : cardId;
+        const roll = nextInt(rng, 4);
+        if (roll === 0) return { cardId, upgraded: true };
+        if (roll === 1) return { cardId, durationDeltaMs: 100 * (nextInt(rng, 7) - 3) };
+        return cardId;
       });
     };
     const bonus = (): StartingBonus => ({
@@ -103,5 +106,30 @@ describe('neither side has priority at one millisecond (2.5)', () => {
     }
     // The pairs exercise most of the pool.
     expect(seen.size).toBeGreaterThan(90);
+  });
+
+  it('every card against every card at the same millisecond, base and upgraded, mirrors event for event', () => {
+    // Random decks rarely line up two particular cards at one millisecond (Miasmic Veil against
+    // Shove is one pair in 400 above), so pair every card instance with every other: single-card
+    // decks start together at 0, with bonuses so Block, Thorns, Might and energy reads are not 0.
+    // A 3-second fight is enough to cover the first plays and a pulse.
+    const short = { ...defaultContent, rules: { ...defaultContent.rules, safetyStopMs: 3000 } };
+    const instances: DeckEntry[] = defaultContent.cards.flatMap((c) => [c.id, { cardId: c.id, upgraded: true }]);
+    const bonus: StartingBonus = { block: 12, might: 1, thorns: 2, energy: 3 };
+    const key = (r: BattleResult, flip: boolean): string =>
+      [...bySideAndMs(flip ? r.events.map(mirrored) : r.events)].map(([k, list]) => `${k}=${JSON.stringify(list)}`).sort().join('\n');
+    let pairs = 0;
+    for (let i = 0; i < instances.length; i++) {
+      for (let j = i + 1; j < instances.length; j++) {
+        const x: Combatant = { deck: [instances[i]!], health: 60, maxHealth: 60, bonus };
+        const y: Combatant = { deck: [instances[j]!], health: 60, maxHealth: 60, bonus };
+        const ab = simulateBattle({ seed: 1, a: x, b: y }, short);
+        const ba = simulateBattle({ seed: 1, a: y, b: x }, short);
+        // A cheap comparison first; the full one on a mismatch, for a readable diff.
+        if (ba.winner !== swapWinner(ab.winner) || key(ba, false) !== key(ab, true)) expectMirror(ab, ba);
+        pairs++;
+      }
+    }
+    expect(pairs).toBe((216 * 215) / 2);
   });
 });
