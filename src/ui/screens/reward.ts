@@ -33,7 +33,7 @@ export function renderReward(root: HTMLElement, app: App): void {
     done(app.act({ type: 'skipReward' }));
   };
 
-  const kind = atBoss ? 'The boss drops three rare cards.' : node.type === 'elite' ? 'Elites offer rarer cards.' : '';
+  const kind = atBoss ? 'The boss drops three rare cards.' : node.type === 'elite' ? 'Elites offer rarer cards.' : node.type === 'rival' ? 'Rivals offer rarer cards, as elites do.' : '';
   root.append(
     app.header(`Reward · ${floors > 1 ? `Floor ${run.floor}, ` : ''}${atBoss ? 'the boss' : `row ${node.row}`}`.replace('· the', '· The'), null, h('span', { class: 'muted small hint', text: 'Take one card, or skip.' })),
     runBar(app),

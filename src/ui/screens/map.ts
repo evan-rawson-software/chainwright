@@ -92,7 +92,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
   const legend = h(
     'ul',
     { class: 'legend', attrs: { 'aria-label': 'Node types' } },
-    ...(['combat', 'elite', 'rest', 'event', 'shop', 'boss'] as const).map((t) =>
+    ...(['combat', 'elite', 'rival', 'rest', 'event', 'shop', 'boss'] as const).map((t) =>
       h('li', { class: 'legend__item' }, h('span', { class: `legend__dot mapnode--${t}`, attrs: { 'aria-hidden': 'true' } }), t === 'rest' ? 'Rest site' : nodeTypeWord(t)),
     ),
   );

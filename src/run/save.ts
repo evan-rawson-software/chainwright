@@ -1,31 +1,34 @@
 // Saving and loading a run as versioned plain JSON. The save is an action log: the seed, the
-// character and the actions applied since createRun. Loading replays the actions through
-// applyAction, so a loaded state is one the rules can reach by construction. The run module never
+// character, the rivals the run was given (inputs, like the seed) and the actions applied since
+// createRun. Loading replays the actions through applyAction, so a loaded state is one the rules can reach by construction. The run module never
 // touches storage; the UI stores the string (e.g. in localStorage) and hands it back.
 // A short hash of the resulting state is stored too, so a save made with other game content (a
 // different map, offers or fight results from the same actions) is rejected instead of changing.
 
 import { defaultContent, type CharacterId, type Content } from '../sim';
-import { applyAction, createRun, RunError } from './run';
-import type { RunAction, RunActionType, RunState } from './types';
+import { applyAction, createRunWithSlots, RunError } from './run';
+import type { RivalSlot, RunAction, RunActionType, RunState } from './types';
 
 export const RUN_SAVE_FORMAT = 'chainwright-run';
 /**
  * Bump when the save changes shape; older saves are then rejected (or migrated here).
  * 4: Part B (the buyUpgrade action, shops' upgradeBought, and the 108-card pool, which changes
  * what a version-3 save's draft picks would take).
+ * 5: Stage 4 Part A (Rival nodes change every map; the save carries the run's rivals).
  */
-export const RUN_SAVE_VERSION = 4;
+export const RUN_SAVE_VERSION = 5;
 /** The most actions a save may hold (a whole run takes about a hundred). */
 export const MAX_SAVE_ACTIONS = 2000;
-/** The longest save text read (a whole run is a few kilobytes). */
-export const MAX_SAVE_LENGTH = 200_000;
+/** The longest save text read (a whole run is a few kilobytes, its rivals a few more). */
+export const MAX_SAVE_LENGTH = 300_000;
 
 export interface RunSave {
   format: typeof RUN_SAVE_FORMAT;
   version: number;
   seed: number;
   characterId: CharacterId;
+  /** Every Rival node's opponent, chosen at run start (RunState.rivals). */
+  rivals: RivalSlot[];
   actions: RunAction[];
   /** Hash of the state the actions lead to (stateCheck): the replay must give the same state. */
   check: string;
@@ -36,20 +39,21 @@ function stateCheck(s: RunState): string {
   const text = JSON.stringify([
     s.seed, s.characterId, s.maxHealth, s.health, s.gold, s.bonus, s.reloadMs, s.deck, s.phase, s.floor, s.map,
     s.bossId, s.bossIds, s.draftOffers, s.path, s.history, s.reward, s.shop, s.event, s.seenEvents,
-    s.removalsBought, s.outcome,
+    s.removalsBought, s.outcome, s.rivals,
   ]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-/** The run as a JSON string: { format, version, seed, characterId, actions, check }. */
+/** The run as a JSON string: { format, version, seed, characterId, rivals, actions, check }. */
 export function serializeRun(state: RunState): string {
   const save: RunSave = {
     format: RUN_SAVE_FORMAT,
     version: RUN_SAVE_VERSION,
     seed: state.seed,
     characterId: state.characterId,
+    rivals: state.rivals,
     actions: state.actions,
     check: stateCheck(state),
   };
@@ -83,7 +87,7 @@ function check(cond: boolean, message: string): asserts cond {
   if (!cond) throw new Corrupt(message);
 }
 
-const SAVE_KEYS = ['format', 'version', 'seed', 'characterId', 'actions', 'check'];
+const SAVE_KEYS = ['format', 'version', 'seed', 'characterId', 'rivals', 'actions', 'check'];
 
 /** The fields each action type has besides `type`, and what each must be. */
 const ACTION_FIELDS: Record<RunActionType, Record<string, (v: unknown) => boolean>> = {
@@ -157,7 +161,14 @@ export function deserializeRun(
     check(Array.isArray(raw.actions), 'Saved run has no action list.');
     check(raw.actions.length <= MAX_SAVE_ACTIONS, 'Saved run has too many actions.');
 
-    let state = createRun(raw.seed, raw.characterId as CharacterId, content);
+    let state: RunState;
+    try {
+      // The rivals are checked strictly: one per Rival node of the run's maps, each a legal snapshot.
+      state = createRunWithSlots(raw.seed, raw.characterId as CharacterId, raw.rivals, content);
+    } catch (e) {
+      if (e instanceof RunError) throw new Corrupt(`Saved run has invalid rivals (${e.message}).`);
+      throw e;
+    }
     (raw.actions as unknown[]).forEach((a, i) => {
       const action = readAction(a, i + 1);
       try {

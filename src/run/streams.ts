@@ -20,6 +20,8 @@ export const RUN_STREAM = {
   eventRandom: 7_000_000,
   /** Chance outcomes: base + nodeKey * 8 + n for the event's nth chance (its own stream, so the odds are fixed by seed and node). */
   eventChance: 10_000_000,
+  /** Which snapshot a Rival node is given at run start (per node: base + nodeKey). */
+  rival: 20_000_000,
 } as const;
 
 /** Map and boss streams of floor f are RUN_STREAM.map / .boss + FLOOR_STREAM_STEP * (f - 1). */

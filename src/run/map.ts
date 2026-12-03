@@ -1,4 +1,5 @@
-// Seeded map generation for one floor (DESIGN.md 5.1 "Map" for the shape, 5.2 "Map" for the types).
+// Seeded map generation for one floor (DESIGN.md 5.1 "Map" for the shape, 5.2 "Map" and 6.1
+// "Rival nodes" for the types).
 //
 // Shape: rows of 2..4 nodes in up to 4 lanes. Between two rows the connections form a monotone
 // "staircase": walking both rows left to right, each step connects the current pair and then
@@ -79,6 +80,7 @@ const WEIGHTED: { type: Exclude<NodeType, 'boss'>; rows: (r: Content['rules']['r
   { type: 'elite', rows: (r) => r.eliteRows, apart: true },
   { type: 'rest', rows: (r) => r.restRows, apart: true },
   { type: 'shop', rows: (r) => r.shopRows, apart: true },
+  { type: 'rival', rows: (r) => r.rivals.rows, apart: true },
 ];
 
 function tryGenerate(rng: Rng, floor: number, content: Content): RunMap | null {
@@ -115,8 +117,9 @@ function tryGenerate(rng: Rng, floor: number, content: Content): RunMap | null {
   for (const n of grid[rows - 1]!) n.next.push(BOSS_NODE_ID);
 
   // Types. Row 1 combat, last row rest sites; others weighted, subject to the placement rules.
-  // Rows are typed bottom-up, so checking parents is enough to keep elites, rest sites and shops apart.
-  const count = { combat: 0, event: 0, elite: 0, rest: 0, shop: 0 };
+  // Rows are typed bottom-up, so checking parents is enough to keep elites, rest sites, shops and
+  // Rival nodes apart.
+  const count = { combat: 0, event: 0, elite: 0, rest: 0, shop: 0, rival: 0 };
   for (let row = 2; row <= rows; row++) {
     for (const node of grid[row - 1]!) {
       if (row === rows) {
@@ -138,7 +141,15 @@ function tryGenerate(rng: Rng, floor: number, content: Content): RunMap | null {
       count[type]++;
     }
   }
-  if (count.elite < r.minElites || count.rest < r.minRests || count.event < r.minEvents || count.shop < r.minShops) return null;
+  if (
+    count.elite < r.minElites ||
+    count.rest < r.minRests ||
+    count.event < r.minEvents ||
+    count.shop < r.minShops ||
+    count.rival < r.rivals.minPerFloor
+  ) {
+    return null;
+  }
 
   const boss: MapNode = { id: BOSS_NODE_ID, floor, row: rows + 1, lane: null, type: 'boss', next: [] };
   return { floor, rows, lanes: r.lanes, nodes: [...grid.flat(), boss], bossNodeId: BOSS_NODE_ID };
@@ -162,3 +173,40 @@ export function generateMap(seed: number, content: Content = defaultContent, flo
 export function findNode(map: RunMap, id: string): MapNode | undefined {
   return map.nodes.find((n) => n.id === id);
 }
+
+/** What a node type is, for screens: a label for the node, a noun for sentences and a description. */
+export interface NodeTypeInfo {
+  type: NodeType;
+  /** The word on the map ("Rival"). */
+  label: string;
+  /** The type in a sentence ("rival fight"). */
+  noun: string;
+  /** What the node holds, without naming its opponent, event or stock (none is shown before it is entered). */
+  description: string;
+  /** Whether entering the node leads to a fight (always, for the fight node types). */
+  fight: boolean;
+}
+
+/** Every node type's words (DESIGN.md 5.2, 6.1). */
+export const NODE_TYPE_INFO: Readonly<Record<NodeType, NodeTypeInfo>> = {
+  combat: { type: 'combat', label: 'Fight', noun: 'fight', description: 'A normal fight. You find out who you face when it starts.', fight: true },
+  elite: {
+    type: 'elite',
+    label: 'Elite',
+    noun: 'elite fight',
+    description: 'A tougher enemy, which may start with a bonus. Its reward offers rarer cards.',
+    fight: true,
+  },
+  rival: {
+    type: 'rival',
+    label: 'Rival',
+    noun: 'rival fight',
+    description:
+      "Another player's deck, recorded at this depth of their run, with their bonuses and reload. You find out whose when the fight starts. Its reward is an elite's.",
+    fight: true,
+  },
+  rest: { type: 'rest', label: 'Rest', noun: 'rest site', description: 'Heal, or upgrade one card.', fight: false },
+  event: { type: 'event', label: 'Event', noun: 'event', description: 'A short scene with a choice to make.', fight: false },
+  shop: { type: 'shop', label: 'Shop', noun: 'shop', description: 'Cards, a card upgrade and card removal for gold.', fight: false },
+  boss: { type: 'boss', label: 'Boss', noun: 'boss', description: "The floor's boss.", fight: true },
+};

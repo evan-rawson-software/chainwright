@@ -105,6 +105,7 @@ export function mountFight(root: HTMLElement, name: string): void {
     nodeType: 'combat',
     eventId: null,
     enemyId: ENEMY_ID,
+    rival: null,
     enemyBonus: null,
     deck: s.deck,
     bonus: s.bonus ?? {},

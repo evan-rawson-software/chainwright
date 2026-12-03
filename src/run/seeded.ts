@@ -67,6 +67,7 @@ function drawEnemy(
 /**
  * The enemy a fight node holds: the boss for the boss node; otherwise drawn from the node's floor
  * and pool (elites, or the row's tier) excluding the previous fight's enemy, from the seed and the node.
+ * A Rival node draws an elite this way; it is used only when the node has no snapshot (DESIGN.md 6.1).
  */
 export function chooseEnemy(
   seed: number,
@@ -76,6 +77,7 @@ export function chooseEnemy(
   content: Content = defaultContent,
 ): EnemyDef {
   if (node.type === 'boss') return getEnemy(bossId, content);
+  if (node.type === 'rival') return drawEnemy(seed, node, 'elite', previousEnemyId, content);
   if (node.type !== 'combat' && node.type !== 'elite') {
     throw new RunError('chooseEnemy', `node ${node.id} is not a fight node (${node.type})`);
   }
@@ -93,9 +95,14 @@ export function chooseEventEnemy(
   return drawEnemy(seed, node, kind === 'normal' ? 'combat' : 'elite', previousEnemyId, content);
 }
 
-/** The fight kind of a fight node, or null for other nodes. */
+/** The fight kind of a fight node, or null for other nodes (a Rival node's is "rival"; its fallback elite fights as "elite"). */
 export function fightKindOf(node: MapNode): FightNodeType | null {
-  return node.type === 'combat' || node.type === 'elite' || node.type === 'boss' ? node.type : null;
+  return node.type === 'combat' || node.type === 'elite' || node.type === 'rival' || node.type === 'boss' ? node.type : null;
+}
+
+/** The kind whose reward and gold a fight kind pays: a rival pays an elite's (DESIGN.md 6.1). */
+export function rewardKindOf(kind: FightNodeType): 'combat' | 'elite' | 'boss' {
+  return kind === 'rival' ? 'elite' : kind;
 }
 
 /** The card reward offered after winning a fight of a kind at a node: fixed by the seed and the node. */
@@ -106,7 +113,7 @@ export function rewardOfferForKind(
   kind: FightNodeType,
   content: Content = defaultContent,
 ): string[] {
-  const weights = content.rules.run.rewardRarityWeights[kind];
+  const weights = content.rules.run.rewardRarityWeights[rewardKindOf(kind)];
   return generateOfferWith(createRng(seed, RUN_STREAM.reward + nodeKey(node)), characterId, weights, content);
 }
 
@@ -129,7 +136,7 @@ export function battleSeedFor(seed: number, node: MapNode): number {
 
 /** The gold a won fight of a kind at a node pays (rules.run.gold), fixed by the seed and the node. */
 export function fightGoldFor(seed: number, node: MapNode, kind: FightNodeType, content: Content = defaultContent): number {
-  const { min, max } = content.rules.run.gold[kind];
+  const { min, max } = content.rules.run.gold[rewardKindOf(kind)];
   return min + nextInt(createRng(seed, RUN_STREAM.gold + nodeKey(node)), max - min + 1);
 }
 

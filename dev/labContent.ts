@@ -139,7 +139,7 @@ export function labContent(): RunContent {
     run: {
       ...base.run,
       startingGold: 300,
-      nodeWeights: { combat: 10, event: 40, elite: 5, rest: 15, shop: 30 },
+      nodeWeights: { combat: 10, event: 40, elite: 5, rest: 15, shop: 30, rival: 5 },
     },
   };
   // Each enemy's deck holds an upgraded card (DESIGN.md 5.1), shown with its plus sign after a fight.

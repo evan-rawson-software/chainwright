@@ -4,18 +4,21 @@
 import {
   defaultContent,
   enemyCombatant,
+  getCharacter,
   getEnemy,
   simulateBattle,
   stateAt,
   type BattleResult,
+  type CharacterId,
   type CombatantExtras,
+  type Combatant,
   type Content,
   type DeckEntry,
   type EnemyDef,
   type StartingBonus,
 } from '../sim';
 import { battleSeedFor } from './seeded';
-import type { FightNodeType, FightRecord, MapNode, RunState } from './types';
+import type { FightNodeType, FightRecord, MapNode, RivalFight, RivalSource, RunState } from './types';
 
 const BONUS_KEYS = ['block', 'might', 'thorns', 'energy'] as const;
 
@@ -50,18 +53,29 @@ export function playerExtras(state: RunState, content: Content = defaultContent)
   return extrasOf(state.bonus, state.reloadMs, content);
 }
 
+/** The opponent's side of a battle: a scripted enemy (with any extra bonus from an event), or a rival. */
+type Opponent = { enemy: EnemyDef; enemyBonus: StartingBonus | null } | { rival: RivalFight };
+
+function opponentCombatant(o: Opponent, content: Content): Combatant {
+  if ('rival' in o) {
+    const { snapshot, health } = o.rival;
+    return { deck: [...snapshot.deck], health, maxHealth: health, ...extrasOf(snapshot.bonus, snapshot.reloadMs, content) };
+  }
+  const b = enemyCombatant(o.enemy);
+  if (o.enemyBonus && !isEmptyBonus(o.enemyBonus)) b.bonus = addBonus(o.enemy.bonus, o.enemyBonus, content);
+  return b;
+}
+
 function simulate(
   deck: readonly DeckEntry[],
   health: number,
   maxHealth: number,
   extras: CombatantExtras,
-  enemy: EnemyDef,
-  enemyBonus: StartingBonus | null,
+  opponent: Opponent,
   battleSeed: number,
   content: Content,
 ): BattleResult {
-  const b = enemyCombatant(enemy);
-  if (enemyBonus && !isEmptyBonus(enemyBonus)) b.bonus = addBonus(enemy.bonus, enemyBonus, content);
+  const b = opponentCombatant(opponent, content);
   return simulateBattle({ seed: battleSeed, a: { deck: [...deck], health, maxHealth, ...extras }, b }, content);
 }
 
@@ -80,8 +94,7 @@ export function battleOf(record: FightRecord, content: Content = defaultContent)
     record.healthBefore,
     record.maxHealth,
     extrasOf(record.bonus, record.reloadMs, content),
-    getEnemy(record.enemyId, content),
-    record.enemyBonus,
+    record.rival ? { rival: record.rival } : { enemy: getEnemy(record.enemyId, content), enemyBonus: record.enemyBonus },
     record.battleSeed,
     content,
   );
@@ -89,9 +102,15 @@ export function battleOf(record: FightRecord, content: Content = defaultContent)
   return r;
 }
 
+/** The prefix of a rival fight's enemyId ("rival:kessa"); never a content id (ids are kebab-case). */
+export const RIVAL_ENEMY_PREFIX = 'rival:';
+
 export interface FightSetup {
   kind: FightNodeType;
-  enemy: EnemyDef;
+  /** The scripted enemy, or null for a rival fight. */
+  enemy: EnemyDef | null;
+  /** The rival (kind "rival"), else null. */
+  rival: RivalFight | null;
   enemyBonus: StartingBonus | null;
   eventId: string | null;
   gold: number;
@@ -102,7 +121,8 @@ export interface FightSetup {
 export function recordFight(state: RunState, node: MapNode, setup: FightSetup, content: Content): FightRecord {
   const battleSeed = battleSeedFor(state.seed, node);
   const enemyBonus = setup.enemyBonus && !isEmptyBonus(setup.enemyBonus) ? addBonus(setup.enemyBonus, null, content) : null;
-  const result = simulate(state.deck, state.health, state.maxHealth, playerExtras(state, content), setup.enemy, enemyBonus, battleSeed, content);
+  const opponent: Opponent = setup.rival ? { rival: setup.rival } : { enemy: setup.enemy!, enemyBonus };
+  const result = simulate(state.deck, state.health, state.maxHealth, playerExtras(state, content), opponent, battleSeed, content);
   const finalHealth = stateAt(result, result.endMs, content).a.health;
   const record: FightRecord = {
     floor: state.floor,
@@ -110,8 +130,9 @@ export function recordFight(state: RunState, node: MapNode, setup: FightSetup, c
     row: node.row,
     nodeType: setup.kind,
     eventId: setup.eventId,
-    enemyId: setup.enemy.id,
-    enemyBonus,
+    enemyId: setup.rival ? `${RIVAL_ENEMY_PREFIX}${setup.rival.snapshot.characterId}` : setup.enemy!.id,
+    rival: setup.rival,
+    enemyBonus: setup.rival ? null : enemyBonus,
     deck: [...state.deck],
     bonus: { ...state.bonus },
     reloadMs: state.reloadMs,
@@ -128,4 +149,100 @@ export function recordFight(state: RunState, node: MapNode, setup: FightSetup, c
   };
   battleCache.set(record, result);
   return record;
+}
+
+// ---------------------------------------------------------------------------
+// The opponent, for screens (DESIGN.md 6.1: nothing about it is shown before the fight starts)
+// ---------------------------------------------------------------------------
+
+/** A rival as screens show it once its fight has started. */
+export interface RivalView {
+  /** The display name (plain text, at most 20 characters). */
+  name: string;
+  characterId: CharacterId;
+  /** "Kessa" and "the Duelist". */
+  characterName: string;
+  characterTitle: string;
+  /** Where the deck was recorded in its own run. */
+  recordedFloor: number;
+  recordedRow: number;
+  /** The rival's deck in play order. */
+  deck: DeckEntry[];
+  /** The rival's permanent starting bonus ({} = none) and reload, as recorded. */
+  bonus: StartingBonus;
+  reloadMs: number;
+  /** The rival's health in this fight (from the rules, by the node's floor and row). */
+  health: number;
+  /** "collected" (from a run link) or "bundled". */
+  source: RivalSource;
+}
+
+/** The rival of a recorded rival fight, or null for any other fight. */
+export function rivalOfFight(record: FightRecord, content: Content = defaultContent): RivalView | null {
+  const r = record.rival;
+  if (!r) return null;
+  const ch = getCharacter(r.snapshot.characterId, content);
+  return {
+    name: r.snapshot.name,
+    characterId: r.snapshot.characterId,
+    characterName: ch.name,
+    characterTitle: ch.title,
+    recordedFloor: r.snapshot.floor,
+    recordedRow: r.snapshot.row,
+    deck: [...r.snapshot.deck],
+    bonus: { ...r.snapshot.bonus },
+    reloadMs: r.snapshot.reloadMs,
+    health: r.health,
+    source: r.source,
+  };
+}
+
+/** Whoever the player fought in a recorded fight: a scripted enemy or a rival, in one shape. */
+export interface FightOpponent {
+  kind: 'enemy' | 'rival';
+  /** The enemy's name, or the rival's display name. */
+  name: string;
+  /** An enemy's plan; for a rival, its character and where the deck was recorded. */
+  plan: string;
+  /** Starting (and maximum) health in this fight. */
+  health: number;
+  /** The deck it fought with, in order. */
+  deck: DeckEntry[];
+  /** Its starting bonus in this fight (an enemy's own plus any an event gave it; a rival's recorded one). */
+  bonus: StartingBonus;
+  reloadMs: number;
+  /** Set for a scripted enemy. */
+  enemy: EnemyDef | null;
+  /** Set for a rival. */
+  rival: RivalView | null;
+}
+
+/** The opponent of a recorded fight (use this instead of getEnemy(record.enemyId), which fails for a rival). */
+export function fightOpponent(record: FightRecord, content: Content = defaultContent): FightOpponent {
+  const rival = rivalOfFight(record, content);
+  if (rival) {
+    return {
+      kind: 'rival',
+      name: rival.name,
+      plan: `A rival: ${rival.characterName}, ${rival.characterTitle}, with a deck recorded on floor ${rival.recordedFloor}, row ${rival.recordedRow} of another run.`,
+      health: rival.health,
+      deck: [...rival.deck],
+      bonus: { ...rival.bonus },
+      reloadMs: rival.reloadMs,
+      enemy: null,
+      rival,
+    };
+  }
+  const enemy = getEnemy(record.enemyId, content);
+  return {
+    kind: 'enemy',
+    name: enemy.name,
+    plan: enemy.plan,
+    health: enemy.health,
+    deck: [...enemy.deck],
+    bonus: addBonus(enemy.bonus, record.enemyBonus, content),
+    reloadMs: content.rules.reloadMs,
+    enemy,
+    rival: null,
+  };
 }

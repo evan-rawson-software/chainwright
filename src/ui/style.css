@@ -1695,6 +1695,12 @@ a {
   --n-edge: #f2994a;
   --n-text: #f6b273;
 }
+/* Rival nodes (Stage 4 Part A placeholder colours). */
+.mapnode--rival {
+  --n-bg: #331b2c;
+  --n-edge: #f27ac4;
+  --n-text: #f8b5dd;
+}
 .mapnode--rest {
   --n-bg: #17332e;
   --n-edge: #6fdcc0;

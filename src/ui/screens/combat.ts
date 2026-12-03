@@ -1,9 +1,8 @@
 // Combat: run the battle once, then replay it with a requestAnimationFrame clock and stateAt.
 
-import { battleOf } from '../../run';
+import { battleOf, fightOpponent } from '../../run';
 import {
   getCharacter,
-  getEnemy,
   playedEntry,
   reloadMsOf,
   resolveCard,
@@ -307,7 +306,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   // The live fight is the run's current one; a replay may also be an event's fight the run has
   // already moved on from (shownFight).
   const record = shownFight(run)!;
-  const enemy = getEnemy(record.enemyId, content);
+  const enemy = fightOpponent(record, content);
   const result = battleOf(record, content);
   const events = result.events;
   const names = { a: 'You', b: enemy.name } as const;

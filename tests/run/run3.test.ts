@@ -261,9 +261,10 @@ describe('shops (DESIGN.md 5.2)', () => {
     const s = atShop(500);
     expect(upgradePrice()).toBe(80);
     expect(shopView(s)!.upgrade).toMatchObject({ price: 80, canBuy: true, reason: null, bought: false });
-    const next = applyAction(s, { type: 'buyUpgrade', index: 1 }, content);
-    expect(next.deck[1]).toEqual(upgradeInstance(s.deck[1]!));
-    expect(next.deck.filter((_, i) => i !== 1)).toEqual(s.deck.filter((_, i) => i !== 1));
+    const slot = upgradeableSlots(s)[0]!;
+    const next = applyAction(s, { type: 'buyUpgrade', index: slot }, content);
+    expect(next.deck[slot]).toEqual(upgradeInstance(s.deck[slot]!));
+    expect(next.deck.filter((_, i) => i !== slot)).toEqual(s.deck.filter((_, i) => i !== slot));
     expect(next.gold).toBe(420);
     expect(next.phase).toBe('shop');
     expect(shopView(next)!.upgrade).toMatchObject({ price: 80, bought: true, canBuy: false, reason: 'Already bought on this visit' });

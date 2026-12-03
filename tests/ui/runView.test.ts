@@ -5,6 +5,7 @@ import {
   createRun,
   currentFight,
   currentNode,
+  defaultRivals,
   getNode,
   removalPrice,
   restHealAmount,
@@ -31,7 +32,7 @@ import {
   runBrief,
   runSummary,
 } from '../../src/ui/runView';
-import { advanceTo, multiFloor, nextAction, playRun, restFirst } from '../run/helpers';
+import { advanceTo, multiFloor, nextAction, playRun, restFirst, toRivalEncounter } from '../run/helpers';
 // One-floor wording is tested on explicit one-floor content; three-floor wording on multiFloor(3).
 import { oneFloorWith, STRONG1 as STRONG, WEAK1 as WEAK } from './oneFloor';
 
@@ -178,9 +179,11 @@ describe('runSummary', () => {
     expect(s.health).toBe(`${state.health} / 60`);
   });
   it('counts fights and the row reached part-way through a run', () => {
-    let run = advanceTo(createRun(5, 'nettle', WEAK), 'map', WEAK);
+    // A normal fight among the reachable nodes (rows 1 and 2 are combat or events).
+    const fightNode = (r: RunState): string => selectableNodes(r).find((id) => getNode(r, id).type === 'combat') ?? selectableNodes(r)[0]!;
+    let run = advanceTo(createRun(7, 'nettle', WEAK), 'map', WEAK);
     for (let i = 0; i < 2; i++) {
-      run = applyAction(run, { type: 'chooseNode', nodeId: selectableNodes(run)[0]! }, WEAK);
+      run = applyAction(run, { type: 'chooseNode', nodeId: fightNode(run) }, WEAK);
       run = advanceTo(run, 'map', WEAK);
     }
     const s = runSummary(run, WEAK);
@@ -189,9 +192,9 @@ describe('runSummary', () => {
     expect(s.reached).toBe(rowLabel(2, 9));
     // The same on a run of several floors names the floor too.
     const THREE = multiFloor(3);
-    let multi = advanceTo(createRun(5, 'nettle', THREE), 'map', THREE);
+    let multi = advanceTo(createRun(7, 'nettle', THREE), 'map', THREE);
     for (let i = 0; i < 2; i++) {
-      multi = applyAction(multi, { type: 'chooseNode', nodeId: selectableNodes(multi)[0]! }, THREE);
+      multi = applyAction(multi, { type: 'chooseNode', nodeId: fightNode(multi) }, THREE);
       multi = advanceTo(multi, 'map', THREE);
     }
     expect(runSummary(multi, THREE)).toMatchObject({ fightsWon: 2, fightsFought: 2, reached: 'Floor 1 of 3, row 2 of 9', floor: 'Floor 1 of 3' });
@@ -310,5 +313,23 @@ describe('a run of several floors', () => {
     expect(deckMakeup(['strike', { cardId: 'guard', upgraded: true }, { cardId: 'jab', durationDeltaMs: 300 }, { cardId: 'jab', upgraded: true, durationDeltaMs: -300 }])).toBe(
       '4 cards, 2 upgraded, 2 with a changed duration',
     );
+  });
+});
+
+describe('rival fights on the run screens (Stage 4 Part A placeholders)', () => {
+  it('the map strip names no opponent; after the fight the rival’s name and deck are shown', () => {
+    const content = multiFloor(3);
+    let run = toRivalEncounter(createRun(21, 'kessa', { bundled: defaultRivals }, content), content);
+    const node = getNode(run, run.path[run.path.length - 1]!);
+    const info = describeNode(run, node, content);
+    expect(info.title).toBe(`Rival, row ${node.row}`);
+    const slot = run.rivals.find((r) => r.nodeId === node.id && r.floor === run.floor)!;
+    expect(info.text).not.toContain(slot.snapshot!.name);
+    run = applyAction(run, { type: 'startFight' }, content);
+    const record = run.history[run.history.length - 1]!;
+    const o = fightOutcome(record, run.map.rows, content);
+    expect(o.enemyName).toBe(slot.snapshot!.name);
+    expect(o.enemyDeck).toHaveLength(slot.snapshot!.deck.length);
+    expect(o.where).toContain('Rival fight');
   });
 });

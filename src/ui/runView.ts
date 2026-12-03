@@ -8,9 +8,11 @@ import {
   currentDraftOffer,
   currentFight,
   currentRow,
+  fightOpponent,
   fightsWon,
   floorCount,
   getEvent,
+  NODE_TYPE_INFO,
   nextFloorInfo,
   playerExtras,
   removalPrice,
@@ -22,7 +24,6 @@ import {
 } from '../run';
 import {
   getCharacter,
-  getEnemy,
   instanceDurationDeltaMs,
   isUpgraded,
   passLengthMs,
@@ -243,6 +244,13 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
         text: 'A tougher enemy, which may start with a bonus. Its reward offers rarer cards.',
         go: 'Go to the elite',
       };
+    case 'rival':
+      // Placeholder wording (Stage 4 Part A): the rules' own description, nothing about the opponent.
+      return {
+        title: `Rival, row ${node.row}`,
+        text: NODE_TYPE_INFO.rival.description,
+        go: 'Go to the rival',
+      };
     case 'boss':
       return {
         title: `Boss: ${bossOf(run, content).name}`,
@@ -308,7 +316,7 @@ export interface FightOutcome {
 
 /** The after-fight screen's verdict and numbers for a recorded fight. */
 export function fightOutcome(record: FightRecord, rows: number, content: Content): FightOutcome {
-  const enemy = getEnemy(record.enemyId, content);
+  const enemy = fightOpponent(record, content);
   const won = record.winner === 'a';
   const verdict = won ? 'Victory' : record.winner === 'draw' ? 'Draw' : 'Defeat';
   const floors = floorCount(content);
@@ -320,7 +328,7 @@ export function fightOutcome(record: FightRecord, rows: number, content: Content
     : record.winner === 'draw'
       ? `Neither you nor ${enemy.name} came out ahead. A draw counts as a loss, so the run ends.`
       : `${enemy.name} beat you. The run ends.`;
-  const kind = record.nodeType === 'boss' ? 'Boss' : record.nodeType === 'elite' ? 'Elite fight' : 'Fight';
+  const kind = record.nodeType === 'boss' ? 'Boss' : record.nodeType === 'elite' ? 'Elite fight' : record.nodeType === 'rival' ? 'Rival fight' : 'Fight';
   const eventName = record.eventId ? getEvent(record.eventId, content).name : null;
   const row = rowLabel(record.row, rows).toLowerCase();
   const at = eventName ? `${eventName}, ${row}` : record.nodeType === 'boss' ? kind : `${kind}, ${row}`;
@@ -395,7 +403,7 @@ export function deckMakeup(deck: readonly DeckEntry[]): string {
 export function runSummary(run: RunState, content: Content): RunSummary {
   const victory = run.outcome === 'victory';
   const fight = currentFight(run);
-  const enemy = !victory && fight ? getEnemy(fight.enemyId, content) : null;
+  const enemy = !victory && fight ? fightOpponent(fight, content) : null;
   const floors = floorCount(content);
   const perFloor: FloorStat[] = [];
   for (let f = 1; f <= floors; f++) {

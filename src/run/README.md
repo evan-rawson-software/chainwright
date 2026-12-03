@@ -1,7 +1,8 @@
 # Chainwright run (`src/run`)
 
-The run of DESIGN.md sections 5.1 and 5.2 (gold, shops, events, card upgrades, floors) as plain,
-serialisable state and pure transitions. Like `src/sim`, it has no DOM, no storage, no clock and no
+The run of DESIGN.md sections 5.1 and 5.2 (gold, shops, events, card upgrades, floors) and 6.1
+(Rival nodes, recorded decks, the bundled rival pool and run links) as plain, serialisable state
+and pure transitions. Like `src/sim`, it has no DOM, no storage, no clock and no
 `Math.random` (enforced by its own tsconfig and `tests/run/purity.test.ts`). Import everything from
 `src/run` (the `index.ts`). The UI renders the state, sends actions, and saves the string from
 `serializeRun`; it never re-implements a rule: every number, price, availability and reason a
@@ -12,7 +13,7 @@ screen shows comes from a query below.
 ```ts
 import { createRun, applyAction, tryApplyAction, serializeRun, deserializeRun } from './run';
 
-let run = createRun(seed, 'kessa');          // phase "draft"
+let run = createRun(seed, 'kessa', { collected, bundled: defaultRivals }); // phase "draft"; rivals: see "Rivals"
 run = applyAction(run, { type: 'draftPick', index: 1 });
 localStorage.setItem('chainwright.run', serializeRun(run)); // after every choice
 ```
@@ -42,6 +43,7 @@ the list). It is what a save stores.
 | `seenEvents` | event ids already presented (never drawn again) |
 | `removalsBought` | shop card removals bought this run (each raises the next price) |
 | `outcome` | `'victory'` or `'defeat'` in `over` |
+| `rivals` | every Rival node of every floor with its opponent (`RivalSlot`: `{ floor, nodeId, snapshot \| null, source }`), fixed at run start. **Never show it**: use `currentRival` once the fight has started |
 
 Every resolved card (for names, text, cost, duration and width) comes from the sim's
 `resolveCard(entry)`: an upgraded card is named "Strike+" with its upgraded numbers, a
@@ -53,7 +55,7 @@ duration-changed card has its new `durationMs`.
 |---|---|---|
 | `draft` | Opening draft: pick 1 of 3, 6 times. Offer: `currentDraftOffer(run)`; picks so far: `run.deck.length`. | `{ type: 'draftPick', index }` (0..2) |
 | `map` | Choose a node: `selectableNodes(run)` (row 1 at the start of a floor, then the current node's `next`). | `{ type: 'chooseNode', nodeId }` |
-| `encounter` | At a combat, elite or boss node, before the fight. | `{ type: 'startFight' }` |
+| `encounter` | At a combat, elite, Rival or boss node, before the fight. Nothing about the opponent is shown. | `{ type: 'startFight' }` |
 | `fight` | The battle was simulated at `startFight` and stored; replay it. | `{ type: 'finishFight' }` |
 | `reward` | After a win with a card reward: `run.reward.offer` (3 card ids); `run.reward.gold` is what the fight paid. | `{ type: 'takeReward', index }` / `{ type: 'skipReward' }` |
 | `rest` | Heal `restHealAmount(run)`, or upgrade a card not yet upgraded (`upgradeableSlots(run)`). | `{ type: 'restHeal' }` / `{ type: 'restUpgrade', index }` (deck slot) |
@@ -69,8 +71,8 @@ builds one. The fight uses the order at the moment `startFight` is sent.
 
 Flow on a floor: `map` → a node → back to `map`, until the boss:
 
-- combat / elite / boss: `encounter` → `fight` → `reward` (gold paid on `finishFight`) → `map`; a loss
-  or a draw goes from `finishFight` straight to `over` with `'defeat'`.
+- combat / elite / rival / boss: `encounter` → `fight` → `reward` (gold paid on `finishFight`) → `map`;
+  a loss or a draw goes from `finishFight` straight to `over` with `'defeat'`.
 - rest: `rest` → `map`. shop: `shop` (any number of purchases) → `map`.
 - event: `event` → (card steps, maybe a fight and its reward) → `event` with `done` → `map`.
 - boss win: `reward` (three rares, 80 gold) → `floorCleared` (health restored to full) → `nextFloor`
@@ -82,20 +84,24 @@ Flow on a floor: `map` → a node → back to `map`, until the boss:
 
 ```ts
 run.map;        // { floor: 1, rows: 9, lanes: 4, nodes: MapNode[], bossNodeId: 'boss' }
-// MapNode: { id: 'r3l2', floor: 1, row: 3, lane: 2, type: 'combat' | 'elite' | 'rest' | 'event' | 'shop' | 'boss', next: ['r4l1', 'r4l2'] }
+// MapNode: { id: 'r3l2', floor: 1, row: 3, lane: 2, type: 'combat' | 'elite' | 'rival' | 'rest' | 'event' | 'shop' | 'boss', next: ['r4l1', 'r4l2'] }
 ```
 
 - Rows 1..9 from the bottom; lanes 0..3 left to right; each row has 2 to 4 nodes. `next` lists the
   connected nodes of the next row, left to right. Connections never cross, so straight lines from
   (lane, row) to (lane, row + 1) are safe to draw.
-- Types (DESIGN.md 5.2): row 1 all normal combat, row 9 all rest sites; elites in rows 4-8, rest
-  sites in rows 3-7, shops in rows 3-8, events in rows 2-8; never two elites, two rest sites or two
-  shops directly connected; weights 45 combat / 22 event / 12 elite / 12 rest / 9 shop; at least 2
-  elites, 2 rest sites below row 9, 2 events and 1 shop per floor.
+- Types (DESIGN.md 5.2, 6.1): row 1 all normal combat, row 9 all rest sites; elites in rows 4-8,
+  Rival nodes in rows 4-8 (`rules.run.rivals.rows`), rest sites in rows 3-7, shops in rows 3-8,
+  events in rows 2-8; never two elites, two Rival nodes, two rest sites or two shops directly
+  connected; weights 40 combat / 20 event / 12 elite / 12 rest / 8 shop / 8 rival; at least 2
+  elites, 2 rest sites below row 9, 2 events, 1 shop and 1 Rival node per floor.
+- Words for every node type: `NODE_TYPE_INFO[type]` (`{ label: 'Rival', noun: 'rival fight',
+  description, fight }`); the description never names an opponent.
 - The boss node is `{ id: 'boss', row: 10, lane: null, type: 'boss', next: [] }`; draw it centred
   above row 9. Its name: `bossOf(run).name`.
-- Show every node's type. Never show which enemy a combat or elite node holds, which event an event
-  node holds, or what a shop stocks (none is decided until the node is entered).
+- Show every node's type. Never show which enemy a combat or elite node holds, which rival a Rival
+  node holds, which event an event node holds, or what a shop stocks (no query exposes any of them
+  before the node's fight starts or the node is entered).
 - Player position: `currentNode(run)` (null before the floor's first choice), `currentRow(run)`.
   Path taken on this floor: `run.path`. Reachable next: `selectableNodes(run)`.
 - Each floor has its own map: `generateMap(seed, content, floor)` (floor 1 by default).
@@ -103,15 +109,19 @@ run.map;        // { floor: 1, rows: 9, lanes: 4, nodes: MapNode[], bossNodeId: 
 ## Fights
 
 ```ts
-const fight = currentFight(run);   // FightRecord | null: during "fight" and "reward", and in "over" after a loss
-const enemy = currentEnemy(run);   // EnemyDef: name, plan, health, kind, bonus …
-const result = currentBattle(run); // BattleResult for the sim's stateAt / battle log
+const fight = currentFight(run);       // FightRecord | null: during "fight" and "reward", and in "over" after a loss
+const enemy = currentEnemy(run);       // EnemyDef (name, plan, health, kind, bonus …), or null for a rival fight
+const rival = currentRival(run);       // RivalView | null: a rival fight's name, character, deck, bonus, reload, health
+const opp = currentOpponent(run);      // FightOpponent: either kind in one shape (name, plan, health, deck, bonus, reloadMs)
+const result = currentBattle(run);     // BattleResult for the sim's stateAt / battle log
 ```
 
-A `FightRecord` is `{ floor, nodeId, row, nodeType, eventId, enemyId, enemyBonus, deck, bonus,
-reloadMs, battleSeed, healthBefore, maxHealth, healthAfter, winner, endMs, gold, cardReward }`.
-`nodeType` is the kind of fight (`combat`, `elite`, `boss`; an event's fight is `combat` or
-`elite`), `eventId` the event that started it (else null), `enemyBonus` the extra starting bonus the
+A `FightRecord` is `{ floor, nodeId, row, nodeType, eventId, enemyId, rival, enemyBonus, deck,
+bonus, reloadMs, battleSeed, healthBefore, maxHealth, healthAfter, winner, endMs, gold, cardReward }`.
+`nodeType` is the kind of fight (`combat`, `elite`, `rival`, `boss`; an event's fight is `combat` or
+`elite`; a Rival node without a snapshot fights an `elite`), `rival` the rival fought (`{ snapshot,
+source, health }`, else null; its `enemyId` is `"rival:<character>"`, never a content id, so use
+`fightOpponent(record)` rather than `getEnemy(record.enemyId)`), `eventId` the event that started it (else null), `enemyBonus` the extra starting bonus the
 event gave the enemy (on top of its own), `bonus` and `reloadMs` the player's permanent extras used,
 `gold` what a win pays (0 when the fight has no standard rewards). The outcome is fixed when the
 fight starts; `currentBattle` re-runs the deterministic simulation from the record (cached).
@@ -123,7 +133,8 @@ has theirs (`result.initial.a`, `result.input.a.bonus`, `result.input.a.reloadMs
 ## Gold
 
 `run.gold`. A won fight pays `fightGoldFor(seed, node, kind)`: 15-25 for a normal fight, 35-45 for
-an elite, 80 for a boss (`rules.run.gold`), fixed by the seed and the node. An event fight with
+an elite or a rival, 80 for a boss (`rules.run.gold`), fixed by the seed and the node. A rival's
+card reward uses the elite rarity odds (`rewardKindOf('rival')` is `'elite'`). An event fight with
 standard rewards pays like a fight of its kind at the event's node.
 
 ## Shops
@@ -252,23 +263,126 @@ boss }`) serve the top bar and the between-floors screen. Event `floor` requirem
 localStorage.setItem(KEY, serializeRun(run));
 const loaded = deserializeRun(localStorage.getItem(KEY) ?? '');
 if (loaded.ok) run = loaded.state;
-else { showMessage(loaded.error); localStorage.removeItem(KEY); } // e.g. "Saved run is version 3; this game reads version 4."
+else { showMessage(loaded.error); localStorage.removeItem(KEY); } // e.g. "Saved run is version 4; this game reads version 5."
 ```
 
 A save is an action log:
-`{ format: 'chainwright-run', version: 4, seed, characterId, actions, check }`, where `actions` is
-`run.actions` and `check` is a short hash of the state those actions lead to. `deserializeRun`
-replays the actions through `applyAction` from `createRun(seed, characterId)`, so a loaded state is
+`{ format: 'chainwright-run', version: 5, seed, characterId, rivals, actions, check }`, where
+`rivals` is `run.rivals` (the opponents chosen for its Rival nodes at run start: inputs, like the
+seed), `actions` is `run.actions` and `check` is a short hash of the state those actions lead to.
+`deserializeRun` checks the rivals strictly (exactly one entry per Rival node of the run's maps, in
+order; each snapshot legal by `validateRivalSnapshot` and already in stored form, on its node's
+floor, with a matching source, none used twice), then replays the actions through `applyAction`
+from the run those rivals start, so a loaded state is
 one the rules can reach by construction (no edited health or gold, no cards that were never offered
 or bought, no upgrade never earned, no re-rolled fight, shop, event or gamble). It never throws, and
-rejects with a clear message: anything not valid JSON, another format or version (versions 1 to 3
-are not read: version 4 added the shop's `buyUpgrade` action, and Part B's larger card pool changes
-what an older save's draft picks would take), unknown or mistyped fields (in the save, in an action, or in a deck instance in a
+rejects with a clear message: anything not valid JSON, another format or version (versions 1 to 4
+are not read: version 5 added Rival nodes, which change every map, and the save's `rivals`; version
+4 added the shop's `buyUpgrade` action, and Part B's larger card pool changes what an older save's
+draft picks would take), invalid rivals (`"Saved run has invalid rivals (rivals: …)"`), unknown or mistyped fields (in the save, in an action, or in a deck instance in a
 reorder), more than `MAX_SAVE_ACTIONS` actions or more than `MAX_SAVE_LENGTH` characters of text,
 any action the rules refuse at its point in the replay (`"Saved action 9 is not allowed
 (startFight: …)"`), and a replay that does not end at the saved `check` (a save made with other game
 content). Mid-event steps, shops and the between-floors step are all ordinary actions, so a save
 made anywhere resumes exactly there. Abandoning a run is just deleting the save.
+
+## Rivals (DESIGN.md 6.1)
+
+A **snapshot** (`RivalSnapshot`) is one recorded deck:
+`{ characterId, floor, row, deck, bonus, reloadMs, name }` (the deck in play order as canonical
+`DeckEntry`s, the permanent starting bonus with only positive fields, the reload in ms, and a display
+name of at most 20 characters).
+
+- **Legality** (`validateRivalSnapshot(raw)` → `{ ok: true, value }` or `{ ok: false, errors }`;
+  never throws, never trusts its input; `value` is a fresh copy safe to store): a known character;
+  floor 1..`rules.run.floors`; row in `rules.run.rivals.rows` (4-8); 1 to 40 cards
+  (`rules.run.rivals.deckSize`); every card known and in that character's pool or the neutral pool;
+  every instance valid and canonical (`{ cardId: 'x' }` or `upgraded: false` are refused: write
+  `'x'`); duration changes, bonus fields and the reload within `rivalBounds()`; no unknown or missing
+  fields; the name a string (sanitised in the copy). `rivalBounds()` derives "what a run's events
+  could plausibly grant" from the rules and the event content: at most `floors x eventRows` event
+  visits (21), each worth the most generous single event choice (gambles at their best outcome,
+  onWin effects included). With the bundled content: Block 0 (no event grants it), Might 21, Thorns
+  42, energy 21; reload 1000..3000ms; duration change -6300..+10500ms per card.
+- **Names** (`sanitizeRivalName(raw)`): plain text (show it with `textContent`, never as HTML):
+  white space collapsed, control and invisible formatting characters removed, at most 20 characters
+  (code points, so an emoji is never cut in half), `"A rival"` when nothing is left.
+- **Recording**: every fight already records the player's deck, bonus and reload
+  (`FightRecord`). `shareableSnapshots(run, name)` gives the run's shareable snapshots: the first
+  fight of each row 4-8 on each floor, one per floor and row, legal ones only (a deck over 40
+  cards is left out), in floor and row order.
+- **The bundled pool**: `defaultRivals` (`content/rivals.json`, validated when the module loads with
+  `validateRivalPool`: every snapshot legal and in stored form, no duplicates). It is generated by
+  `npm run rivals:generate` (deterministic); never edit it by hand. If a content change makes it
+  invalid (the module then fails to load), replace the file with `{ "rivals": [] }` and regenerate.
+- **Opponents at run start**: `createRun(seed, character, { collected, bundled })` calls
+  `planRivals`: Rival nodes are taken floor by floor, row by row, left to right; each gets an unused
+  snapshot recorded on its floor, from `collected` if that list has any for the floor (collected
+  rivals are preferred whatever their row), else from `bundled`; among those, one at the nearest
+  row, drawn by the seed and the node when several are equally near. Identical snapshots (same
+  `rivalKey`: everything but the name) count once; illegal snapshots are ignored. A node left
+  without one (or every node, with no rivals at all) fights one of its floor's elites, exactly as an
+  elite node would (`nodeType: 'elite'`). The result is stored in `run.rivals`, so changing either
+  list later never changes the run.
+- **The fight**: entering a Rival node gives the usual `encounter`; nothing about the opponent is
+  exposed (`currentRival`, `currentOpponent`, `currentEnemy` are null). `startFight` records a
+  `nodeType: 'rival'` fight against the snapshot's deck, bonus and reload, with health
+  `rivalHealthFor(floor, row)` (`rules.run.rivals.health`, by the node's floor and row). Its result
+  is fixed then; a loss or a draw ends the run; a win pays an elite's gold and offers an elite's
+  card reward. From then on `currentRival(run)` (during `fight`, `reward`, and `over` after losing
+  to it) gives `{ name, characterId, characterName, characterTitle, recordedFloor, recordedRow,
+  deck, bonus, reloadMs, health, source }`; `rivalOfFight(record)` and `fightOpponent(record)` do
+  the same for any recorded fight. `rivalNodeCounts(run)` says how many of this floor's Rival nodes
+  hold recorded decks (not which).
+- **Run links**: `runLinkPayload(run, name)` encodes the run's shareable snapshots and the name
+  (null when there are none); `encodeRunLink(snapshots, name)` encodes any legal set (1 to
+  `MAX_LINK_SNAPSHOTS` = 20, one per floor and row). The payload is `cw1.` plus unpadded base64url
+  (`A-Z a-z 0-9 - _` only), about 1,100 characters for a full three-floor run; put it in a URL
+  fragment or query value as it is. Card ids travel as text, so a link survives cards being added.
+  `decodeRunLink(text)` never throws: `{ ok: true, name, snapshots }` (every snapshot validated,
+  named with the link's sanitised name) or `{ ok: false, reason }` with a sentence for the player
+  (`"This link was made by a newer version of the game …"`, `"The link is damaged or cut short."`,
+  `"The deck 3 in the link is not legal: …"`). Input over `MAX_LINK_LENGTH` (8,000) is refused
+  before anything else is read.
+- **Collected rivals** live in the browser, separate from the save. `validateRivalList(raw)` reads a
+  stored list (keeps the legal entries, says why the rest were dropped); `mergeCollectedRivals(list,
+  decoded.snapshots)` adds new ones, de-duplicated by `rivalKey` (an existing copy wins), keeping at
+  most `MAX_COLLECTED_RIVALS` (300; the oldest go first), and reports `{ added, duplicates, invalid,
+  dropped }`.
+
+```ts
+import {
+  createRun, applyAction, defaultRivals, currentNode, currentRival, NODE_TYPE_INFO, runLinkPayload,
+  decodeRunLink, mergeCollectedRivals, validateRivalList, sanitizeRivalName,
+} from './run';
+
+// Starting a run: the rivals collected in this browser, then the bundled pool.
+const collected = validateRivalList(JSON.parse(localStorage.getItem('chainwright.rivals') ?? '[]')).rivals;
+let run = createRun(seed, 'nettle', { collected, bundled: defaultRivals });
+
+// On the map a Rival node shows NODE_TYPE_INFO.rival.label ("Rival") and its description.
+// Entering it: phase "encounter", and nothing about the opponent yet.
+run = applyAction(run, { type: 'chooseNode', nodeId: rivalNodeId });
+currentRival(run);                                  // null
+run = applyAction(run, { type: 'startFight' });     // the result is fixed now
+const r = currentRival(run)!;                       // { name: 'Tamsin Reed', characterName: 'Orrin', characterTitle: 'the Warden', deck, health: 14, … }
+heading.textContent = `${r.name} (${r.characterName}, ${r.characterTitle})`;
+run = applyAction(run, { type: 'finishFight' });    // a win: "reward" with an elite's odds and gold; a loss: "over"
+// After the fight the screen can list r.deck (resolveCard for each entry).
+
+// When the run ends: a link to share.
+const payload = runLinkPayload(run, sanitizeRivalName(nameInput.value)); // 'cw1.C1RhbXNp…' or null
+if (payload) shareUrl = `${location.origin}${location.pathname}#rivals=${payload}`;
+
+// Opening a link: show who it is from and how many decks, ask, then add them.
+const got = decodeRunLink(fragmentValue);
+if (!got.ok) showMessage(got.reason);               // e.g. "The link is damaged or cut short."
+else if (await confirm(`Add ${got.snapshots.length} decks from ${got.name}?`)) {
+  const merged = mergeCollectedRivals(collected, got.snapshots);
+  localStorage.setItem('chainwright.rivals', JSON.stringify(merged.rivals));
+  showMessage(`${merged.added} added, ${merged.duplicates} already collected.`);
+}
+```
 
 ## A worked example
 
@@ -369,20 +483,31 @@ run.outcome; // 'victory' | 'defeat'
 
 ## Other exports
 
-- Types: `RunState`, `RunPhase`, `RunAction`, `RunMap`, `MapNode`, `NodeType`, `FightRecord`,
+- Types: `RunState`, `RunPhase`, `RunAction`, `RunMap`, `MapNode`, `NodeType`, `FightNodeType`,
+  `NodeTypeInfo`, `RivalSnapshot`, `RivalPools`, `RivalSlot`, `RivalSource`, `RivalFight`,
+  `RivalView`, `FightOpponent`, `RivalBounds`, `MergeResult`, `RunLinkResult`, `FightRecord`,
   `RewardOffer`, `RunOutcome`, `RunSave`, `ShopState`, `ShopItem`, `ShopView`, `ShopItemView`,
   `EventDef`, `EventChoiceDef`, `EventEffect`, `EventRequirement`, `CardFilter`, `EventState`,
   `EventStep`, `EventLogEntry`, `EventView`, `EventChoiceView`, `CardChoiceView`, `ChoiceStatus`,
   `RunContent`, `CardDrawSpec`.
 - Save limits: `MAX_SAVE_ACTIONS`, `MAX_SAVE_LENGTH`.
+- Rivals: `defaultRivals`, `validateRivalSnapshot`, `isLegalRivalSnapshot`, `rivalBounds`,
+  `rivalKey`, `sanitizeRivalName`, `shareableSnapshots`, `planRivals`, `rivalNodesOf`,
+  `rivalHealthFor`, `validateRivalPool`, `loadRivalPool`, `validateRivalList`,
+  `mergeCollectedRivals`, `currentRival`, `currentOpponent`, `rivalOfFight`, `fightOpponent`,
+  `rivalNodeCounts`, `NODE_TYPE_INFO`, `RIVAL_ENEMY_PREFIX`, `RIVAL_CHARACTERS`,
+  `RIVAL_NAME_FALLBACK`, `MAX_RIVAL_NAME_LENGTH`, `MAX_RAW_RIVAL_NAME_LENGTH`,
+  `MAX_COLLECTED_RIVALS`; run links: `encodeRunLink`, `decodeRunLink`, `runLinkPayload`,
+  `RUN_LINK_VERSION`, `RUN_LINK_PREFIX`, `MAX_LINK_LENGTH`, `MAX_LINK_SNAPSHOTS`,
+  `MAX_LINK_NAME_BYTES`.
 - Seeded choices, each a pure function of the seed and the node (useful for tests and the balance
   work): `generateMap(seed, content?, floor?)`, `chooseBoss(seed, content?, floor?)`,
   `chooseEnemy(seed, node, bossId, previousEnemyId)`, `chooseEventEnemy(seed, node, kind,
   previousEnemyId)`, `rewardOfferFor(seed, characterId, node)`, `rewardOfferForKind(…, kind)`,
   `battleSeedFor(seed, node)`, `fightGoldFor(seed, node, kind)`, `shopStockFor(seed, characterId,
-  node)`, `tierForRow(row)`, `battleOf(record)`, `drawCard` / `drawDistinctCards` /
+  node)`, `tierForRow(row)`, `rewardKindOf(kind)`, `battleOf(record)`, `drawCard` / `drawDistinctCards` /
   `drawCandidates`. Map, bosses, enemies, rewards, battles, gold, shops, event draws, event random
-  cards and targets, and each event gamble use their own streams (`RUN_STREAM`; node keys include
+  cards and targets, each event gamble and each Rival node's choice use their own streams (`RUN_STREAM`; node keys include
   the floor), so a choice in one never shifts another.
 - Event helpers: `eventsOf`, `getEvent`, `defaultEvents`, `validateEvents`, `loadEvents`,
   `withEvents`, `matchesFilter`, `describeFilter`, `requirementProblem`, `requirementsProblem`,
@@ -390,9 +515,13 @@ run.outcome; // 'victory' | 'defeat'
   `CARD_OPS`.
 - `addBonus`, `isEmptyBonus` (starting bonuses), `cardPrice`, `removalPrice`, `upgradePrice`.
 - Every function takes an optional `content` argument (default: the bundled content), last except
-  in `generateMap` and `chooseBoss`, where the floor follows it.
+  in `generateMap` and `chooseBoss`, where the floor follows it, and `validateRivalSnapshot`, where
+  an error-message path follows it. `createRun(seed, character, content?)` and
+  `createRun(seed, character, rivals, content?)` both work.
 
 Tunable numbers are in `content/rules.json` under `run`, validated at load: floors, map shape,
 node weights, the rows each type may use, per-floor minimums, tier rows, heal percent, reward
 rarity odds, starting gold, gold per fight kind, and the shop (cards per pool, rarity odds, prices,
-removal price and step, upgrade price).
+removal price and step, upgrade price), and `rivals` (`rows`: the Rival node rows and the rows a
+snapshot may come from; `minPerFloor`; `deckSize`: a legal snapshot's 1 to 40 cards; `health`: the
+rival's health by floor and row, `health[floor - 1][row - rows.from]`; a first draft, for tuning).

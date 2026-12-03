@@ -282,7 +282,7 @@ function checkIntRange(v: unknown, path: string, errors: string[]): void {
   checkKeys(v, ['min', 'max'], path, errors);
 }
 
-const NODE_WEIGHT_KEYS = ['combat', 'event', 'elite', 'rest', 'shop'] as const;
+const NODE_WEIGHT_KEYS = ['combat', 'event', 'elite', 'rest', 'shop', 'rival'] as const;
 /** The most floors a run may have (keeps per-node seed streams apart; see src/run/streams.ts). */
 export const MAX_FLOORS = 4;
 
@@ -298,7 +298,7 @@ function checkRunRules(r: unknown, errors: string[]): void {
     [
       'floors', 'rows', 'lanes', 'minNodesPerRow', 'maxNodesPerRow', 'nodeWeights', 'eliteRows', 'restRows', 'shopRows',
       'eventRows', 'minElites', 'minRests', 'minEvents', 'minShops', 'tierRows', 'restHealPercent', 'rewardRarityWeights',
-      'startingGold', 'gold', 'shop',
+      'startingGold', 'gold', 'shop', 'rivals',
     ],
     p,
     errors,
@@ -375,6 +375,38 @@ function checkRunRules(r: unknown, errors: string[]): void {
     if (!isRec(pr) || !RARITIES.every((k) => isNonNegInt(pr[k]))) errors.push(`${p}.shop.prices: need non-negative integers common, uncommon, rare`);
     else checkKeys(pr, RARITIES, `${p}.shop.prices`, errors);
   }
+  checkRivalRules(r.rivals, rows, isPosInt(r.floors) ? r.floors : 0, errors);
+}
+
+/** rules.run.rivals (DESIGN.md 6.1): Rival node rows, the per-floor minimum, legal deck size and the health table. */
+function checkRivalRules(v: unknown, rows: number, floors: number, errors: string[]): void {
+  const p = 'rules.run.rivals';
+  if (!isRec(v)) {
+    errors.push(`${p}: expected an object`);
+    return;
+  }
+  checkKeys(v, ['rows', 'minPerFloor', 'deckSize', 'health'], p, errors);
+  let span = 0;
+  // Like elites: never in the first row (all normal combat) or the last (all rest sites).
+  if (rows && checkRowRange(v.rows, `${p}.rows`, rows - 1, errors)) {
+    if (v.rows.from < 2) errors.push(`${p}.rows: must be within rows 2..rows-1`);
+    else span = v.rows.to - v.rows.from + 1;
+  }
+  if (!isNonNegInt(v.minPerFloor)) errors.push(`${p}.minPerFloor: must be a non-negative integer`);
+  const d = v.deckSize;
+  if (!isRec(d) || !isPosInt(d.min) || !isPosInt(d.max) || d.min > d.max || d.max > 255) {
+    errors.push(`${p}.deckSize: expected {min, max} with 1 <= min <= max <= 255`);
+  } else checkKeys(d, ['min', 'max'], `${p}.deckSize`, errors);
+  const hp = v.health;
+  if (!Array.isArray(hp) || (floors && hp.length < floors)) {
+    errors.push(`${p}.health: expected one list of health values per floor`);
+    return;
+  }
+  hp.forEach((list: unknown, i) => {
+    if (!Array.isArray(list) || (span && list.length !== span) || !list.every((x) => isPosInt(x) && x <= 9999)) {
+      errors.push(`${p}.health[${i}]: expected ${span || 'one'} health value(s) (integers 1..9999), one per row of ${p}.rows`);
+    }
+  });
 }
 
 function checkRules(r: unknown, errors: string[]): r is Rules {

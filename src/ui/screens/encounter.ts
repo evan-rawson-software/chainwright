@@ -1,7 +1,7 @@
 // Before a fight: the last chance to look at or reorder the deck. The enemy stays unknown until the
 // fight starts; starting it fixes the result (startFight simulates and records the battle).
 
-import { bossOf, currentNode, deckFizzles, floorCount } from '../../run';
+import { NODE_TYPE_INFO, bossOf, currentNode, deckFizzles, floorCount } from '../../run';
 import { cardView, nameWithMarks } from '../cardView';
 import type { App } from '../app';
 import { h } from '../dom';
@@ -20,13 +20,15 @@ export function renderEncounter(root: HTMLElement, app: App): void {
   const lastFloor = run.floor >= floors;
   const heading = isBoss
     ? `${floors > 1 && lastFloor ? 'The last boss' : 'The boss'}: ${boss.name}`
-    : `${node.type === 'elite' ? 'Elite fight' : 'Fight'}, row ${node.row} of ${run.map.rows}`;
+    : `${node.type === 'elite' ? 'Elite fight' : node.type === 'rival' ? 'Rival fight' : 'Fight'}, row ${node.row} of ${run.map.rows}`;
   const lead = isBoss
     ? `${boss.name} waits at the top of ${floors > 1 ? (lastFloor ? 'the last floor' : `floor ${run.floor} of ${floors}`) : 'the floor'}. ${
         lastFloor ? 'Beat it to win the run.' : `Beat it to clear the floor and climb to floor ${run.floor + 1}, with your health restored to full.`
       }`
     : node.type === 'elite'
       ? 'A tougher enemy waits here, and it may start with a bonus. You find out who when the fight starts.'
+      : node.type === 'rival'
+        ? NODE_TYPE_INFO.rival.description
       : 'An enemy waits here. You find out who when the fight starts.';
   const fizzles = deckFizzles(run, app.content);
   const flag = fizzleFlag(fizzles.length);

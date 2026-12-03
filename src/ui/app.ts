@@ -3,7 +3,7 @@
 // Several tabs may share the save: before every write the tab checks the save has not moved on
 // since it last read or wrote it (sync.ts), and it catches up when storage changes elsewhere.
 
-import { createRun, tryApplyAction, type RunAction, type RunState } from '../run';
+import { createRun, defaultRivals, tryApplyAction, type RunAction, type RunState } from '../run';
 import type { CharacterId, Content } from '../sim';
 import { confirmDialog, type ConfirmOptions } from './confirm';
 import { h } from './dom';
@@ -288,7 +288,8 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       if (!mayWrite()) return;
       const seed = urlSeed ?? randomSeed();
       urlSeed = null;
-      commit(createRun(seed, characterId, content));
+      // Rivals (DESIGN.md 6.1): the bundled pool only, until collecting rivals from run links exists.
+      commit(createRun(seed, characterId, { collected: [], bundled: defaultRivals }, content));
       app.go();
     },
     async abandon() {

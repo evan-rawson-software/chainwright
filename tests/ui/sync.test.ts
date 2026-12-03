@@ -90,7 +90,7 @@ describe('two tabs over one save (the review’s reproduction)', () => {
 
 describe('confirmStillApplies', () => {
   it('a confirmed dialog acts only on the run it was opened for', () => {
-    const atRest = advanceTo(createRun(31337, 'kessa'), 'rest', defaultContent, {
+    const atRest = advanceTo(createRun(31338, 'kessa'), 'rest', defaultContent, {
       path: (_s, o) => o.find((n) => n.type === 'rest') ?? o[0]!,
     });
     const moved = applyAction(atRest, { type: 'restHeal' });

@@ -24,7 +24,7 @@
     "lanes": 4,
     "minNodesPerRow": 2,
     "maxNodesPerRow": 4,
-    "nodeWeights": { "combat": 45, "event": 22, "elite": 12, "rest": 12, "shop": 9 },
+    "nodeWeights": { "combat": 40, "event": 20, "elite": 12, "rest": 12, "shop": 8, "rival": 8 },
     "eliteRows": { "from": 4, "to": 8 },
     "restRows": { "from": 3, "to": 7 },
     "shopRows": { "from": 3, "to": 8 },
@@ -58,6 +58,16 @@
       "removalPrice": 60,
       "removalPriceStep": 20,
       "upgradePrice": 80
+    },
+    "rivals": {
+      "rows": { "from": 4, "to": 8 },
+      "minPerFloor": 1,
+      "deckSize": { "min": 1, "max": 40 },
+      "health": [
+        [10, 12, 14, 16, 18],
+        [16, 18, 20, 22, 24],
+        [26, 29, 32, 35, 38]
+      ]
     }
   }
 }

@@ -1,8 +1,7 @@
 // After a fight: the outcome, health before and after, the enemy and its plan, then on to the
 // reward (after a win) or the run summary (after a loss or a draw).
 
-import { battleOf } from '../../run';
-import { getEnemy } from '../../sim';
+import { battleOf, fightOpponent } from '../../run';
 import type { App } from '../app';
 import { h } from '../dom';
 import { formatClock } from '../format';
@@ -18,7 +17,8 @@ export function renderAfterFight(root: HTMLElement, app: App): void {
     queueMicrotask(() => app.go());
     return;
   }
-  const enemy = getEnemy(record.enemyId, content);
+  // A scripted enemy or a rival (Stage 4 Part A placeholder: a rival shows its name, character line and deck here).
+  const enemy = fightOpponent(record, content);
   const battleBonus = battleOf(record, content).input.b.bonus;
   const o = fightOutcome(record, run.map.rows, content);
   const stat = (k: string, v: string): HTMLElement[] => [h('dt', { text: k }), h('dd', { text: v })];
