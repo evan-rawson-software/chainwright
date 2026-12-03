@@ -74,7 +74,7 @@ function mapProblems(map: RunMap, floor = 1): string[] {
       for (const t of ['elite', 'rest', 'shop', 'rival'] as const) if (n.type === t && m.type === t) p.push(`${t}s ${n.id}-${m.id} connected`);
     }
   }
-  if (typed('elite').length < 2) p.push('fewer than 2 elites');
+  if (typed('elite').length < R.minElites) p.push(`fewer than ${R.minElites} elites`);
   if (typed('rest').filter((n) => n.row < 9).length < 2) p.push('fewer than 2 rest sites below row 9');
   if (typed('event').length < 2) p.push('fewer than 2 events');
   if (typed('shop').length < 1) p.push('no shop');
@@ -151,14 +151,18 @@ describe('map generation (DESIGN.md 5.1, 5.2)', () => {
     expect(counts.event).toBeGreaterThan(counts.rest);
     expect(counts.rest).toBeGreaterThan(counts.shop);
     // Averages per map (rows 2-8), at or a little above the minimums.
-    expect(counts.elite / 1000).toBeGreaterThanOrEqual(2);
+    expect(counts.elite / 1000).toBeGreaterThanOrEqual(R.minElites);
     expect(counts.rest / 1000).toBeGreaterThanOrEqual(2);
     expect(counts.event / 1000).toBeGreaterThan(3);
     expect(counts.shop / 1000).toBeGreaterThanOrEqual(1);
-    // Rivals (weight 8, rows 4-8, at least 1): about as common as shops, less than elites.
+    // Rivals (weight 8, rows 4-8, at least 1) and elites (weight 6, at least 1) together: the
+    // elite-cost fights a floor offers, about one and a half of each per map.
     expect(counts.rival / 1000).toBeGreaterThanOrEqual(1);
-    expect(counts.rival).toBeLessThan(counts.elite);
-    expect(R.nodeWeights).toEqual({ combat: 40, event: 20, elite: 12, rest: 12, shop: 8, rival: 8 });
+    expect(counts.elite / 1000).toBeGreaterThanOrEqual(1);
+    expect((counts.rival + counts.elite) / 1000).toBeGreaterThan(2.5);
+    expect((counts.rival + counts.elite) / 1000).toBeLessThan(3.5);
+    expect(R.nodeWeights).toEqual({ combat: 44, event: 22, elite: 6, rest: 12, shop: 8, rival: 8 });
+    expect(R.minElites).toBe(1);
   });
 
   it('each floor has its own map from its own stream, satisfying every rule', () => {

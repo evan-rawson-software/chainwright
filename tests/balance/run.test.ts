@@ -4,10 +4,14 @@
 // floor 3 about 35%. The bands here are deliberately wide, for 30 runs: they catch the run becoming
 // unwinnable or trivial, a floor that nobody clears or everybody clears, normal fights turning
 // deadly, and fights hitting the safety stop, not small tuning changes.
-// Run `npm run balance:run` for the full report.
+// Rival nodes (DESIGN.md 6.1) cost about what an elite on their floor costs: every player of these
+// runs who arrived at an elite or Rival node fights the floor's elites and the bundled snapshots a
+// Rival node there would draw from, and the two costs must stay in a band of each other.
+// Run `npm run balance:run` for the full report, `npx tsx scripts/balance-rivals.ts` for rivals.
 import { describe, expect, it } from 'vitest';
-import { defaultContent } from '../../src/sim';
-import { CHARACTERS, playBotRun, runSeed, type RunSummary } from '../../scripts/lib/bots';
+import { defaultRivals, rivalHealthFor } from '../../src/run';
+import { defaultContent, enemyCombatant, simulateBattle, type Combatant, type StartingBonus } from '../../src/sim';
+import { CHARACTERS, finalHealth, playBotRun, runSeed, type FightSummary, type RunSummary } from '../../scripts/lib/bots';
 
 const RUNS_PER_CHARACTER = 10;
 
@@ -59,5 +63,37 @@ describe('whole-run difficulty (sensible bot, real content, three floors)', () =
 
   it('every character clears floor 1 in some runs', () => {
     for (const c of CHARACTERS) expect(runs.some((r) => r.character === c && r.floor >= 2), c).toBe(true);
+  });
+
+  it('a Rival node costs about what an elite on its floor costs (same players, floors 1 and 2)', () => {
+    const extras = (bonus: StartingBonus, reloadMs: number) => ({
+      ...(Object.values(bonus).some((v) => (v ?? 0) > 0) ? { bonus: { ...bonus } } : {}),
+      ...(reloadMs !== defaultContent.rules.reloadMs ? { reloadMs } : {}),
+    });
+    const arrivals = fights.filter((f) => f.eventId === null && (f.nodeType === 'elite' || f.nodeType === 'rival') && f.floor <= 2);
+    expect(arrivals.length).toBeGreaterThanOrEqual(20);
+    const elite: { won: boolean; lost: number }[] = [];
+    const rival: { won: boolean; lost: number }[] = [];
+    const fight = (f: FightSummary, b: Combatant) => {
+      const r = simulateBattle({ seed: 1, a: { deck: f.deck, health: f.healthBefore, maxHealth: f.maxHealth, ...extras(f.bonus, f.reloadMs) }, b });
+      return { won: r.winner === 'a', lost: f.healthBefore - Math.max(0, finalHealth(r).a) };
+    };
+    for (const f of arrivals) {
+      for (const e of defaultContent.enemies.filter((x) => x.kind === 'elite' && (x.floor ?? 1) === f.floor)) elite.push(fight(f, enemyCombatant(e)));
+      const here = defaultRivals.filter((x) => x.floor === f.floor);
+      const near = Math.min(...here.map((x) => Math.abs(x.row - f.row)));
+      const health = rivalHealthFor(f.floor, f.row);
+      for (const x of here.filter((y) => Math.abs(y.row - f.row) === near)) {
+        rival.push(fight(f, { deck: x.deck, health, maxHealth: health, ...extras(x.bonus, x.reloadMs) }));
+      }
+    }
+    const cost = (os: { won: boolean; lost: number }[]) => {
+      const w = os.filter((o) => o.won);
+      return { win: (100 * w.length) / os.length, lost: w.reduce((t, o) => t + o.lost, 0) / Math.max(1, w.length) };
+    };
+    const e = cost(elite);
+    const r = cost(rival);
+    expect(Math.abs(r.win - e.win), `win rate: rival ${r.win.toFixed(1)}%, elite ${e.win.toFixed(1)}%`).toBeLessThanOrEqual(8);
+    expect(Math.abs(r.lost - e.lost), `health lost in wins: rival ${r.lost.toFixed(1)}, elite ${e.lost.toFixed(1)}`).toBeLessThanOrEqual(8);
   });
 });

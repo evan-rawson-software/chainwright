@@ -212,7 +212,7 @@ Fast cards and Links. Builds Chain and Might, then cashes them in. Burns energy 
 | Parry | Common | Guard | 1 | 0.5 | Gain 10 Block. |
 | Flourish | Common | Skill | 1 | 0.6 | Gain 1 Might. Link (after Attack): gain 2 Might instead. |
 | Flurry | Uncommon | Attack | 2 | 1.0 | Deal 5 damage three times. |
-| War Cry | Uncommon | Skill | 1 | 1.0 | Gain 3 Might. |
+| War Cry | Uncommon | Skill | 1 | 1.0 | Gain 2 Might. |
 | Crescendo | Uncommon | Attack | 2 | 1.2 | Deal 8 damage, plus 3 for each Chain. |
 | Thousand Cuts | Rare | Attack | 2 | 1.5 | Deal 2 damage six times. |
 | Bladesong | Rare | Skill | 1 | 1.0 | Gain 1 Might for each Chain. |
@@ -240,7 +240,7 @@ Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.
 | Brace | Common | Guard | 0 | 0.5 | Gain 3 Block. |
 | Shield Wall | Common | Guard | 1 | 1.2 | Gain 8 Block. |
 | Shield Bash | Common | Attack | 1 | 1.0 | Deal damage equal to half your Block. Link (after Guard): deal damage equal to all of your Block instead. |
-| Hammer Swing | Common | Attack | 2 | 2.0 | Deal 12 damage and gain 5 Block. |
+| Hammer Swing | Common | Attack | 2 | 2.0 | Deal 14 damage and gain 6 Block. |
 | Spiked Plate | Common | Skill | 1 | 1.5 | Gain 2 Thorns. |
 | Fortify | Uncommon | Guard | 2 | 2.0 | Gain 16 Block. |
 | Counterweight | Uncommon | Attack | 1 | 1.5 | Deal 8 damage. If you have Block: deal 14 instead. |
@@ -252,7 +252,7 @@ Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.
 | Hold Ground | Common | Guard | 1 | 1.5 | Gain 8 Block, plus 2 for each Reload. |
 | Set Feet | Common | Guard | 0 | 0.6 | Gain Block equal to five times the next card's cost. |
 | Thornhide | Common | Skill | 1 | 1.0 | Gain 1 Thorns. Opener: gain 3 Thorns instead. |
-| Shoulder Check | Common | Attack | 1 | 1.0 | Deal 6 damage. If you have Block: gain 4 Block. |
+| Shoulder Check | Common | Attack | 1 | 1.0 | Deal 7 damage. If you have Block: gain 4 Block. |
 | Spined Bulwark | Uncommon | Skill | 0 | 1.0 | Gain 1 Thorns for each 5 Block you have. |
 | Long Siege | Uncommon | Attack | 2 | 2.0 | Deal 10 damage, plus 4 for each Reload. |
 | Rampart | Uncommon | Guard | 2 | 1.8 | Gain 12 Block. Closer: gain 20 Block instead. |
@@ -268,21 +268,21 @@ Poison. Stacks it, then cashes it in or lets it work while she hides behind smok
 
 | Card | Rarity | Type | Cost | Duration | Effect |
 |---|---|---|---|---|---|
-| Toxic Dart | Common | Attack | 1 | 0.5 | Deal 3 damage and apply 2 Poison. |
+| Toxic Dart | Common | Attack | 1 | 0.5 | Deal 4 damage and apply 2 Poison. |
 | Envenom | Common | Skill | 1 | 1.0 | Apply 2 Poison. |
-| Fester | Common | Skill | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 3 Poison instead. |
+| Fester | Common | Skill | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 4 Poison instead. |
 | Smoke Veil | Common | Guard | 1 | 1.0 | Gain 6 Block and apply 1 Poison. |
 | Lancet | Common | Attack | 1 | 0.8 | Deal 4 damage. If the enemy is Poisoned: deal 7 instead. |
 | Catalyst | Uncommon | Attack | 1 | 1.0 | Deal damage equal to four times the enemy's Poison. |
 | Miasma | Uncommon | Skill | 2 | 3.0 | Apply 4 Poison. |
 | Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 4 instead. |
-| Plague Bloom | Rare | Skill | 1 | 1.0 | Double the enemy's Poison. |
+| Plague Bloom | Rare | Skill | 2 | 1.0 | Double the enemy's Poison. |
 | Black Draught | Rare | Skill | 0 | 1.0 | Lose 2 health. Gain 4 energy. |
 | Needle Spray | Common | Attack | 1 | 0.6 | Deal 1 damage three times and apply 2 Poison. |
 | Tincture | Common | Skill | 1 | 1.0 | Apply 1 Poison, plus the next card's cost. |
 | Slow Brew | Common | Skill | 1 | 1.5 | Apply 2 Poison, plus 1 for each Reload. |
 | Bitter Smoke | Common | Guard | 1 | 1.2 | Gain 6 Block. If the enemy is Poisoned: gain 9 Block instead. |
-| Thornapple Dart | Common | Attack | 0 | 0.5 | Deal 2 damage. If the enemy is Poisoned: apply 1 Poison. |
+| Thornapple Dart | Common | Attack | 0 | 0.5 | Deal 3 damage. If the enemy is Poisoned: apply 1 Poison. |
 | Distill | Common | Skill | 0 | 0.8 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
 | Seeping Wound | Uncommon | Attack | 1 | 1.0 | Deal 5 damage. Link (after Skill): apply 2 Poison. |
 | Concentrate | Uncommon | Skill | 1 | 1.2 | Apply 2 Poison, plus half the enemy's Poison. |
@@ -360,14 +360,14 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Brace+ | 0 | 0.5 | Gain 4 Block. |
 | Shield Wall+ | 1 | 1.2 | Gain 11 Block. |
 | Shield Bash+ | 1 | 1.0 | Deal damage equal to half your Block. Link (after Guard): deal damage equal to all of your Block plus 5 instead. |
-| Hammer Swing+ | 2 | 2.0 | Deal 15 damage and gain 7 Block. |
+| Hammer Swing+ | 2 | 2.0 | Deal 17 damage and gain 8 Block. |
 | Spiked Plate+ | 1 | 1.5 | Gain 3 Thorns. |
 | Fortify+ | 2 | 2.0 | Gain 22 Block. |
 | Counterweight+ | 1 | 1.5 | Deal 8 damage. If you have Block: deal 18 instead. |
 | Stand Fast+ | 1 | 1.0 | Gain 7 Block. Closer: gain 16 Block instead. |
 | Avalanche+ | 2 | 3.0 | Deal 22 damage. |
 | Bulwark+ | 2 | 1.0 | Double your Block. |
-| Toxic Dart+ | 1 | 0.5 | Deal 3 damage and apply 3 Poison. |
+| Toxic Dart+ | 1 | 0.5 | Deal 4 damage and apply 3 Poison. |
 | Envenom+ | 1 | 1.0 | Apply 3 Poison. |
 | Fester+ | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 5 Poison instead. |
 | Smoke Veil+ | 1 | 1.0 | Gain 8 Block and apply 2 Poison. |
@@ -375,7 +375,7 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Catalyst+ | 1 | 1.0 | Deal damage equal to five times the enemy's Poison. |
 | Miasma+ | 2 | 2.0 | Apply 4 Poison. |
 | Leech Vial+ | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 6 instead. |
-| Plague Bloom+ | 1 | 0.5 | Double the enemy's Poison. |
+| Plague Bloom+ | 2 | 0.5 | Double the enemy's Poison. |
 | Black Draught+ | 0 | 1.0 | Lose 2 health. Gain 5 energy. |
 | Jab+ | 0 | 1.0 | Deal 4 damage. |
 | Strike+ | 1 | 1.0 | Deal 8 damage. |
@@ -433,7 +433,7 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Tincture+ | 1 | 1.0 | Apply 2 Poison, plus the next card's cost. |
 | Slow Brew+ | 1 | 1.5 | Apply 3 Poison, plus 1 for each Reload. |
 | Bitter Smoke+ | 1 | 1.2 | Gain 7 Block. If the enemy is Poisoned: gain 11 Block instead. |
-| Thornapple Dart+ | 0 | 0.5 | Deal 3 damage. If the enemy is Poisoned: apply 1 Poison. |
+| Thornapple Dart+ | 0 | 0.5 | Deal 4 damage. If the enemy is Poisoned: apply 1 Poison. |
 | Distill+ | 0 | 0.5 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
 | Seeping Wound+ | 1 | 1.0 | Deal 6 damage. Link (after Skill): apply 3 Poison. |
 | Concentrate+ | 1 | 1.2 | Apply 3 Poison, plus half the enemy's Poison. |

@@ -302,7 +302,7 @@ describe('the rival fight', () => {
 
   it('a win pays an elite’s gold and offers an elite’s card reward; health comes from the floor-and-row table', () => {
     const content = rivalHealthContent(1);
-    let s = toRivalEncounter(createRun(21, 'kessa', pools, content), content);
+    let s = toRivalEncounter(createRun(22, 'kessa', pools, content), content);
     const node = currentNode(s)!;
     s = applyAction(s, { type: 'startFight' }, content);
     const f = currentFight(s)!;
