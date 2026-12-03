@@ -202,7 +202,7 @@ export const NODE_TYPE_INFO: Readonly<Record<NodeType, NodeTypeInfo>> = {
     label: 'Rival',
     noun: 'rival fight',
     description:
-      "Another player's deck, recorded at this depth of their run, with their bonuses and reload. You find out whose when the fight starts. Its reward is an elite's.",
+      "Another player's deck, recorded at this depth of their run, with their bonuses and reload; where no such deck is available, one of this floor's elites instead. You find out who when the fight starts. The reward is an elite's either way.",
     fight: true,
   },
   rest: { type: 'rest', label: 'Rest', noun: 'rest site', description: 'Heal, or upgrade one card.', fight: false },

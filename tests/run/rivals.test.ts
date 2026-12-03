@@ -17,6 +17,7 @@ import {
   currentOpponent,
   currentRival,
   defaultRivals,
+  generatedRivals,
   fightGoldFor,
   fightOpponent,
   generateMap,
@@ -100,6 +101,8 @@ describe('validateRivalSnapshot (DESIGN.md 6.1 legality)', () => {
     ['too much Might', snap({ bonus: { might: 22 } }), /Might 22, more than Kessa's events could grant/],
     ['a zero bonus field', snap({ bonus: { might: 0 } }), /its starting Might is not a whole number above 0/],
     ['a negative bonus', snap({ bonus: { thorns: -1 } }), /its starting Thorns is not a whole number above 0/],
+    ['a bonus above the stat cap', snap({ bonus: { might: 10000 } }), /^rival: its starting Might is 10000, more than the most any stat can be \(9999\)$/],
+    ['a fractional bonus', snap({ bonus: { energy: 1.5 } }), /its starting extra energy is not a whole number above 0/],
     ['an unknown bonus', snap({ bonus: { poison: 1 } }), /its starting bonus has an unknown kind "poison"/],
     ['a reload below 1.0s', snap({ reloadMs: 900 }), /its reload is not between 1.0s and 3.0s/],
     ['a longer reload', snap({ reloadMs: 3100 }), /reload/],
@@ -205,7 +208,7 @@ describe('sanitizeRivalName (plain text, 20 characters as a reader sees them, "A
   });
 });
 
-describe('the bundled pool (content/rivals.json)', () => {
+describe('the bundled pool (content/rivals.json and content/rivals-contributed.json)', () => {
   it('is valid content and covers every floor, rows 4 to 8, for all three characters', () => {
     expect(validateRivalPool(rivalsJson).ok).toBe(true);
     expect(defaultRivals.length).toBeGreaterThanOrEqual(45);
@@ -217,7 +220,8 @@ describe('the bundled pool (content/rivals.json)', () => {
       }
     }
     expect(new Set(defaultRivals.map(rivalKey)).size).toBe(defaultRivals.length);
-    expect(defaultRivals.every((s) => s.name !== RIVAL_NAME_FALLBACK && s.name.length <= 20)).toBe(true);
+    // The generated decks have names of their own (a contributed deck may be "A rival").
+    expect(generatedRivals.every((s) => s.name !== RIVAL_NAME_FALLBACK && s.name.length <= 20)).toBe(true);
   });
 
   it('a pool file is checked strictly', () => {

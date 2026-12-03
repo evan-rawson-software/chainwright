@@ -17,6 +17,7 @@ import {
   removalPrice,
   restHealAmount,
   upgradePrice,
+  NODE_TYPE_INFO,
   type FightRecord,
   type MapNode,
   type RunState,
@@ -34,7 +35,6 @@ import {
 } from '../sim';
 import { cardView, nameWithMarks } from './cardView';
 import { formatSeconds } from './format';
-import { RIVAL_NODE_DESCRIPTION } from './rivalView';
 
 /** "Row 4 of 9", "The boss", or "Not started" (row 0). */
 export function rowLabel(row: number, rows: number): string {
@@ -248,7 +248,7 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
       // The rules' own description; never anything about which rival (or elite) the node holds.
       return {
         title: `Rival, row ${node.row}`,
-        text: RIVAL_NODE_DESCRIPTION,
+        text: NODE_TYPE_INFO.rival.description,
         go: 'Go to the rival',
       };
     }
@@ -505,4 +505,12 @@ export function draftProgress(run: RunState): string | null {
 export function eliteStoodInForRival(run: RunState, record: FightRecord): boolean {
   if (record.nodeType === 'rival' || record.eventId !== null || record.floor !== run.floor) return false;
   return run.map.nodes.some((n) => n.id === record.nodeId && n.type === 'rival');
+}
+
+const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+
+/** "climb three floors of fights, each with a boss at the top." (or one floor, with content of one floor). */
+export function climbWords(floors: number): string {
+  if (floors <= 1) return 'climb a floor of fights to its boss.';
+  return `climb ${NUMBER_WORDS[floors - 1] ?? String(floors)} floors of fights, each with a boss at the top; beat the last boss to win.`;
 }

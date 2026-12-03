@@ -59,7 +59,15 @@ if (root && fight) {
   // Collected rivals and the share name under the harness's own keys (the real game's are untouched).
   const rivals = createRivalStore(browserStorage, content, `${saveKey}.rivals`, `${saveKey}.shareName`);
   const note = prepareHarness(params, content, store, rivals);
-  const app = createApp(root, { content, store, rivals, search: location.search });
+  // &submitLimit=N: a lower limit for the share panel's prefilled GitHub address, to show the paste case.
+  const submitLimit = Number(params.get('submitLimit'));
+  const app = createApp(root, {
+    content,
+    store,
+    rivals,
+    search: location.search,
+    ...(Number.isInteger(submitLimit) && submitLimit > 0 ? { submitUrlLimit: submitLimit } : {}),
+  });
   app.start();
   if (note) app.notify(note);
 }

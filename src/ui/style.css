@@ -3330,6 +3330,40 @@ a {
   font-size: 14px;
   color: var(--text-2);
 }
+/* Submitting the run to the game's bundled rivals through GitHub (docs/SUBMISSIONS.md). */
+.share__submit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.share__subhead {
+  font-size: 15px;
+  font-weight: 700;
+}
+.share__submit-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.share__submit-link:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.share__paste {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.share__paste[hidden] {
+  display: none;
+}
+.share__code {
+  min-height: 72px;
+}
 
 /* Opening a run link. */
 .runlink {
@@ -3488,7 +3522,8 @@ a {
     max-width: none;
   }
   .runlink__actions .btn,
-  .share__copy {
+  .share__copy,
+  .share__submit-link {
     flex: 1 1 100%;
   }
   .topbar__buttons .btn {

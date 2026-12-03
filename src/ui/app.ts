@@ -13,6 +13,7 @@ import type { RivalStore } from './rivalStore';
 import { findRunLink, withoutRunLink } from './runLinkUrl';
 import { parseSeedParam, randomSeed, seedHref } from './seed';
 import type { RunStore } from './storage';
+import { MAX_SUBMIT_URL_LENGTH } from './submitUrl';
 import { beforeWrite, confirmStillApplies, onStorageChange, seenAfterSave, type Seen } from './sync';
 import { renderAfterFight } from './screens/afterFight';
 import { renderArrange } from './screens/arrange';
@@ -48,6 +49,8 @@ export interface AppOptions {
   replaceUrl?: (href: string) => void;
   /** Go back one history entry. Default: history.back(). */
   historyBack?: () => void;
+  /** The longest prefilled GitHub address the share panel's Submit button opens (default MAX_SUBMIT_URL_LENGTH; the harness lowers it to show the paste case). */
+  submitUrlLimit?: number;
 }
 
 export interface App {
@@ -88,6 +91,8 @@ export interface App {
   readonly rivals: RivalStore;
   /** The page's address now (for share links). */
   pageHref(): string;
+  /** The longest prefilled GitHub address the Submit button opens (submitUrl.ts). */
+  readonly submitUrlLimit: number;
   /** The collected rivals screen (review, remove one, clear all). Back returns to the title. */
   showRivals(): void;
   /** The screen for a run link payload: who it is from, how many decks, Add or Don't add. */
@@ -403,6 +408,7 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     },
     rivals,
     pageHref,
+    submitUrlLimit: opts.submitUrlLimit ?? MAX_SUBMIT_URL_LENGTH,
     showRivals() {
       show((el) => renderRivals(el, app), 'Collected rivals', false, { rivals: true });
     },

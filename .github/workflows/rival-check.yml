@@ -1,0 +1,43 @@
+# Rival submission check (docs/SUBMISSIONS.md). On a rival submission issue being opened, edited
+# or reopened: check the run code in its current text and write back one bot comment and one of two
+# labels. Thin wiring only: every decision is in scripts/submissions/ (tested). The issue's text is
+# never put into a command, an expression in a run block, a path or an output: the script fetches it
+# itself from the GitHub API. Security properties are asserted by tests/submissions/workflows.test.ts.
+name: Rival submission check
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions: {}
+
+concurrency:
+  # One run per issue at a time; a newer edit cancels the older run (the newest text is what counts).
+  group: rival-check-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check the submission
+    # A submission: the form's fixed label, or the fixed title prefix (src/submission.ts). Not pull requests.
+    if: github.event.issue.pull_request == null && (contains(github.event.issue.labels.*.name, 'rival submission') || startsWith(github.event.issue.title, '[Rival]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # The default branch (an issues event always runs the default branch's code); no token kept on disk.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check and report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: npm run --silent rivals:check-issue
