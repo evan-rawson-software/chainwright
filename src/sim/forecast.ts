@@ -3,7 +3,33 @@
 import { ContentError } from './content';
 import { extrasErrors, reloadMsOf, splitExtrasArgs, validateDeck } from './deck';
 import { capped, runEngine } from './engine';
-import type { CardRef, CombatantExtras, Content, DeckEntry, EchoInfo } from './types';
+import type { BattleEvent, CardRef, CombatantExtras, Content, DeckEntry, EchoInfo, OpName, ValueRef } from './types';
+
+/**
+ * One effect of a forecast card, as the engine resolved it on the first pass (in resolution order:
+ * self effects, then enemy effects, then damage). Taken from the forecast fight's own events and
+ * the engine's record of the op, never re-derived.
+ */
+export interface ForecastEffect {
+  /** The op: 'damage', 'block', 'poison', 'energy', 'prime', … */
+  op: OpName;
+  /**
+   * What it came to, from its events: per hit for damage (with Might, Primed and any damageBonus),
+   * energy in units, what was actually gained, healed, drained or removed (so after caps). For
+   * damageBonus (no event of its own) the bonus the engine added to each hit; for prime, 0. The
+   * forecast player starts hurt, so a heal shows its full amount.
+   */
+  amount: number;
+  /** damage only: how many hits (one event each). */
+  hits?: number;
+  /**
+   * Set when the amount reads a value source: the source, what it read when the card resolved
+   * (cardsBefore: the slot; nextCost: the next card's effective cost; reloads: 0 on pass 1; …) and
+   * what it contributed, floor(read * mul / div), before the card's fixed part, Might and Primed
+   * (energy ops: in units). `adds: 0` means the source adds nothing where the card stands.
+   */
+  source: { ref: ValueRef; read: number; adds: number } | null;
+}
 
 /** `instance` is present when the card is upgraded or has a duration change (see CardRef). */
 export interface ForecastCard extends CardRef {
@@ -20,6 +46,8 @@ export interface ForecastCard extends CardRef {
   conditionMet: boolean | null;
   /** For Echo: what it would repeat (null if nothing). */
   echo: EchoInfo | null;
+  /** What the card resolved to on the first pass, per effect ([] for a fizzle or an empty Echo). */
+  effects: ForecastEffect[];
 }
 
 export interface EnergyPoint {
@@ -41,7 +69,10 @@ export interface PassForecast {
   fizzleCount: number;
 }
 
-/** Huge health so nothing dies during a forecast. */
+/**
+ * Huge health so nothing dies during a forecast. The player starts at half of its maximum so a
+ * heal shows what it would heal when hurt.
+ */
 const FORECAST_HEALTH = 1_000_000_000;
 
 /**
@@ -73,11 +104,24 @@ export function forecastPass(
   const reloadStartMs = cards.reduce((s, c) => s + c.durationMs, 0);
   const passLengthMs = reloadStartMs + reloadMs;
   const out = runEngine(
-    { cards, reloadMs, health: FORECAST_HEALTH, maxHealth: FORECAST_HEALTH, bonus: extras.bonus },
+    { cards, reloadMs, health: FORECAST_HEALTH, maxHealth: 2 * FORECAST_HEALTH, bonus: extras.bonus },
     { cards: [], reloadMs: content.rules.reloadMs, health: FORECAST_HEALTH, maxHealth: FORECAST_HEALTH },
     content,
-    { stopMs: passLengthMs - 1, safetyStop: false },
+    { stopMs: passLengthMs - 1, safetyStop: false, trace: true },
   );
+
+  // Each play's effects, from the engine's record of its ops and the events they produced.
+  const amountOf = (ev: BattleEvent): number => ('amount' in ev ? ev.amount : 0);
+  const effectsOf = (playIndex: number): ForecastEffect[] =>
+    (out.trace ?? [])
+      .filter((tr) => tr.side === 'a' && tr.playIndex === playIndex)
+      .map((tr) => {
+        const evs = tr.events.map((i) => out.events[i]!);
+        const base = { op: tr.op, source: tr.source };
+        if (tr.op === 'damage') return { ...base, amount: evs.length ? amountOf(evs[0]!) : 0, hits: evs.length };
+        if (tr.op === 'damageBonus') return { ...base, amount: tr.value };
+        return { ...base, amount: evs.reduce((n, ev) => n + amountOf(ev), 0) };
+      });
 
   // Energy of side a right after everything at a given millisecond.
   const energyAfterAt = (t: number, fallback: number): number => {
@@ -115,6 +159,7 @@ export function forecastPass(
       fizzles: p.fizzled,
       conditionMet: p.conditionMet,
       echo: p.echo,
+      effects: effectsOf(p.index),
       ...(p.instance ? { instance: p.instance } : {}),
     };
   });

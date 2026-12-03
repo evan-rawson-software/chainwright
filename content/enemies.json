@@ -113,7 +113,7 @@
     "deck": ["bramble-guard", "focus", "hunker", "briarwall", "briar-maul", "guard", "bramble-guard"],
     "bonus": { "block": 10, "might": 1 } },
   { "id": "cinder-magistrate", "name": "Cinder Magistrate", "kind": "elite", "floor": 3, "health": 124,
-    "plan": "Fines you your energy with Short Circuit and Shove so your dear cards fizzle, and spends its own hoard on Overload.",
+    "plan": "Fines you your energy with Short Circuit so your dear cards fizzle, confiscates your Block with Shove, and spends its own hoard on Overload.",
     "deck": ["short-circuit", "deep-breath", "short-circuit", {"cardId": "bide", "upgraded": true}, "overload", "shove", "catch-breath"],
     "bonus": { "energy": 1, "block": 10, "might": 1 } },
   { "id": "plague-cantor", "name": "Plague Cantor", "kind": "elite", "floor": 3, "health": 132,

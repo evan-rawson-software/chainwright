@@ -175,8 +175,8 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       t.el.setAttribute('aria-pressed', String(it.key === selected));
       if (n.fizzle) t.setMarker(`Has ${formatEnergy(n.fizzle.hadUnits)}, needs ${energyAmount(n.fizzle.needUnits)}`, 'off');
       else if (n.condition) t.setMarker(n.condition.label, n.condition.met ? 'on' : 'off');
-      else if (n.echo) t.setMarker(n.value && !n.value.ok ? n.value.label : n.echo, n.why ? 'off' : 'on');
-      else if (n.value) t.setMarker(n.value.label, n.value.ok ? 'on' : 'off');
+      else if (n.echo) t.setMarker(n.value && !n.value.ok ? n.value.marker : n.echo, n.why ? 'off' : 'on');
+      else if (n.value) t.setMarker(n.value.marker, n.value.ok ? 'on' : 'off');
       else t.setMarker('');
       const status = n.fizzle
         ? ' Will fizzle.'

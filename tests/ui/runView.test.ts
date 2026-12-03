@@ -6,8 +6,10 @@ import {
   currentFight,
   currentNode,
   getNode,
+  removalPrice,
   restHealAmount,
   selectableNodes,
+  upgradePrice,
   upgradeableSlots,
   type RunState,
 } from '../../src/run';
@@ -106,6 +108,22 @@ describe('describeNode', () => {
     const allUp: RunState = { ...hurt, deck: [{ cardId: 'strike', upgraded: true }] };
     expect(describeNode(allUp, rest, WEAK).text).toMatch(/already upgraded\.$/);
     expect(describeNode(hurt, rest, WEAK).go).toBe('Go to the rest site');
+  });
+  it('a shop names its cards, its card upgrade and its card removal, with prices from the run module', () => {
+    const shop = { ...atMap.map.nodes[0]!, type: 'shop' as const };
+    const run: RunState = { ...atMap, gold: 123 };
+    expect(describeNode(run, shop, WEAK).text).toBe(
+      `Five cards for sale, one card upgrade for ${upgradePrice(WEAK)} gold, and card removal for ${removalPrice(run, WEAK)} gold. You have 123 gold.`,
+    );
+    // The prices follow the content and the run, not a number in the UI.
+    const s = WEAK.rules.run.shop;
+    const dear = loadContent({ ...WEAK, rules: { ...WEAK.rules, run: { ...WEAK.rules.run, shop: { ...s, upgradePrice: s.upgradePrice + 7 } } } });
+    expect(describeNode(run, shop, dear).text).toContain(`one card upgrade for ${s.upgradePrice + 7} gold`);
+    const twice: RunState = { ...run, removalsBought: 2 };
+    expect(describeNode(twice, shop, WEAK).text).toContain(`card removal for ${s.removalPrice + 2 * s.removalPriceStep} gold`);
+    const allUp: RunState = { ...run, deck: [{ cardId: 'strike', upgraded: true }] };
+    expect(describeNode(allUp, shop, WEAK).text).not.toContain('upgrade for');
+    expect(describeNode(allUp, shop, WEAK).text).toContain('already upgraded');
   });
 });
 

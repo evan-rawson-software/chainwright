@@ -15,6 +15,7 @@ import {
   playerExtras,
   removalPrice,
   restHealAmount,
+  upgradePrice,
   type FightRecord,
   type MapNode,
   type RunState,
@@ -271,7 +272,9 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
     case 'shop':
       return {
         title: `Shop, row ${node.row}`,
-        text: `Five cards for sale, and card removal for ${removalPrice(run, content)} gold. You have ${run.gold} gold.`,
+        text: canUpgradeCard(run)
+          ? `Five cards for sale, one card upgrade for ${upgradePrice(content)} gold, and card removal for ${removalPrice(run, content)} gold. You have ${run.gold} gold.`
+          : `Five cards for sale, and card removal for ${removalPrice(run, content)} gold (every card in your deck is already upgraded). You have ${run.gold} gold.`,
         go: 'Go to the shop',
       };
     case 'event':

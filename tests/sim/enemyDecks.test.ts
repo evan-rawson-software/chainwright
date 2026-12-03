@@ -88,6 +88,31 @@ describe('enemy rosters by floor', () => {
     });
   }
 
+  // A cheap check on what a plan says the named cards do to you: "your energy with A and B" names
+  // only cards that drain energy, "your Block with A" only cards that remove Block.
+  const nameAlt = names.map((n) => n.replace(/[-]/g, '\\-')).join('|');
+  const claim = new RegExp(`your (energy|Block)[^,;:.]*?\\bwith ((?:${nameAlt})(?:(?:, | and )(?:${nameAlt}))*)\\b`, 'g');
+  const planClaimErrors = (plan: string): string[] => {
+    const errors: string[] = [];
+    for (const m of plan.matchAll(claim)) {
+      const op = m[1] === 'energy' ? 'drainEnergy' : 'removeBlock';
+      for (const n of namedIn(m[2]!)) {
+        const card = defaultContent.cards.find((c) => c.name === n)!;
+        const ops = [...card.effect, ...(card.conditional?.effect ?? [])].map((o) => o.op as string);
+        if (!ops.includes(op)) errors.push(`${n} does not ${op}`);
+      }
+    }
+    return errors;
+  };
+
+  it('a plan that takes your energy or your Block "with" named cards names cards that do that', () => {
+    for (const enemy of defaultContent.enemies) expect(planClaimErrors(enemy.plan), enemy.id).toEqual([]);
+    // The old Cinder Magistrate line credited Shove with taking your energy.
+    expect(planClaimErrors('Fines you your energy with Short Circuit and Shove so your dear cards fizzle.')).toEqual([
+      'Shove does not drainEnergy',
+    ]);
+  });
+
   it('floors 2 and 3 each have 2 normal enemies per tier, 3 elites and 2 bosses of their own', () => {
     for (const f of [2, 3]) {
       const on = defaultContent.enemies.filter((e) => floorOf(e) === f);

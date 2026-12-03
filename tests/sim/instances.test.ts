@@ -402,7 +402,7 @@ describe('forecastPass with the player’s real situation', () => {
   const fromForecast = (deck: DeckEntry[], extras: CombatantExtras) => {
     const f = forecastPass(deck, extras);
     return {
-      cards: f.cards.map(({ energyAfter: _e, ...c }) => c),
+      cards: f.cards.map(({ energyAfter: _e, effects: _x, ...c }) => c),
       passLengthMs: f.passLengthMs,
       energyAtNextPass: f.energyAtNextPass,
     };

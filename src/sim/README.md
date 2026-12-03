@@ -165,13 +165,37 @@ forecastPass(deck, { bonus: run.bonus, reloadMs: run.reloadMs });
 f.passLengthMs;   // 7900 (cards + reload)
 f.reloadStartMs;  // 4900
 f.cards[3];       // { slot: 3, cardId: 'overload', startMs: 1900, endMs: 2900,
-                  //   energyAvailable: 900, energyAfter: 900, fizzles: true, conditionMet: null, echo: null }
+                  //   energyAvailable: 900, energyAfter: 900, fizzles: true, conditionMet: null, echo: null,
+                  //   effects: [] }
 f.cards[4].conditionMet; // false → "Link/condition will not trigger" marker; null = no conditional line
 f.energyCurve;    // [{ t, energy }…] from 0 to passLengthMs; linear between points, two points at
                   // the same t are an instant jump (paying / gaining). Draw it as a polyline.
 f.fizzleCount;
 f.cards[i].instance; // present for an upgraded or duration-changed card (resolveCard(playedEntry(f.cards[i])))
 ```
+
+**What each card resolved to.** `f.cards[i].effects` lists, per effect, what the card came to on the
+first pass, taken from the forecast fight's own events (never re-derived), in resolution order
+(self effects, enemy effects, then damage); `[]` for a fizzle or an Echo that repeats nothing:
+
+```ts
+forecastPass(['jab', 'cumulative-dose']).cards[1].effects;
+// [{ op: 'poison', amount: 1, source: { ref: 'cardsBefore', read: 1, adds: 0 } }]
+forecastPass(['prime', 'tempo-cut']).cards[1].effects;
+// [{ op: 'damage', amount: 8, hits: 1, source: { ref: 'cardsBefore', read: 1, adds: 1 } }]
+```
+
+- `op` is the card op (`damage`, `block`, `poison`, `energy`, `prime`, …). `amount` is what its
+  events show: per hit for `damage` (with Might, Primed and any `damageBonus`; `hits` events),
+  energy in units, and what was actually gained, drained or removed (after caps). The forecast
+  player starts hurt, so `heal` shows the full heal. `damageBonus` has no event: its `amount` is the
+  bonus the engine added to each hit. `prime` is 0.
+- `source` is set when the amount reads a value source: `read` is what the source read as the card
+  resolved (`cardsBefore`: its slot, an Echo's own; `nextCost`: the next card's effective cost, 0 for
+  none or "all"; `reloads`: 0 on pass 1; `thorns`, `block`, … the state then) and `adds` is what it
+  contributed, `floor(read * mul / div)`, before the fixed `add`, Might and Primed (energy ops: in
+  units). `adds: 0` means the source adds nothing where the card stands (Cumulative Dose with one
+  card before it). Upgraded, duration-changed and Echoed cards report what they resolved to.
 
 `forecastPass(deck, content)` (the old form) still works; so does `forecastPass(deck, extras, content)`.
 
