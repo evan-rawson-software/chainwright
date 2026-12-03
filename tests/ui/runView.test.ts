@@ -316,7 +316,7 @@ describe('a run of several floors', () => {
   });
 });
 
-describe('rival fights on the run screens (Stage 4 Part A placeholders)', () => {
+describe('rival fights on the run screens', () => {
   it('the map strip names no opponent; after the fight the rival’s name and deck are shown', () => {
     const content = multiFloor(3);
     let run = toRivalEncounter(createRun(21, 'kessa', { bundled: defaultRivals }, content), content);

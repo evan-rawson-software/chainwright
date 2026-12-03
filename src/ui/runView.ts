@@ -12,11 +12,11 @@ import {
   fightsWon,
   floorCount,
   getEvent,
-  NODE_TYPE_INFO,
   nextFloorInfo,
   playerExtras,
   removalPrice,
   restHealAmount,
+  rivalNodeCounts,
   upgradePrice,
   type FightRecord,
   type MapNode,
@@ -35,6 +35,7 @@ import {
 } from '../sim';
 import { cardView, nameWithMarks } from './cardView';
 import { formatSeconds } from './format';
+import { rivalNodeDescription } from './rivalView';
 
 /** "Row 4 of 9", "The boss", or "Not started" (row 0). */
 export function rowLabel(row: number, rows: number): string {
@@ -244,13 +245,14 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
         text: 'A tougher enemy, which may start with a bonus. Its reward offers rarer cards.',
         go: 'Go to the elite',
       };
-    case 'rival':
-      // Placeholder wording (Stage 4 Part A): the rules' own description, nothing about the opponent.
+    case 'rival': {
+      // The rules' own description; never anything about which rival (or elite) the node holds.
       return {
         title: `Rival, row ${node.row}`,
-        text: NODE_TYPE_INFO.rival.description,
+        text: rivalNodeDescription(rivalNodeCounts(run)),
         go: 'Go to the rival',
       };
+    }
     case 'boss':
       return {
         title: `Boss: ${bossOf(run, content).name}`,
@@ -369,8 +371,10 @@ export interface RunSummary {
   reached: string;
   fightsWon: number;
   fightsFought: number;
-  /** The enemy that ended the run (defeat only). */
+  /** The enemy that ended the run (defeat only): an enemy's name, or a rival's display name. */
   endedBy: string | null;
+  /** When a rival ended the run: "a rival playing Orrin, the Warden", else null. */
+  endedByRival: string | null;
   /** Where that fight was: "Elite fight, row 6 of 9", prefixed "Floor 2 · " on a run of several floors. */
   endedAt: string | null;
   /** True when the run ended on a draw. */
@@ -425,6 +429,7 @@ export function runSummary(run: RunState, content: Content): RunSummary {
     fightsWon: fightsWon(run),
     fightsFought: run.history.length,
     endedBy: enemy ? enemy.name : null,
+    endedByRival: enemy?.rival ? `a rival playing ${enemy.rival.characterName}, ${enemy.rival.characterTitle}` : null,
     endedAt: enemy && fight ? fightOutcome(fight, run.map.rows, content).where : null,
     draw: !victory && fight?.winner === 'draw',
     health: healthLine(run.health, run.maxHealth),
@@ -492,4 +497,13 @@ export function floorClearedView(run: RunState, content: Content): FloorClearedV
 export function draftProgress(run: RunState): string | null {
   if (!currentDraftOffer(run)) return null;
   return `Pick ${run.deck.length + 1} of ${run.draftOffers.length}`;
+}
+
+/**
+ * Whether a recorded fight was at a Rival node that had no other player's deck, so an elite stood in
+ * (DESIGN.md 6.1). Only known for fights on the run's current floor.
+ */
+export function eliteStoodInForRival(run: RunState, record: FightRecord): boolean {
+  if (record.nodeType === 'rival' || record.eventId !== null || record.floor !== run.floor) return false;
+  return run.map.nodes.some((n) => n.id === record.nodeId && n.type === 'rival');
 }

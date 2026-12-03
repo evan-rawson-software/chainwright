@@ -2,11 +2,15 @@
 // after every action, and shows the screen for the run's phase. No rule lives here.
 // Several tabs may share the save: before every write the tab checks the save has not moved on
 // since it last read or wrote it (sync.ts), and it catches up when storage changes elsewhere.
+// Collected rivals (DESIGN.md 6.1) are kept apart from the run (rivalStore.ts); a run link in the
+// address (runLinkUrl.ts) is shown before anything else, and never touches the saved run.
 
 import { createRun, defaultRivals, tryApplyAction, type RunAction, type RunState } from '../run';
 import type { CharacterId, Content } from '../sim';
 import { confirmDialog, type ConfirmOptions } from './confirm';
 import { h } from './dom';
+import type { RivalStore } from './rivalStore';
+import { findRunLink, withoutRunLink } from './runLinkUrl';
 import { parseSeedParam, randomSeed, seedHref } from './seed';
 import type { RunStore } from './storage';
 import { beforeWrite, confirmStillApplies, onStorageChange, seenAfterSave, type Seen } from './sync';
@@ -20,6 +24,8 @@ import { renderFloorCleared } from './screens/floorCleared';
 import { renderMap } from './screens/map';
 import { renderRest } from './screens/rest';
 import { renderReward } from './screens/reward';
+import { renderRivals } from './screens/rivals';
+import { renderRunLink } from './screens/runLink';
 import { renderSelect } from './screens/select';
 import { renderShop } from './screens/shop';
 import { renderSummary } from './screens/summary';
@@ -34,6 +40,12 @@ export interface AppOptions {
   store: RunStore;
   /** The page's query string; a ?seed= applies to the first new run of this page load. */
   search?: string;
+  /** Where the rivals collected from run links (and the last name used to share) are kept. */
+  rivals: RivalStore;
+  /** The page's address now (run links are read from it, and share links built on it). Default: location.href. */
+  href?: () => string;
+  /** Replace the address without reloading (to remove a handled run link). Default: history.replaceState. */
+  replaceUrl?: (href: string) => void;
 }
 
 export interface App {
@@ -68,10 +80,30 @@ export interface App {
   notify(text: string): void;
   /** Header shared by every screen. */
   header(subtitle: string, middle?: Node | null, right?: Node | null): HTMLElement;
+  /** The collected rivals and the last name used to share. */
+  readonly rivals: RivalStore;
+  /** The page's address now (for share links). */
+  pageHref(): string;
+  /** The collected rivals screen (review, remove one, clear all). Back returns to the title. */
+  showRivals(): void;
+  /** The screen for a run link payload: who it is from, how many decks, Add or Don't add. */
+  showRunLink(payload: string): void;
+  /** Leave the run link screen: the payload leaves the address bar, then the title or character select. */
+  leaveRunLink(): void;
 }
 
 export function createApp(root: HTMLElement, opts: AppOptions): App {
-  const { content, store } = opts;
+  const { content, store, rivals } = opts;
+  const pageHref = opts.href ?? ((): string => location.href);
+  const replaceUrl =
+    opts.replaceUrl ??
+    ((href: string): void => {
+      try {
+        history.replaceState(history.state, '', href);
+      } catch {
+        // A sandboxed page may refuse; the link then stays in the address (it is harmless).
+      }
+    });
   let cleanup: Cleanup | void;
   let urlSeed = parseSeedParam(opts.search ?? '');
   let run: RunState | null = null;
@@ -81,6 +113,10 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
   let seen: Seen = null;
   /** Aborted (and replaced) whenever the screen changes: open confirm dialogs close as cancelled. */
   let dialogs = new AbortController();
+  /** Re-renders the screen on show when it shows collected rivals (after another tab changed them). */
+  let rivalsRefresh: (() => void) | null = null;
+  /** True while the run link screen is shown: catching up with another tab then does not leave it. */
+  let onLinkScreen = false;
 
   const noticeText = h('p', { class: 'notice__text' });
   const notice = h(
@@ -104,14 +140,25 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     dialogs = new AbortController();
   };
 
-  const show = (render: (el: HTMLElement) => Cleanup | void, title: string, showSeed = true): void => {
+  interface ShowOptions {
+    /** The screen shows collected rivals: re-render it when another tab changes them. */
+    rivals?: boolean;
+    /** Re-rendering in place (another tab changed something): keep the scroll position and focus. */
+    quiet?: boolean;
+  }
+
+  const show = (render: (el: HTMLElement) => Cleanup | void, title: string, showSeed = true, so: ShowOptions = {}): void => {
     cancelDialogs();
     if (cleanup) cleanup();
     cleanup = undefined;
+    rivalsRefresh = so.rivals ? () => show(render, title, showSeed, { ...so, quiet: true }) : null;
+    const scrollY = window.scrollY;
     main.replaceChildren();
     main.className = 'screen';
     document.title = `${title} · Chainwright`;
-    if (pendingNotice) {
+    if (so.quiet) {
+      // Keep whatever notice is up.
+    } else if (pendingNotice) {
       noticeText.textContent = pendingNotice;
       notice.hidden = false;
       pendingNotice = null;
@@ -120,6 +167,10 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     }
     cleanup = render(main);
     updateSeedLine(showSeed);
+    if (so.quiet) {
+      window.scrollTo(0, scrollY);
+      return;
+    }
     window.scrollTo(0, 0);
     // Move focus to the new screen's heading so keyboard and screen reader users start there.
     const heading = main.querySelector<HTMLElement>('[data-autofocus]') ?? main.querySelector<HTMLElement>('h1');
@@ -172,19 +223,19 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
         run = loaded.state;
         seen = loaded.text;
         app.notify('This run was continued in another tab, so this tab has caught up with it.');
-        app.go();
+        if (!onLinkScreen) app.go();
         return;
       case 'none':
         run = null;
         seen = null;
         app.notify('This run was ended in another tab.');
-        app.showSelect();
+        if (!onLinkScreen) app.showSelect();
         return;
       case 'corrupt':
         run = null;
         seen = loaded.text;
         app.notify(`The run was changed in another tab, and this tab cannot read it. (${loaded.error})`);
-        app.showSelect();
+        if (!onLinkScreen) app.showSelect();
         return;
       case 'unavailable':
         return;
@@ -195,22 +246,44 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     if (onStorageChange(seen, store.read()) === 'resync') resync();
   };
 
+  const onStorage = (e: StorageEvent): void => {
+    // Collected rivals changed in another tab (or all storage was cleared): show the new list.
+    if ((e.key === rivals.key || e.key === null) && rivalsRefresh) rivalsRefresh();
+    onExternalChange();
+  };
+
+  /** Remove a run link from the address bar (without reloading), so a refresh does not ask again. */
+  const clearLinkFromUrl = (): void => {
+    const next = withoutRunLink(pageHref());
+    if (next !== null) replaceUrl(next);
+  };
+
   const app: App = {
     content,
     get run() {
       return run;
     },
     start() {
-      window.addEventListener('storage', onExternalChange);
+      window.addEventListener('storage', onStorage);
       window.addEventListener('pageshow', (e) => {
-        if (e.persisted) onExternalChange();
+        if (e.persisted) {
+          onExternalChange();
+          rivalsRefresh?.();
+        }
       });
+      // A run link pasted into the address of an open game: show it as on a fresh load.
+      window.addEventListener('hashchange', () => {
+        const p = findRunLink(pageHref());
+        if (p !== null) app.showRunLink(p);
+      });
+      const link = findRunLink(pageHref());
       const loaded = store.load();
       switch (loaded.kind) {
         case 'ok':
           run = loaded.state;
           seen = loaded.text;
-          app.showTitle();
+          if (link !== null) app.showRunLink(link);
+          else app.showTitle();
           return;
         case 'corrupt':
           seen = loaded.text;
@@ -223,7 +296,8 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
         case 'none':
           break;
       }
-      app.showSelect();
+      if (link !== null) app.showRunLink(link);
+      else app.showSelect();
     },
     act(action) {
       if (!run || !mayWrite()) return false;
@@ -279,17 +353,43 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
         app.showSelect();
         return;
       }
-      show((el) => renderTitle(el, app), 'Chainwright');
+      show((el) => renderTitle(el, app), 'Chainwright', true, { rivals: true });
     },
     showSelect() {
-      show((el) => renderSelect(el, app), 'Choose a character', false);
+      show((el) => renderSelect(el, app), 'Choose a character', false, { rivals: true });
+    },
+    rivals,
+    pageHref,
+    showRivals() {
+      show((el) => renderRivals(el, app), 'Collected rivals', false, { rivals: true });
+    },
+    showRunLink(payload) {
+      show(
+        (el) => {
+          onLinkScreen = true;
+          renderRunLink(el, app, payload);
+          return () => {
+            onLinkScreen = false;
+          };
+        },
+        'Run link',
+        false,
+        { rivals: true },
+      );
+    },
+    leaveRunLink() {
+      clearLinkFromUrl();
+      onLinkScreen = false;
+      app.showTitle();
     },
     newRun(characterId) {
       if (!mayWrite()) return;
       const seed = urlSeed ?? randomSeed();
       urlSeed = null;
-      // Rivals (DESIGN.md 6.1): the bundled pool only, until collecting rivals from run links exists.
-      commit(createRun(seed, characterId, { collected: [], bundled: defaultRivals }, content));
+      // Rivals (DESIGN.md 6.1): those collected in this browser from run links, then the bundled pool.
+      // The run stores the opponents it was given, so later changes to either never affect it.
+      const collected = rivals.load();
+      commit(createRun(seed, characterId, { collected: collected.ok ? collected.rivals : [], bundled: defaultRivals }, content));
       app.go();
     },
     async abandon() {

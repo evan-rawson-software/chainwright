@@ -4,7 +4,9 @@ import { defaultContent, loadContent, type Content, type EnemyDef } from '../src
 import { createApp } from '../src/ui/app';
 import { mountFight } from './fightLab';
 import { floorsContent, labContent, longFightsContent, withOpeningPicks } from './labContent';
+import { createRivalStore } from '../src/ui/rivalStore';
 import { browserStorage, createRunStore } from '../src/ui/storage';
+import { mountLinks, prepareHarness, rivalsContent } from './rivalLab';
 
 /** The bundled content with every enemy replaced (cards, characters and rules unchanged). */
 function withEnemies(map: (e: EnemyDef) => EnemyDef): Content {
@@ -32,6 +34,10 @@ const variants: Record<string, () => Content> = {
   floors: () => floorsContent(3),
   /** Three floors of enemies that take 30-60 seconds to beat: long fights, many passes, Overtime. */
   long: () => longFightsContent(),
+  /** Easy enemies and maps full of Rival nodes (rivalLab.ts: &collect=sample, &at=rival-collected|rival-bundled|over, &links=1). */
+  rivals: () => rivalsContent(false),
+  /** As rivals, but every rival has 999 health: the first rival fight ends the run. */
+  rivalwall: () => rivalsContent(true),
 };
 
 const params = new URLSearchParams(location.search);
@@ -46,10 +52,14 @@ const root = document.querySelector<HTMLElement>('#app');
 const fight = params.get('fight');
 if (root && fight) {
   mountFight(root, fight);
+} else if (root && params.get('links')) {
+  mountLinks(root, content);
 } else if (root) {
-  createApp(root, {
-    content,
-    store: createRunStore(browserStorage, content, saveKey),
-    search: location.search,
-  }).start();
+  const store = createRunStore(browserStorage, content, saveKey);
+  // Collected rivals and the share name under the harness's own keys (the real game's are untouched).
+  const rivals = createRivalStore(browserStorage, content, `${saveKey}.rivals`, `${saveKey}.shareName`);
+  const note = prepareHarness(params, content, store, rivals);
+  const app = createApp(root, { content, store, rivals, search: location.search });
+  app.start();
+  if (note) app.notify(note);
 }

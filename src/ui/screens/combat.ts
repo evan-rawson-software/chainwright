@@ -16,6 +16,7 @@ import {
 import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { cardView, type CardView } from '../cardView';
+import { opponentRole } from '../rivalView';
 import { bonusWords, shownFight } from '../runView';
 import { buildLog, floatsFor, visibleLog, type FloatLabel, type LogEntry } from '../battleLog';
 import { advanceClock, planEffects, type FxMode } from '../combatFx';
@@ -228,7 +229,7 @@ interface StatusBar {
 
 const CHIP_KINDS: readonly ChipKind[] = ['might', 'thorns', 'poison', 'primed', 'chain'];
 
-function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, start: string | null): StatusBar {
+function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, start: string | null, role = 'Enemy'): StatusBar {
   const subEl = h('div', { class: 'status__sub' });
   const fill = h('div', { class: 'hbar__fill' });
   // Behind the fill: the trailing "lost" segment; over it: the glow of a heal (combatFxStage.ts).
@@ -245,11 +246,11 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
   let chipKey: string | null = null;
   const root = h(
     'section',
-    { class: `status status--${side}`, attrs: { 'aria-label': side === 'a' ? 'You' : `Enemy: ${name}` } },
+    { class: `status status--${side}`, attrs: { 'aria-label': side === 'a' ? 'You' : `${role}: ${name}` } },
     h(
       'div',
       { class: 'status__who' },
-      h('h2', { class: 'status__name', text: name }),
+      h('h2', { class: 'status__name', text: name, attrs: { dir: 'auto' } }),
       subEl,
       start ? h('div', { class: 'status__start', text: start }) : null,
     ),
@@ -387,7 +388,8 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     if (reload !== content.rules.reloadMs) parts.push(`reload ${formatSeconds(reload)}`);
     return parts.length ? parts.join(' · ') : null;
   };
-  const statusB = makeStatus('b', enemy.name, (v) => `Enemy · pass ${v.position.pass}`, startLine('b'));
+  const role = opponentRole(enemy);
+  const statusB = makeStatus('b', enemy.name, (v) => `${role} · pass ${v.position.pass}`, startLine('b'), enemy.rival ? 'Rival' : 'Enemy');
   const statusA = makeStatus(
     'a',
     'You',
@@ -407,7 +409,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   );
 
   root.append(
-    app.header(`${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}`, h('div', { class: 'clockwrap' }, clock, otBadge, resultPill), controls),
+    app.header(`${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}${enemy.rival ? ' (rival)' : ''}`, h('div', { class: 'clockwrap' }, clock, otBadge, resultPill), controls),
     statusB.root,
     laneB.root,
     logPanel,

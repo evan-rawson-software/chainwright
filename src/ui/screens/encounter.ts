@@ -1,12 +1,13 @@
 // Before a fight: the last chance to look at or reorder the deck. The enemy stays unknown until the
 // fight starts; starting it fixes the result (startFight simulates and records the battle).
 
-import { NODE_TYPE_INFO, bossOf, currentNode, deckFizzles, floorCount } from '../../run';
+import { bossOf, currentNode, deckFizzles, floorCount, rivalNodeCounts } from '../../run';
 import { cardView, nameWithMarks } from '../cardView';
 import type { App } from '../app';
 import { h } from '../dom';
 import { nodeTypeName } from '../mapLayout';
 import { runBar } from '../runBar';
+import { rivalNodeDescription } from '../rivalView';
 import { fizzleFlag } from '../runView';
 import { deckSoFar } from './draft';
 
@@ -28,8 +29,8 @@ export function renderEncounter(root: HTMLElement, app: App): void {
     : node.type === 'elite'
       ? 'A tougher enemy waits here, and it may start with a bonus. You find out who when the fight starts.'
       : node.type === 'rival'
-        ? NODE_TYPE_INFO.rival.description
-      : 'An enemy waits here. You find out who when the fight starts.';
+        ? rivalNodeDescription(rivalNodeCounts(run))
+        : 'An enemy waits here. You find out who when the fight starts.';
   const fizzles = deckFizzles(run, app.content);
   const flag = fizzleFlag(fizzles.length);
 
@@ -43,6 +44,7 @@ export function renderEncounter(root: HTMLElement, app: App): void {
     h(
       'section',
       { class: 'panel encounter' },
+      node.type === 'rival' ? h('p', { class: 'rivaltag', text: 'Rival node' }) : null,
       h('h2', { class: 'section-title', text: heading, attrs: { 'data-autofocus': '', tabindex: '-1' } }),
       h('p', { class: 'encounter__lead', text: lead }),
       h(

@@ -1,0 +1,322 @@
+// Pure: the words and numbers of the rival screens (DESIGN.md 6.1, section 8 "Added in Stage 4"):
+// the share panel, opening a run link, the collected rivals, the Rival nodes on a floor and a rival
+// once it has been fought. Every rule (legality, the link, merging, names) is the run module's; this
+// only puts its answers into sentences.
+
+import {
+  MAX_COLLECTED_RIVALS,
+  MAX_RIVAL_NAME_LENGTH,
+  NODE_TYPE_INFO,
+  RIVAL_NAME_FALLBACK,
+  RunError,
+  mergeCollectedRivals,
+  rivalKey,
+  runLinkPayload,
+  sanitizeRivalName,
+  shareableSnapshots,
+  type FightOpponent,
+  type MergeResult,
+  type RivalSnapshot,
+  type RivalView,
+  type RunLinkResult,
+  type RunState,
+} from '../run';
+import { getCharacter, reloadMsOf, type Content, type DeckEntry } from '../sim';
+import { formatSeconds } from './format';
+import { shareUrl } from './runLinkUrl';
+import { bonusWords, deckMakeup } from './runView';
+
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+/** "a, b and c". */
+export function listWords(items: readonly string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/** Rows in words: "row 4", "rows 4 and 6", "rows 4 to 8" (three or more in a run), "rows 4, 6 and 8". */
+export function rowsWords(rows: readonly number[]): string {
+  const r = [...new Set(rows)].sort((a, b) => a - b);
+  if (r.length === 0) return 'no rows';
+  if (r.length === 1) return `row ${r[0]}`;
+  const contiguous = r.every((x, i) => i === 0 || x === r[i - 1]! + 1);
+  if (contiguous && r.length >= 3) return `rows ${r[0]} to ${r[r.length - 1]}`;
+  return `rows ${listWords(r.map(String))}`;
+}
+
+/** One floor of a set of decks: how many, from which rows, by which characters. */
+export interface FloorGroup {
+  floor: number;
+  count: number;
+  rows: number[];
+  /** Character names with their counts, in the content's character order (only those present). */
+  characters: { id: string; name: string; count: number }[];
+  /** "Floor 1: 5 decks, rows 4 to 8, all Kessa" / "Floor 2: 7 decks, rows 4 to 8: Kessa 3, Orrin 4". */
+  line: string;
+}
+
+/** Decks grouped by floor, then character: what a link carries, or what has been collected. */
+export function groupByFloor(snapshots: readonly RivalSnapshot[], content: Content): FloorGroup[] {
+  const floors = [...new Set(snapshots.map((s) => s.floor))].sort((a, b) => a - b);
+  return floors.map((floor) => {
+    const here = snapshots.filter((s) => s.floor === floor);
+    const characters = content.characters
+      .map((c) => ({ id: c.id, name: c.name, count: here.filter((s) => s.characterId === c.id).length }))
+      .filter((c) => c.count > 0);
+    const who =
+      characters.length === 1
+        ? here.length === 1
+          ? characters[0]!.name
+          : `all ${characters[0]!.name}`
+        : characters.map((c) => `${c.name} ${c.count}`).join(', ');
+    const rows = [...new Set(here.map((s) => s.row))].sort((a, b) => a - b);
+    return {
+      floor,
+      count: here.length,
+      rows,
+      characters,
+      line: `Floor ${floor}: ${plural(here.length, 'deck')}, ${rowsWords(rows)}${characters.length === 1 ? `, ${who}` : `: ${who}`}`,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sharing (the run summary's share panel)
+// ---------------------------------------------------------------------------
+
+export interface ShareView {
+  /** The name as it is shown and sent (sanitizeRivalName). */
+  name: string;
+  /** A note when the name shown differs from what was typed, else null. */
+  nameNote: string | null;
+  /** How many decks the link carries (0: nothing to share). */
+  count: number;
+  /** One line per floor (groupByFloor). */
+  floors: FloorGroup[];
+  /** "7 decks: floor 1, rows 4 to 8; floor 2, rows 4 and 5." */
+  carries: string;
+  /** The full URL to share, or null when there is nothing to share. */
+  url: string | null;
+  /** Why there is nothing to share (null when there is). */
+  empty: string | null;
+}
+
+/**
+ * The share panel for a finished run, a name as typed, and the page's address (`href`): the
+ * sanitised name, what the link carries, and the URL built around runLinkPayload.
+ */
+export function shareView(run: RunState, typedName: string, href: string, content: Content): ShareView {
+  const name = sanitizeRivalName(typedName);
+  const trimmed = typedName.replace(/\s+/g, ' ').trim();
+  const nameNote =
+    trimmed === ''
+      ? `With no name, you are shown as "${RIVAL_NAME_FALLBACK}".`
+      : name !== trimmed
+        ? `Names are plain text of at most ${MAX_RIVAL_NAME_LENGTH} characters, without hidden or control characters.`
+        : null;
+  const snaps = shareableSnapshots(run, name, content);
+  const floors = groupByFloor(snaps, content);
+  const carries =
+    snaps.length === 0 ? '' : `${plural(snaps.length, 'deck')}: ${floors.map((f) => `floor ${f.floor}, ${rowsWords(f.rows)}`).join('; ')}.`;
+  let url: string | null = null;
+  let empty: string | null = null;
+  if (snaps.length === 0) {
+    const rows = content.rules.run.rivals.rows;
+    const fought = run.history.some((f) => f.row >= rows.from && f.row <= rows.to);
+    empty = fought
+      ? `This run has no decks to share: the decks it recorded cannot be shared (a shared deck holds ${content.rules.run.rivals.deckSize.min} to ${content.rules.run.rivals.deckSize.max} cards).`
+      : `This run ended before row ${rows.from} of floor 1, so it has no decks to share. A run records a deck to share at its first fight in each of rows ${rows.from} to ${rows.to} on every floor.`;
+  } else {
+    try {
+      const payload = runLinkPayload(run, name, content);
+      if (payload) url = shareUrl(href, payload);
+    } catch (e) {
+      empty = `A link could not be made for this run (${e instanceof RunError ? e.message : String(e)}).`;
+    }
+  }
+  return { name, nameNote, count: url ? snaps.length : 0, floors: url ? floors : [], carries: url ? carries : '', url, empty: url ? null : empty };
+}
+
+// ---------------------------------------------------------------------------
+// Opening a run link
+// ---------------------------------------------------------------------------
+
+export type ImportView =
+  | {
+      kind: 'offer';
+      /** Who it is from (sanitised by the run module; render as text only). */
+      from: string;
+      count: number;
+      floors: FloorGroup[];
+      /** "It carries 7 decks recorded by Kessa." */
+      lead: string;
+      /** What adding them would do now, or null when the collected rivals cannot be read. */
+      preview: string | null;
+      /** Whether storage lets the rivals be added at all. */
+      canAdd: boolean;
+      snapshots: RivalSnapshot[];
+    }
+  | { kind: 'refused'; reason: string };
+
+/**
+ * The run link screen for a decoded link (decodeRunLink) and the rivals collected now (null when
+ * the browser's storage cannot be read).
+ */
+export function importView(result: RunLinkResult, collected: readonly RivalSnapshot[] | null, content: Content): ImportView {
+  if (!result.ok) return { kind: 'refused', reason: result.reason };
+  const snaps = result.snapshots;
+  const floors = groupByFloor(snaps, content);
+  const chars = [...new Set(snaps.map((s) => s.characterId))].map((id) => getCharacter(id, content).name);
+  const lead = `It carries ${plural(snaps.length, 'deck')} recorded by ${listWords(chars)}, from ${plural(floors.length, 'floor')} of a run.`;
+  let preview: string | null = null;
+  if (collected) {
+    const dry = mergeCollectedRivals(collected, snaps, MAX_COLLECTED_RIVALS, content);
+    const parts: string[] = [];
+    if (dry.added === 0) parts.push(`You already have ${snaps.length === 1 ? 'this deck' : `all ${snaps.length} of these decks`}, so adding would change nothing.`);
+    else if (dry.duplicates > 0) parts.push(`You already have ${dry.duplicates} of them; ${dry.added} would be new.`);
+    if (dry.dropped > 0) {
+      parts.push(`You can keep at most ${MAX_COLLECTED_RIVALS} rivals, so ${dry.dropped === 1 ? 'the oldest one' : `the ${dry.dropped} oldest`} would be dropped.`);
+    }
+    preview = parts.length ? parts.join(' ') : null;
+  }
+  return { kind: 'offer', from: result.name, count: snaps.length, floors, lead, preview, canAdd: collected !== null, snapshots: snaps };
+}
+
+/** What adding a link's decks did, in a sentence. */
+export function mergeMessage(m: MergeResult, from: string): string {
+  const parts: string[] = [];
+  if (m.added > 0) parts.push(`Added ${plural(m.added, 'rival')} from ${from}.`);
+  if (m.duplicates > 0) parts.push(m.added > 0 ? `${m.duplicates} you already had.` : `You already had ${m.duplicates === 1 ? 'this deck' : `all ${m.duplicates} of these decks`}, so nothing was added.`);
+  if (m.invalid > 0) parts.push(`${plural(m.invalid, 'deck')} could not be used.`);
+  if (m.dropped > 0) parts.push(`The ${m.dropped === 1 ? 'oldest rival was' : `${m.dropped} oldest rivals were`} dropped to stay within ${MAX_COLLECTED_RIVALS}.`);
+  if (parts.length === 0) parts.push('Nothing was added.');
+  if (m.added > 0) parts.push('New runs meet them at Rival nodes on the same floor.');
+  return parts.join(' ');
+}
+
+// ---------------------------------------------------------------------------
+// Collected rivals
+// ---------------------------------------------------------------------------
+
+export interface CollectedEntry {
+  /** rivalKey: how the entry is removed. */
+  key: string;
+  name: string;
+  /** "Orrin, the Warden". */
+  character: string;
+  /** "Floor 2, row 5". */
+  where: string;
+  /** "14 cards, 2 upgraded". */
+  deckLine: string;
+  /** Starting bonus and reload, when they differ from a fresh run's, else null. */
+  extras: string | null;
+  deck: DeckEntry[];
+}
+
+export interface CollectedView {
+  count: number;
+  /** "12 rivals collected" / "No rivals collected". */
+  headline: string;
+  floors: FloorGroup[];
+  /** Newest first. */
+  entries: CollectedEntry[];
+  /** A note about stored entries that were ignored, or null. */
+  ignored: string | null;
+}
+
+/** Starting bonus and a non-default reload, in words ("Starts with 2 Might · reload 2.5s"), or null. */
+export function snapshotExtras(s: Pick<RivalSnapshot, 'bonus' | 'reloadMs'>, content: Content): string | null {
+  const parts: string[] = [];
+  const b = bonusWords(s.bonus);
+  if (b) parts.push(`Starts with ${b}`);
+  if (s.reloadMs !== content.rules.reloadMs) parts.push(`reload ${formatSeconds(reloadMsOf({ reloadMs: s.reloadMs }, content))}`);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+/** The collected rivals screen and the title's count. `dropped`: stored entries ignored as not legal. */
+export function collectedView(rivals: readonly RivalSnapshot[], content: Content, dropped = 0, unreadable = false): CollectedView {
+  const entries = [...rivals].reverse().map((s) => {
+    const ch = getCharacter(s.characterId, content);
+    return {
+      key: rivalKey(s),
+      name: s.name,
+      character: `${ch.name}, ${ch.title}`,
+      where: `Floor ${s.floor}, row ${s.row}`,
+      deckLine: deckMakeup(s.deck),
+      extras: snapshotExtras(s, content),
+      deck: [...s.deck],
+    };
+  });
+  const ignored = unreadable
+    ? 'The stored list of rivals could not be read, so it is ignored. Adding rivals replaces it.'
+    : dropped > 0
+      ? `${plural(dropped, 'stored rival')} ${dropped === 1 ? 'is' : 'are'} not valid in this version of the game and ${dropped === 1 ? 'is' : 'are'} ignored.`
+      : null;
+  return {
+    count: rivals.length,
+    headline: rivals.length === 0 ? 'No rivals collected' : `${plural(rivals.length, 'rival')} collected`,
+    floors: groupByFloor(rivals, content),
+    entries,
+    ignored,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The map and the fight
+// ---------------------------------------------------------------------------
+
+/**
+ * How many Rival nodes this floor has (rivalNodeCounts), without saying which holds what. Null when
+ * the floor has none.
+ */
+export function rivalNodesNote(counts: { nodes: number; withDeck: number }): string | null {
+  const { nodes, withDeck } = counts;
+  if (nodes === 0) return null;
+  const head = nodes === 1 ? 'This floor has 1 Rival node.' : `This floor has ${nodes} Rival nodes.`;
+  if (withDeck === nodes) return `${head} ${nodes === 1 ? 'It holds' : 'Each holds'} another player's deck.`;
+  if (withDeck === 0) return `${head} No other player's deck is available for this floor, so ${nodes === 1 ? 'an elite stands in' : 'elites stand in'}.`;
+  return `${head} ${withDeck} of them hold${withDeck === 1 ? 's' : ''} another player's deck; at the other${nodes - withDeck === 1 ? '' : 's'}, an elite stands in.`;
+}
+
+/**
+ * What a Rival node is, for the map strip and the step before its fight: the rules' description,
+ * plus the floor's count when some of its Rival nodes have no deck. Never which node holds what.
+ */
+export function rivalNodeDescription(counts: { nodes: number; withDeck: number }): string {
+  const note = counts.withDeck < counts.nodes ? rivalNodesNote(counts) : null;
+  return note ? `${NODE_TYPE_INFO.rival.description} ${note}` : NODE_TYPE_INFO.rival.description;
+}
+
+/** How the combat screen labels the other side: "Enemy", or "Rival · Orrin, the Warden". */
+export function opponentRole(o: Pick<FightOpponent, 'rival'>): string {
+  return o.rival ? `Rival · ${o.rival.characterName}, ${o.rival.characterTitle}` : 'Enemy';
+}
+
+export interface RivalFightView {
+  name: string;
+  /** "Orrin, the Warden". */
+  character: string;
+  /** "Recorded on floor 2, row 5 of their run." */
+  recorded: string;
+  /** Where the deck came from, in a sentence. */
+  source: string;
+  /** Starting bonus and reload, or null. */
+  extras: string | null;
+  /** "14 cards, 2 upgraded, 1 with a changed duration". */
+  deckLine: string;
+}
+
+/** A rival once fought (currentRival / rivalOfFight). */
+export function rivalFightView(r: RivalView, content: Content): RivalFightView {
+  return {
+    name: r.name,
+    character: `${r.characterName}, ${r.characterTitle}`,
+    recorded: `Their deck was recorded on floor ${r.recordedFloor}, row ${r.recordedRow} of their run.`,
+    source:
+      r.source === 'collected'
+        ? 'One of the rivals you collected from a run link.'
+        : "One of the game's bundled rivals.",
+    extras: snapshotExtras(r, content),
+    deckLine: deckMakeup(r.deck),
+  };
+}

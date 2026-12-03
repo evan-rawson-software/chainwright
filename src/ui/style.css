@@ -1695,11 +1695,23 @@ a {
   --n-edge: #f2994a;
   --n-text: #f6b273;
 }
-/* Rival nodes (Stage 4 Part A placeholder colours). */
+/* Rival nodes: their own colour and their own shape (a rounded square with a double edge; every
+   other node is round), so they are told apart from elites, events, shops, rest sites and the boss
+   without relying on colour. The word "Rival" is written on them too. */
 .mapnode--rival {
   --n-bg: #331b2c;
   --n-edge: #f27ac4;
   --n-text: #f8b5dd;
+}
+.mapnode.mapnode--rival {
+  border-radius: 12px;
+  border-style: double;
+  border-width: 5px;
+}
+.legend__dot.mapnode--rival {
+  border-radius: 3px;
+  border-style: double;
+  border-width: 4px;
 }
 .mapnode--rest {
   --n-bg: #17332e;
@@ -3161,5 +3173,316 @@ a {
   }
   .fx-banner {
     padding: 6px 20px 8px;
+  }
+}
+
+/* ===== Stage 4 Part A: rivals, run links ===================================================== */
+
+.topbar__buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* The map strip's key: the legend, and how many Rival nodes the floor has. */
+.strip__key {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.strip__rivals {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--soft);
+  max-width: 60ch;
+}
+.strip__rivals .legend__dot {
+  flex: none;
+}
+
+/* "Rival node" above the step before a rival fight: a written tag with the node's own shape. */
+.rivaltag {
+  align-self: flex-start;
+  padding: 2px 10px;
+  border: 3px double #f27ac4;
+  border-radius: 6px;
+  background: #331b2c;
+  color: #f8b5dd;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* After a rival fight: who they were. */
+.result__rival .result__enemyname {
+  overflow-wrap: anywhere;
+}
+.result__rivalchar {
+  font-weight: 600;
+  color: #f8b5dd;
+}
+
+/* Title: the collected rivals in brief. */
+.title__rivals {
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.title__rivalcount {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 18px;
+}
+
+/* The run summary's share panel. */
+.share {
+  max-width: 760px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 22px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.share__lead {
+  font-size: 14px;
+}
+.share__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.share__label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.share__input,
+.share__link {
+  width: 100%;
+  min-width: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--body);
+  font-size: 15px;
+}
+.share__input {
+  height: 44px;
+  padding: 0 12px;
+  max-width: 360px;
+}
+.share__link {
+  min-height: 88px;
+  padding: 10px 12px;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.share__input:focus-visible,
+.share__link:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.share__preview {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.share__shown {
+  font-weight: 700;
+}
+.share__carries {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.share__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.share__status {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 13px;
+}
+.share__status.is-good::before {
+  content: '✓ ';
+  font-weight: 700;
+}
+.share__status.is-bad {
+  color: var(--bad-text);
+}
+.share__status.is-bad::before {
+  content: '! ';
+  font-weight: 700;
+}
+.share__empty {
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* Opening a run link. */
+.runlink {
+  max-width: 680px;
+  width: 100%;
+  margin: 24px auto 0;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.runlink .section-title:focus {
+  outline: none;
+}
+.runlink__title {
+  overflow-wrap: anywhere;
+}
+.runlink__name {
+  color: #f8b5dd;
+}
+.runlink__lead {
+  font-size: 15px;
+}
+.runlink__floors {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.runlink__preview {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.runlink__reason {
+  font-size: 15px;
+  padding: 10px 14px;
+  border-left: 4px solid var(--bad);
+  background: var(--bad-bg);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.runlink__status:empty {
+  display: none;
+}
+.runlink__status.is-bad {
+  color: var(--bad-text);
+}
+.runlink__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+/* Collected rivals. */
+.rivals {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rivals .section-title:focus {
+  outline: none;
+}
+.rivals__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rivals__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rival {
+  border-radius: 10px;
+  background: var(--panel);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.rival__head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.rival__tag {
+  padding: 0 6px;
+  border: 3px double #f27ac4;
+  border-radius: 4px;
+  color: #f8b5dd;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.rival__name {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.rival__char {
+  color: var(--soft);
+  font-size: 13px;
+}
+.rival__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.rival__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rival__deck {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  /* The run bar shows the count; the sticky strip stays short so the map keeps its room. */
+  .strip__rivals {
+    display: none;
+  }
+  .share,
+  .runlink {
+    padding: 16px;
+  }
+  .runlink {
+    margin-top: 8px;
+  }
+  .share__input {
+    max-width: none;
+  }
+  .runlink__actions .btn,
+  .share__copy {
+    flex: 1 1 100%;
+  }
+  .topbar__buttons .btn {
+    flex: 1 1 auto;
   }
 }
