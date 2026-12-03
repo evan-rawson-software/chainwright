@@ -18,6 +18,7 @@ import {
 import { defaultContent } from '../../src/sim';
 import {
   collectedView,
+  dropsWords,
   groupByFloor,
   importView,
   listWords,
@@ -106,6 +107,9 @@ describe('shareView', () => {
     expect(long.name).toBe('x'.repeat(20));
     expect(long.nameNote).toMatch(/at most 20 characters/);
     expect(shareView(state, 'Fox‮gnirts', HREF, c).name).toBe('Foxgnirts');
+    const invisible = shareView(state, '\u3164\u200b', HREF, c);
+    expect(invisible.name).toBe('A rival');
+    expect(invisible.nameNote).toBe('Nothing visible is left of that name, so you are shown as "A rival".');
     const markup = shareView(state, '<b>Hi</b> 🦊', HREF, c);
     expect(markup.name).toBe('<b>Hi</b> 🦊');
     expect(markup.nameNote).toBeNull();
@@ -116,6 +120,16 @@ describe('importView and mergeMessage', () => {
   const snaps = onePerPlace(kessa).slice(0, 4);
   const payload = encodeRunLink(snaps, 'Tamsin <i>', content);
   const decoded = decodeRunLink(payload, content);
+
+  it('an offer lists each deck to look at, and says when the sharer gave no name', () => {
+    const v = importView(decoded, [], content);
+    if (v.kind !== 'offer') throw new Error('expected an offer');
+    expect(v.named).toBe(true);
+    expect(v.entries.map((e) => e.where)).toEqual(snaps.map((s) => `Floor ${s.floor}, row ${s.row}`));
+    expect(v.entries.map((e) => e.deck)).toEqual(snaps.map((s) => s.deck));
+    const anon = importView(decodeRunLink(encodeRunLink(snaps, '\u3164\u200b', content), content), [], content);
+    expect(anon.kind === 'offer' && anon.named).toBe(false);
+  });
 
   it('a refused link shows the run module’s reason', () => {
     const bad = decodeRunLink('cw1.AAAA', content);
@@ -185,8 +199,25 @@ describe('collectedView', () => {
     expect(e.deckLine).toMatch(new RegExp(`^${s.deck.length} cards?`));
     expect(v.ignored).toBeNull();
     expect(collectedView([], content).headline).toBe('No rivals collected');
-    expect(collectedView([], content, 2).ignored).toBe('2 stored rivals are not valid in this version of the game and are ignored.');
-    expect(collectedView([], content, 0, true).ignored).toMatch(/could not be read/);
+    const none = { invalid: 0, duplicates: 0, overCap: 0, unreadable: false };
+    expect(collectedView([], content, { ...none, invalid: 2 }).ignored).toBe('2 stored rivals are not valid in this version of the game and are ignored.');
+    expect(collectedView([], content, { ...none, unreadable: true }).ignored).toMatch(/could not be read/);
+    expect(e.extrasFull).toMatch(/^(No starting bonus|Starts with .+) · reload \d\.\ds \((the usual|usually 3\.0s)\)$/);
+  });
+
+  it('dropsWords states each kind of dropped entry separately, and nothing when none', () => {
+    const none = { invalid: 0, duplicates: 0, overCap: 0, unreadable: false };
+    expect(dropsWords(none, 'ignored')).toBeNull();
+    expect(dropsWords({ ...none, invalid: 1 }, 'ignored')).toBe('1 stored rival is not valid in this version of the game and is ignored.');
+    expect(dropsWords({ ...none, duplicates: 2 }, 'ignored')).toBe('2 stored rivals repeat another one and are ignored.');
+    expect(dropsWords({ ...none, overCap: 3 }, 'ignored')).toBe('Only the newest 300 rivals are kept, so the 3 oldest are ignored.');
+    expect(dropsWords({ invalid: 1, duplicates: 1, overCap: 1, unreadable: false }, 'removed')).toBe(
+      '1 stored rival is not valid in this version of the game and was removed. 1 stored rival repeats another one and was removed. Only the newest 300 rivals are kept, so the oldest one was removed.',
+    );
+    expect(mergeMessage({ rivals: [], added: 1, duplicates: 0, invalid: 0, dropped: 0 }, 'T', { ...none, duplicates: 1 })).toBe(
+      'Added 1 rival from T. New runs meet them at Rival nodes on the same floor. 1 stored rival repeats another one and was removed.',
+    );
+    expect(mergeMessage({ rivals: [], added: 1, duplicates: 0, invalid: 0, dropped: 0 }, 'T', none)).toBe('Added 1 rival from T. New runs meet them at Rival nodes on the same floor.');
   });
 });
 

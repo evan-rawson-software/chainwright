@@ -46,6 +46,8 @@ export interface AppOptions {
   href?: () => string;
   /** Replace the address without reloading (to remove a handled run link). Default: history.replaceState. */
   replaceUrl?: (href: string) => void;
+  /** Go back one history entry. Default: history.back(). */
+  historyBack?: () => void;
 }
 
 export interface App {
@@ -66,10 +68,12 @@ export interface App {
   abandon(): Promise<void>;
   /**
    * A confirm dialog for a choice about the run on screen. True only if the player confirmed and
-   * that run is still the current one. Any screen change (including catching up with another tab)
-   * closes it as cancelled. Every confirm-then-act path uses this.
+   * that run is still the current one (and `stillValid`, when given, still holds). Any screen change
+   * (including catching up with another tab) closes it as cancelled, except a re-render in place
+   * after another tab changed the collected rivals, which keeps it while `stillValid` holds. Focus
+   * returns to the control that opened it (or the screen's heading). Every confirm-then-act path uses this.
    */
-  confirm(opts: ConfirmOptions): Promise<boolean>;
+  confirm(opts: ConfirmOptions, stillValid?: () => boolean): Promise<boolean>;
   /** The deck screen; Back returns to the phase's screen. */
   showDeck(): void;
   /** The after-fight screen for the fight just finished. */
@@ -95,6 +99,7 @@ export interface App {
 export function createApp(root: HTMLElement, opts: AppOptions): App {
   const { content, store, rivals } = opts;
   const pageHref = opts.href ?? ((): string => location.href);
+  const historyBack = opts.historyBack ?? ((): void => history.back());
   const replaceUrl =
     opts.replaceUrl ??
     ((href: string): void => {
@@ -111,10 +116,15 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
   let warnedSave = false;
   /** The save text this tab last read or wrote (see sync.ts). */
   let seen: Seen = null;
-  /** Aborted (and replaced) whenever the screen changes: open confirm dialogs close as cancelled. */
-  let dialogs = new AbortController();
+  /**
+   * Open confirm dialogs. Any screen change closes them as cancelled, except a re-render in place
+   * (another tab changed the collected rivals), which keeps a dialog whose `stillValid` still holds.
+   */
+  const dialogs = new Set<{ abort: AbortController; stillValid: (() => boolean) | null }>();
   /** Re-renders the screen on show when it shows collected rivals (after another tab changed them). */
   let rivalsRefresh: (() => void) | null = null;
+  /** The address before a run link was pasted into the open game (see the hashchange handler), else null. */
+  let linkEntryOver: string | null = null;
   /** True while the run link screen is shown: catching up with another tab then does not leave it. */
   let onLinkScreen = false;
 
@@ -135,9 +145,35 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
   const seedLine = h('p', { class: 'seedline' });
   root.replaceChildren(h('div', { class: 'notice-wrap' }, notice), main, h('footer', { class: 'footer' }, seedLine));
 
-  const cancelDialogs = (): void => {
-    dialogs.abort();
-    dialogs = new AbortController();
+  const cancelDialogs = (keepValid = false): void => {
+    for (const d of [...dialogs]) {
+      if (keepValid && d.stillValid && d.stillValid()) continue;
+      dialogs.delete(d);
+      d.abort.abort();
+    }
+  };
+
+  /** What identifies a focusable element across a re-render: its data-focus, else its id. */
+  const focusKeyOf = (el: Element | null): string | null => {
+    if (!(el instanceof HTMLElement) || !main.contains(el)) return null;
+    return el.dataset.focus ? `[data-focus="${CSS.escape(el.dataset.focus)}"]` : el.id ? `#${CSS.escape(el.id)}` : null;
+  };
+
+  /** Focus the screen's heading (where every screen starts). */
+  const focusHeading = (): void => {
+    const heading = main.querySelector<HTMLElement>('[data-autofocus]') ?? main.querySelector<HTMLElement>('h1');
+    if (!heading) return;
+    if (!heading.hasAttribute('tabindex') && !(heading instanceof HTMLButtonElement)) heading.setAttribute('tabindex', '-1');
+    heading.focus({ preventScroll: true });
+  };
+
+  /** Put focus back on the element with this key (or the heading) when it was lost to the page body. */
+  const restoreFocus = (key: string | null): void => {
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    const target = key ? main.querySelector<HTMLElement>(key) : null;
+    if (target && !(target as HTMLButtonElement).disabled) target.focus({ preventScroll: true });
+    else focusHeading();
   };
 
   interface ShowOptions {
@@ -148,7 +184,9 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
   }
 
   const show = (render: (el: HTMLElement) => Cleanup | void, title: string, showSeed = true, so: ShowOptions = {}): void => {
-    cancelDialogs();
+    cancelDialogs(so.quiet);
+    const focusKey = so.quiet ? focusKeyOf(document.activeElement) : null;
+    const focusInMain = so.quiet && main.contains(document.activeElement);
     if (cleanup) cleanup();
     cleanup = undefined;
     rivalsRefresh = so.rivals ? () => show(render, title, showSeed, { ...so, quiet: true }) : null;
@@ -169,15 +207,14 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     updateSeedLine(showSeed);
     if (so.quiet) {
       window.scrollTo(0, scrollY);
+      // Focus was on something now replaced: put it on the same control, or the heading. Focus in an
+      // open dialog stays where it is.
+      if (focusInMain) restoreFocus(focusKey);
       return;
     }
     window.scrollTo(0, 0);
     // Move focus to the new screen's heading so keyboard and screen reader users start there.
-    const heading = main.querySelector<HTMLElement>('[data-autofocus]') ?? main.querySelector<HTMLElement>('h1');
-    if (heading) {
-      if (!heading.hasAttribute('tabindex') && !(heading instanceof HTMLButtonElement)) heading.setAttribute('tabindex', '-1');
-      heading.focus({ preventScroll: true });
-    }
+    focusHeading();
   };
 
   const updateSeedLine = (visible: boolean): void => {
@@ -272,9 +309,15 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
         }
       });
       // A run link pasted into the address of an open game: show it as on a fresh load.
-      window.addEventListener('hashchange', () => {
+      window.addEventListener('hashchange', (e) => {
         const p = findRunLink(pageHref());
-        if (p !== null) app.showRunLink(p);
+        if (p === null) return;
+        // Pasting a link into the address bar of the open game adds a history entry. When it is just
+        // the previous address plus the link, leaving the link screen goes back to that entry rather
+        // than rewriting this one (which would leave two identical entries, and a Back that seems to
+        // do nothing).
+        linkEntryOver = withoutRunLink(e.newURL) === e.oldURL ? e.oldURL : null;
+        app.showRunLink(p);
       });
       const link = findRunLink(pageHref());
       const loaded = store.load();
@@ -378,7 +421,10 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       );
     },
     leaveRunLink() {
-      clearLinkFromUrl();
+      const back = linkEntryOver;
+      linkEntryOver = null;
+      if (back !== null && withoutRunLink(pageHref()) === back) historyBack();
+      else clearLinkFromUrl();
       onLinkScreen = false;
       app.showTitle();
     },
@@ -405,10 +451,16 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       commit(null);
       app.showSelect();
     },
-    async confirm(opts) {
+    async confirm(opts, stillValid) {
       const openedFor = run;
-      const ok = await confirmDialog(opts, dialogs.signal);
-      return confirmStillApplies(ok, openedFor, run);
+      const returnKey = focusKeyOf(document.activeElement);
+      const entry = { abort: new AbortController(), stillValid: stillValid ?? null };
+      dialogs.add(entry);
+      const ok = await confirmDialog(opts, entry.abort.signal);
+      dialogs.delete(entry);
+      // The control that opened the dialog may have been re-rendered meanwhile: never leave focus on the page body.
+      restoreFocus(returnKey);
+      return confirmStillApplies(ok, openedFor, run) && (stillValid ? stillValid() : true);
     },
     showDeck() {
       show((el) => renderArrange(el, app), 'Your deck');

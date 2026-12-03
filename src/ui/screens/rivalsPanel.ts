@@ -2,12 +2,13 @@
 
 import type { App } from '../app';
 import { h } from '../dom';
+import { dropsOf } from '../rivalStore';
 import { collectedView } from '../rivalView';
 
 /** The title's panel: how many rivals are collected, and a way to review them. */
 export function rivalsPanel(app: App, cls: string): HTMLElement {
   const stored = app.rivals.load();
-  const view = stored.ok ? collectedView(stored.rivals, app.content, stored.dropped, stored.unreadable) : null;
+  const view = stored.ok ? collectedView(stored.rivals, app.content, dropsOf(stored)) : null;
   return h(
     'section',
     { class: cls, attrs: { 'aria-labelledby': 'title-rivals' } },

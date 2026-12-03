@@ -30,7 +30,7 @@ import {
   type RunAction,
   type RunState,
 } from '../src/run';
-import { defaultContent, type CharacterId, type Content, type Rules } from '../src/sim';
+import { defaultContent, type CharacterId, type Content, type DeckEntry, type Rules } from '../src/sim';
 import { h } from '../src/ui/dom';
 import type { RivalStore } from '../src/ui/rivalStore';
 import { RUN_LINK_PARAM } from '../src/ui/runLinkUrl';
@@ -59,8 +59,11 @@ export function sampleCollected(content: Content): RivalSnapshot[] {
   for (let floor = 1; floor <= content.rules.run.floors; floor++) {
     const here = defaultRivals.filter((s) => s.floor === floor && s.deck.length > 1).slice(0, 2);
     here.forEach((s, i) => {
+      // Reversed, it is a new deck; if the order matters to its legality, the deck as it is.
       const r = validateRivalSnapshot({ ...s, deck: [...s.deck].reverse(), name: names[i % names.length] }, content);
+      const plain = validateRivalSnapshot({ ...s, name: names[i % names.length] }, content);
       if (r.ok) out.push(r.value);
+      else if (plain.ok) out.push(plain.value);
     });
   }
   return out;
@@ -188,27 +191,12 @@ export function prepareHarness(params: URLSearchParams, content: Content, store:
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
-function fromB64(text: string): number[] {
-  const out: number[] = [];
-  let acc = 0;
-  let bits = 0;
-  for (const c of text) {
-    acc = (acc << 6) | B64.indexOf(c);
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out.push((acc >> bits) & 255);
-    }
-  }
-  return out;
-}
-
 function toB64(bytes: readonly number[]): string {
   let out = '';
   let acc = 0;
   let bits = 0;
   for (const b of bytes) {
-    acc = (acc << 8) | b;
+    acc = ((acc << 8) | b) & 0xffff;
     bits += 8;
     while (bits >= 6) {
       bits -= 6;
@@ -225,20 +213,45 @@ const fnv1a = (bytes: readonly number[]): number => {
   return h >>> 0;
 };
 
-/** A valid payload with its first deck's character changed (Kessa's cards under Orrin): illegal, but intact. */
-function illegalPayload(valid: string): string {
-  const bytes = fromB64(valid.slice(4));
-  const body = bytes.slice(0, -4);
-  let i = 1 + body[0]!; // name
-  const dict = body[i++]!;
-  for (let k = 0; k < dict; k++) i += 1 + body[i]!;
-  i++; // snapshot count
-  body[i] = body[i] === 1 ? 0 : 1; // the first deck's character
-  const hsh = fnv1a(body);
-  return `cw1.${toB64([...body, (hsh >>> 24) & 255, (hsh >>> 16) & 255, (hsh >>> 8) & 255, hsh & 255])}`;
+/** A deck entry as the link's dictionary writes it ("strike", "slam+", "prime~-200", "slam+~500"). */
+const keyOf = (e: DeckEntry): string =>
+  typeof e === 'string' ? e : `${e.cardId}${e.upgraded ? '+' : ''}${e.durationDeltaMs ? `~${e.durationDeltaMs}` : ''}`;
+
+/**
+ * A run link payload written byte by byte in the link format (src/run/runLink.ts, version 1)
+ * WITHOUT any check, so the harness can make intact links whose decks the game must refuse.
+ * `characterIndex` overrides a deck's character byte (0 Kessa, 1 Orrin, 2 Nettle).
+ */
+export function rawPayload(snaps: readonly (Pick<RivalSnapshot, 'floor' | 'row' | 'deck' | 'bonus' | 'reloadMs'> & { characterIndex: number })[], name: string): string {
+  const utf8 = [...new TextEncoder().encode(name)];
+  const dict: string[] = [];
+  for (const s of snaps) for (const e of s.deck) if (!dict.includes(keyOf(e))) dict.push(keyOf(e));
+  const out: number[] = [utf8.length, ...utf8, dict.length];
+  for (const k of dict) out.push(k.length, ...[...k].map((c) => c.charCodeAt(0)));
+  out.push(snaps.length);
+  for (const s of snaps) {
+    out.push(s.characterIndex, s.floor, s.row, s.reloadMs / 100);
+    const order = ['block', 'might', 'thorns', 'energy'] as const;
+    out.push(order.reduce((m, k, bit) => (s.bonus[k] ? m | (1 << bit) : m), 0));
+    for (const k of order) if (s.bonus[k]) out.push(s.bonus[k]!); // values below 128: one varint byte
+    out.push(s.deck.length, ...s.deck.map((e) => dict.indexOf(keyOf(e))));
+  }
+  const hsh = fnv1a(out);
+  return `cw1.${toB64([...out, (hsh >>> 24) & 255, (hsh >>> 16) & 255, (hsh >>> 8) & 255, hsh & 255])}`;
 }
 
-/** Ready-made links: [label, payload]. */
+const CHAR_INDEX: Record<CharacterId, number> = { kessa: 0, orrin: 1, nettle: 2 };
+const raw = (s: RivalSnapshot, over: Partial<RivalSnapshot> & { characterIndex?: number } = {}) => ({
+  characterIndex: CHAR_INDEX[s.characterId],
+  floor: s.floor,
+  row: s.row,
+  deck: s.deck,
+  bonus: s.bonus,
+  reloadMs: s.reloadMs,
+  ...over,
+});
+
+/** Ready-made links: [label, payload]. Valid ones first, then each kind of refusal. */
 export function harnessLinks(content: Content): [string, string][] {
   // Kessa decks, one per floor and row, as a finished run would carry.
   const kessa = defaultRivals.filter((s) => s.characterId === 'kessa' && s.deck.some((e) => content.cardById.get(typeof e === 'string' ? e : e.cardId)?.owner === 'kessa'));
@@ -247,16 +260,31 @@ export function harnessLinks(content: Content): [string, string][] {
   const full = [...byPlace.values()].sort((a, b) => a.floor - b.floor || a.row - b.row);
   const valid = encodeRunLink(full, 'Tamsin Reed', content);
   const small = encodeRunLink(full.filter((s) => s.floor === 1).slice(0, 2), 'Lab <img src=x onerror=alert(1)> Tester', content);
-  const emoji = encodeRunLink(full.filter((s) => s.floor === 2).slice(0, 1), '🦊 Fox‮gnirts', content);
+  const emoji = encodeRunLink(full.filter((s) => s.floor === 2).slice(0, 1), '🦊 Fox\u202Egnirts\u200b', content);
+  const nameless = encodeRunLink(full.filter((s) => s.floor === 3).slice(0, 1), '\u3164\u2800\u200b', content);
+  const longName = encodeRunLink(full.filter((s) => s.floor === 1).slice(0, 1), '👨‍👩‍👧‍👦🦊🧪Ünïcødé Wåndérer the Thirdlongname', content);
   const mid = Math.floor(valid.length / 2);
   const flip = valid[mid] === 'A' ? 'B' : 'A';
+  const first = full[0]!;
+  // The biggest floor-3 deck, claiming to be from floor 1, row 4: right in form, impossible for that depth.
+  const rich = [...defaultRivals].filter((s) => s.floor === 3).sort((a, b) => b.deck.length - a.deck.length)[0]!;
+  const sevenStrikes = { ...first, floor: 3, row: 8, deck: [...Array(7).fill('strike'), 'parry'] as DeckEntry[] };
   return [
     ['Valid: a whole run (Tamsin Reed)', valid],
     ['Valid: 2 decks, a name with markup', small],
-    ['Valid: 1 deck, an emoji and a bidi override in the name', emoji],
+    ['Valid: 1 deck, an emoji, a bidi override and a zero-width space in the name', emoji],
+    ['Valid: 1 deck, a name with nothing visible', nameless],
+    ['Valid: 1 deck, a long name with a family emoji and accents', longName],
     ['Damaged: one character changed', `${valid.slice(0, mid)}${flip}${valid.slice(mid + 1)}`],
     ['Truncated: cut in half', valid.slice(0, mid)],
-    ['Illegal: a Kessa deck under Orrin', illegalPayload(valid)],
+    ['Illegal: a Kessa deck under Orrin', rawPayload([raw(first, { characterIndex: 1 })], 'Pool Swapper')],
+    ['Illegal: a floor-3 deck claiming floor 1, row 4', rawPayload([raw(rich, { floor: 1, row: 4 })], 'Time Traveller')],
+    ['Illegal: 7 copies of Strike', rawPayload([raw(sevenStrikes)], 'Strike Fan')],
+    ['Illegal: a bonus no event grants (Block 5)', rawPayload([raw(first, { bonus: { block: 5 } })], 'Blocky')],
+    ['Unknown card', rawPayload([raw(first, { deck: ['strike', 'no-such-card'] })], 'Future Player')],
+    ['Two decks from the same floor and row', rawPayload([raw(first), raw(first, { deck: [...first.deck].reverse() })], 'Twice')],
+    ['Too many decks (21)', rawPayload(Array.from({ length: 21 }, () => raw(first)), 'Greedy')],
+    ['Unknown character', rawPayload([raw(first, { characterIndex: 7 })], 'Stranger')],
     ['Newer version (cw2)', `cw2.${valid.slice(4)}`],
     ['Not a run link', 'hello-there'],
     ['Empty', ''],

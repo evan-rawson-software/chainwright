@@ -1,12 +1,15 @@
 // Collected rivals (DESIGN.md 6.1): the decks added from run links in this browser, by floor and
-// character, each with its name, character, floor and row and deck size, a deck list on request,
-// and ways to remove one or clear them all (each confirmed). Names are untrusted: text only.
+// character, each with its name, character, floor and row, deck size, bonus and reload, a deck list
+// on request, and ways to remove one or clear them all (each confirmed). Names are untrusted: text
+// only. Another tab may change the list at any time: the screen then re-renders in place, an open
+// confirmation stays while its rival is still there, and removal is always by rivalKey.
 
+import { rivalKey } from '../../run';
 import type { App } from '../app';
-import { cardView, nameWithMarks } from '../cardView';
 import { append, h } from '../dom';
-import { collectedView, type CollectedEntry } from '../rivalView';
-import { deckSoFar } from './draft';
+import { dropsOf } from '../rivalStore';
+import { collectedView, dropsWords, type CollectedEntry } from '../rivalView';
+import { rivalItem } from './rivalDeck';
 
 export function renderRivals(root: HTMLElement, app: App): void {
   root.classList.add('screen--rivals');
@@ -14,7 +17,7 @@ export function renderRivals(root: HTMLElement, app: App): void {
   const back = h('button', {
     class: 'btn',
     text: app.run ? 'Back to the title' : 'Back to character select',
-    attrs: { type: 'button' },
+    attrs: { type: 'button', 'data-focus': 'back' },
     on: { click: () => app.showTitle() },
   });
 
@@ -31,90 +34,55 @@ export function renderRivals(root: HTMLElement, app: App): void {
     return;
   }
 
-  const view = collectedView(stored.rivals, app.content, stored.dropped, stored.unreadable);
+  const view = collectedView(stored.rivals, app.content, dropsOf(stored));
+  /** The stored list now (another tab may have changed it since this screen was drawn). */
+  const keysNow = (): Set<string> => {
+    const now = app.rivals.load();
+    return new Set(now.ok ? now.rivals.map(rivalKey) : []);
+  };
+  const written = (text: string, cleaned: Parameters<typeof dropsWords>[0]): string => {
+    const old = dropsWords(cleaned, 'removed');
+    return old ? `${text} ${old}` : text;
+  };
 
   const removeOne = async (e: CollectedEntry): Promise<void> => {
-    const ok = await app.confirm({
-      title: `Remove ${e.name}'s deck?`,
-      text: `${e.name} (${e.character}, ${e.where.toLowerCase()}) will no longer be met in new runs. A run in progress keeps its rivals. Opening the same run link again would add it back.`,
-      confirm: 'Remove',
-      cancel: 'Keep it',
-      danger: true,
-    });
-    if (!ok) return;
+    const ok = await app.confirm(
+      {
+        title: `Remove ${e.name}'s deck?`,
+        text: `${e.name} (${e.character}, ${e.where.toLowerCase()}) will no longer be met in new runs. A run in progress keeps its rivals. Opening the same run link again would add it back.`,
+        confirm: 'Remove',
+        cancel: 'Keep it',
+        danger: true,
+      },
+      () => keysNow().has(e.key),
+    );
+    if (!ok) {
+      if (!keysNow().has(e.key)) app.notify(`${e.name}'s deck (${e.where.toLowerCase()}) was removed in another tab.`);
+      return;
+    }
     const r = app.rivals.remove(e.key);
-    app.notify(r.ok ? (r.value ? `Removed ${e.name}'s deck (${e.where.toLowerCase()}).` : 'That rival had already been removed.') : r.error);
+    app.notify(r.ok ? written(r.value ? `Removed ${e.name}'s deck (${e.where.toLowerCase()}).` : 'That rival had already been removed.', r.cleaned) : r.error);
     app.showRivals();
   };
 
   const clearAll = async (): Promise<void> => {
-    const ok = await app.confirm({
-      title: `Remove all ${view.count} collected rivals?`,
-      text: "New runs will meet only the game's bundled rivals until you open more run links. A run in progress keeps its rivals. This cannot be undone.",
-      confirm: 'Remove all',
-      cancel: 'Keep them',
-      danger: true,
-    });
-    if (!ok) return;
+    const ok = await app.confirm(
+      {
+        title: 'Remove all collected rivals?',
+        text: "New runs will meet only the game's bundled rivals until you open more run links. A run in progress keeps its rivals. This cannot be undone.",
+        confirm: 'Remove all',
+        cancel: 'Keep them',
+        danger: true,
+      },
+      () => keysNow().size > 0,
+    );
+    if (!ok) {
+      if (keysNow().size === 0) app.notify('The collected rivals were removed in another tab.');
+      return;
+    }
     const r = app.rivals.clear();
     app.notify(r.ok ? 'All collected rivals were removed.' : r.error);
     app.showRivals();
-  };
-
-  const entryItem = (e: CollectedEntry, i: number): HTMLElement => {
-    const deckId = `rival-deck-${i}`;
-    const deckBox = h('div', { class: 'rival__deck', attrs: { id: deckId } });
-    deckBox.hidden = true;
-    const toggle = h('button', {
-      class: 'btn btn--ghost',
-      text: 'Show deck',
-      attrs: { type: 'button', 'aria-expanded': 'false', 'aria-controls': deckId, 'aria-label': `Show ${e.name}'s deck (${e.where})` },
-      on: {
-        click: () => {
-          const open = deckBox.hidden;
-          if (open && deckBox.childElementCount === 0) {
-            deckBox.append(
-              deckSoFar(e.deck, app, [], `${e.name}'s deck, in play order`),
-              h('p', { class: 'muted small', text: e.deck.map((d) => nameWithMarks(cardView(d, app.content))).join(', ') }),
-            );
-          }
-          deckBox.hidden = !open;
-          toggle.setAttribute('aria-expanded', String(open));
-          toggle.textContent = open ? 'Hide deck' : 'Show deck';
-          toggle.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} ${e.name}'s deck (${e.where})`);
-        },
-      },
-    });
-    return h(
-      'li',
-      { class: 'rival' },
-      h(
-        'div',
-        { class: 'rival__head' },
-        h('span', { class: 'rival__tag', text: 'Rival', attrs: { 'aria-hidden': 'true' } }),
-        h('bdi', { class: 'rival__name', text: e.name }),
-        h('span', { class: 'rival__char', text: e.character }),
-      ),
-      h(
-        'p',
-        { class: 'rival__facts' },
-        h('span', { text: e.where }),
-        h('span', { text: e.deckLine }),
-        e.extras ? h('span', { text: e.extras }) : null,
-      ),
-      h(
-        'div',
-        { class: 'rival__actions' },
-        toggle,
-        h('button', {
-          class: 'btn btn--ghost',
-          text: 'Remove',
-          attrs: { type: 'button', 'aria-label': `Remove ${e.name}'s deck (${e.where})` },
-          on: { click: () => void removeOne(e) },
-        }),
-      ),
-      deckBox,
-    );
   };
 
   append(
@@ -139,12 +107,27 @@ export function renderRivals(root: HTMLElement, app: App): void {
         ? h(
             'div',
             { class: 'rivals__actions' },
-            h('button', { class: 'btn btn--danger', text: 'Remove all', attrs: { type: 'button' }, on: { click: () => void clearAll() } }),
+            h('button', { class: 'btn btn--danger', text: 'Remove all', attrs: { type: 'button', 'data-focus': 'clear-all' }, on: { click: () => void clearAll() } }),
           )
         : null,
     ),
     view.count > 0
-      ? h('ol', { class: 'rivals__list', attrs: { 'aria-label': 'Collected rivals, newest first' } }, ...view.entries.map(entryItem))
+      ? h(
+          'ol',
+          { class: 'rivals__list', attrs: { 'aria-label': 'Collected rivals, newest first' } },
+          ...view.entries.map((e, i) =>
+            rivalItem(app, e, `rival-${i}`, {
+              actions: [
+                h('button', {
+                  class: 'btn btn--ghost',
+                  text: 'Remove',
+                  attrs: { type: 'button', 'aria-label': `Remove ${e.name}'s deck (${e.where})`, 'data-focus': `remove:${e.key}` },
+                  on: { click: () => void removeOne(e) },
+                }),
+              ],
+            }),
+          ),
+        )
       : null,
   );
 }

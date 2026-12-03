@@ -22,6 +22,7 @@ import {
 } from '../run';
 import { getCharacter, reloadMsOf, type Content, type DeckEntry } from '../sim';
 import { formatSeconds } from './format';
+import type { StoredDrops } from './rivalStore';
 import { shareUrl } from './runLinkUrl';
 import { bonusWords, deckMakeup } from './runView';
 
@@ -110,7 +111,9 @@ export function shareView(run: RunState, typedName: string, href: string, conten
   const nameNote =
     trimmed === ''
       ? `With no name, you are shown as "${RIVAL_NAME_FALLBACK}".`
-      : name !== trimmed
+      : name === RIVAL_NAME_FALLBACK && trimmed !== RIVAL_NAME_FALLBACK
+        ? `Nothing visible is left of that name, so you are shown as "${RIVAL_NAME_FALLBACK}".`
+        : name !== trimmed
         ? `Names are plain text of at most ${MAX_RIVAL_NAME_LENGTH} characters, without hidden or control characters.`
         : null;
   const snaps = shareableSnapshots(run, name, content);
@@ -145,6 +148,8 @@ export type ImportView =
       kind: 'offer';
       /** Who it is from (sanitised by the run module; render as text only). */
       from: string;
+      /** False when the sharer gave no name (the run module's "A rival"): say so rather than "from A rival". */
+      named: boolean;
       count: number;
       floors: FloorGroup[];
       /** "It carries 7 decks recorded by Kessa." */
@@ -154,6 +159,8 @@ export type ImportView =
       /** Whether storage lets the rivals be added at all. */
       canAdd: boolean;
       snapshots: RivalSnapshot[];
+      /** Each deck, as the rival lists show it, in the link's order (floor, then row). */
+      entries: CollectedEntry[];
     }
   | { kind: 'refused'; reason: string };
 
@@ -178,11 +185,12 @@ export function importView(result: RunLinkResult, collected: readonly RivalSnaps
     }
     preview = parts.length ? parts.join(' ') : null;
   }
-  return { kind: 'offer', from: result.name, count: snaps.length, floors, lead, preview, canAdd: collected !== null, snapshots: snaps };
+  const entries = snaps.map((s) => rivalEntry(s, content));
+  return { kind: 'offer', from: result.name, named: result.name !== RIVAL_NAME_FALLBACK, count: snaps.length, floors, lead, preview, canAdd: collected !== null, snapshots: snaps, entries };
 }
 
 /** What adding a link's decks did, in a sentence. */
-export function mergeMessage(m: MergeResult, from: string): string {
+export function mergeMessage(m: MergeResult, from: string, cleaned: StoredDrops | null = null): string {
   const parts: string[] = [];
   if (m.added > 0) parts.push(`Added ${plural(m.added, 'rival')} from ${from}.`);
   if (m.duplicates > 0) parts.push(m.added > 0 ? `${m.duplicates} you already had.` : `You already had ${m.duplicates === 1 ? 'this deck' : `all ${m.duplicates} of these decks`}, so nothing was added.`);
@@ -190,7 +198,32 @@ export function mergeMessage(m: MergeResult, from: string): string {
   if (m.dropped > 0) parts.push(`The ${m.dropped === 1 ? 'oldest rival was' : `${m.dropped} oldest rivals were`} dropped to stay within ${MAX_COLLECTED_RIVALS}.`);
   if (parts.length === 0) parts.push('Nothing was added.');
   if (m.added > 0) parts.push('New runs meet them at Rival nodes on the same floor.');
+  const old = cleaned ? dropsWords(cleaned, 'removed') : null;
+  if (old) parts.push(old);
   return parts.join(' ');
+}
+
+/**
+ * Stored entries a read left out, in sentences: not valid in this version of the game, repeats of
+ * another, past the cap (the oldest). `now`: "ignored" (as the list is read) or "removed" (a write
+ * has just stored the list without them). Null when there were none.
+ */
+export function dropsWords(d: StoredDrops, now: 'ignored' | 'removed'): string | null {
+  if (d.unreadable) {
+    return now === 'ignored'
+      ? 'The stored list of rivals could not be read, so it is ignored. Adding rivals replaces it.'
+      : 'The stored list of rivals could not be read, so it was replaced.';
+  }
+  const verb = (n: number): string => (now === 'ignored' ? `${n === 1 ? 'is' : 'are'} ignored` : `${n === 1 ? 'was' : 'were'} removed`);
+  const parts: string[] = [];
+  if (d.invalid > 0) parts.push(`${plural(d.invalid, 'stored rival')} ${d.invalid === 1 ? 'is' : 'are'} not valid in this version of the game and ${verb(d.invalid)}.`);
+  if (d.duplicates > 0) parts.push(`${plural(d.duplicates, 'stored rival')} ${d.duplicates === 1 ? 'repeats' : 'repeat'} another one and ${verb(d.duplicates)}.`);
+  if (d.overCap > 0) {
+    parts.push(
+      `Only the newest ${MAX_COLLECTED_RIVALS} rivals are kept, so ${d.overCap === 1 ? 'the oldest one' : `the ${d.overCap} oldest`} ${now === 'ignored' ? (d.overCap === 1 ? 'is' : 'are') + ' ignored' : (d.overCap === 1 ? 'was' : 'were') + ' removed'}.`,
+    );
+  }
+  return parts.length ? parts.join(' ') : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -209,7 +242,27 @@ export interface CollectedEntry {
   deckLine: string;
   /** Starting bonus and reload, when they differ from a fresh run's, else null. */
   extras: string | null;
+  /** Always both: "No starting bonus · reload 3.0s (the usual)" / "Starts with 1 Might · reload 2.5s (usually 3.0s)". */
+  extrasFull: string;
   deck: DeckEntry[];
+}
+
+/** One recorded deck as the rival lists show it (collected rivals, a run link's decks). */
+export function rivalEntry(s: RivalSnapshot, content: Content): CollectedEntry {
+  const ch = getCharacter(s.characterId, content);
+  const b = bonusWords(s.bonus);
+  const usual = content.rules.reloadMs;
+  const reload = formatSeconds(reloadMsOf({ reloadMs: s.reloadMs }, content));
+  return {
+    key: rivalKey(s),
+    name: s.name,
+    character: `${ch.name}, ${ch.title}`,
+    where: `Floor ${s.floor}, row ${s.row}`,
+    deckLine: deckMakeup(s.deck),
+    extras: snapshotExtras(s, content),
+    extrasFull: `${b ? `Starts with ${b}` : 'No starting bonus'} · reload ${reload} ${s.reloadMs === usual ? '(the usual)' : `(usually ${formatSeconds(usual)})`}`,
+    deck: [...s.deck],
+  };
 }
 
 export interface CollectedView {
@@ -232,25 +285,12 @@ export function snapshotExtras(s: Pick<RivalSnapshot, 'bonus' | 'reloadMs'>, con
   return parts.length ? parts.join(' · ') : null;
 }
 
-/** The collected rivals screen and the title's count. `dropped`: stored entries ignored as not legal. */
-export function collectedView(rivals: readonly RivalSnapshot[], content: Content, dropped = 0, unreadable = false): CollectedView {
-  const entries = [...rivals].reverse().map((s) => {
-    const ch = getCharacter(s.characterId, content);
-    return {
-      key: rivalKey(s),
-      name: s.name,
-      character: `${ch.name}, ${ch.title}`,
-      where: `Floor ${s.floor}, row ${s.row}`,
-      deckLine: deckMakeup(s.deck),
-      extras: snapshotExtras(s, content),
-      deck: [...s.deck],
-    };
-  });
-  const ignored = unreadable
-    ? 'The stored list of rivals could not be read, so it is ignored. Adding rivals replaces it.'
-    : dropped > 0
-      ? `${plural(dropped, 'stored rival')} ${dropped === 1 ? 'is' : 'are'} not valid in this version of the game and ${dropped === 1 ? 'is' : 'are'} ignored.`
-      : null;
+const NO_DROPS: StoredDrops = { invalid: 0, duplicates: 0, overCap: 0, unreadable: false };
+
+/** The collected rivals screen and the title's count. `drops`: stored entries the read left out. */
+export function collectedView(rivals: readonly RivalSnapshot[], content: Content, drops: StoredDrops = NO_DROPS): CollectedView {
+  const entries = [...rivals].reverse().map((s) => rivalEntry(s, content));
+  const ignored = dropsWords(drops, 'ignored');
   return {
     count: rivals.length,
     headline: rivals.length === 0 ? 'No rivals collected' : `${plural(rivals.length, 'rival')} collected`,

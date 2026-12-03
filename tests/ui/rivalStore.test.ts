@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRun, defaultRivals, rivalKey, serializeRun, type RivalSnapshot } from '../../src/run';
 import { defaultContent } from '../../src/sim';
-import { createRivalStore, RIVALS_STORAGE_KEY, SHARE_NAME_STORAGE_KEY } from '../../src/ui/rivalStore';
+import { createRivalStore, dropsOf, RIVALS_STORAGE_KEY, SHARE_NAME_STORAGE_KEY } from '../../src/ui/rivalStore';
 import { createRunStore, RUN_STORAGE_KEY, type KeyValueStore } from '../../src/ui/storage';
 import { beforeWrite } from '../../src/ui/sync';
 
@@ -36,11 +36,11 @@ describe('createRivalStore', () => {
     expect(again.ok && again.value).toMatchObject({ added: 0, duplicates: 3 });
     const loaded = store.load();
     expect(loaded.ok && loaded.rivals.map((r) => r.name)).toEqual(['Tamsin', 'Tamsin', 'Tamsin']);
-    expect(store.remove(rivalKey(A[1]!))).toEqual({ ok: true, value: true });
-    expect(store.remove(rivalKey(A[1]!))).toEqual({ ok: true, value: false });
+    expect(store.remove(rivalKey(A[1]!))).toMatchObject({ ok: true, value: true });
+    expect(store.remove(rivalKey(A[1]!))).toMatchObject({ ok: true, value: false });
     const after = store.load();
     expect(after.ok && after.rivals.map(rivalKey)).toEqual([rivalKey(A[0]!), rivalKey(A[2]!)]);
-    expect(store.clear()).toEqual({ ok: true, value: null });
+    expect(store.clear()).toMatchObject({ ok: true, value: null });
     expect(mem.data.has(RIVALS_STORAGE_KEY)).toBe(false);
   });
 
@@ -58,6 +58,18 @@ describe('createRivalStore', () => {
     mem.setItem(RIVALS_STORAGE_KEY, JSON.stringify([A[0], A[1], A[0], A[2], 'junk']));
     const loaded = createRivalStore(() => mem, defaultContent, undefined, undefined, 2).load();
     expect(loaded).toEqual({ ok: true, rivals: [A[1], A[2]], dropped: 1, duplicates: 1, overCap: 1, unreadable: false });
+  });
+
+  it('a write reports what the list read before it held that the written list drops', () => {
+    const mem = new MemoryStore();
+    mem.setItem(RIVALS_STORAGE_KEY, JSON.stringify([A[0], A[0], 'junk']));
+    const store = createRivalStore(() => mem, defaultContent);
+    const loaded = store.load();
+    expect(loaded.ok && dropsOf(loaded)).toEqual({ invalid: 1, duplicates: 1, overCap: 0, unreadable: false });
+    const r = store.add(B);
+    expect(r.ok && r.cleaned).toEqual({ invalid: 1, duplicates: 1, overCap: 0, unreadable: false });
+    const again = store.remove(rivalKey(B[0]!));
+    expect(again.ok && again.cleaned).toEqual({ invalid: 0, duplicates: 0, overCap: 0, unreadable: false });
   });
 
   it('treats text that is not a list as unreadable (and empty), and replaces it on the next add', () => {

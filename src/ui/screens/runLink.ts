@@ -7,6 +7,7 @@ import { decodeRunLink } from '../../run';
 import type { App } from '../app';
 import { h } from '../dom';
 import { importView, mergeMessage } from '../rivalView';
+import { rivalItem } from './rivalDeck';
 
 export function renderRunLink(root: HTMLElement, app: App, payload: string): void {
   root.classList.add('screen--runlink');
@@ -31,7 +32,7 @@ export function renderRunLink(root: HTMLElement, app: App, payload: string): voi
         h(
           'div',
           { class: 'runlink__actions' },
-          h('button', { class: 'btn btn--primary btn--big', text: onward, attrs: { type: 'button' }, on: { click: () => app.leaveRunLink() } }),
+          h('button', { class: 'btn btn--primary btn--big', text: onward, attrs: { type: 'button', 'data-focus': 'continue' }, on: { click: () => app.leaveRunLink() } }),
         ),
       ),
     );
@@ -50,10 +51,10 @@ export function renderRunLink(root: HTMLElement, app: App, payload: string): voi
       status.classList.add('is-bad');
       return;
     }
-    finish(mergeMessage(r.value, view.from));
+    finish(mergeMessage(r.value, view.named ? view.from : 'an unnamed player', r.cleaned));
   };
 
-  const skip = (): void => finish(`The decks from ${view.from} were not added.`);
+  const skip = (): void => finish(view.named ? `The decks from ${view.from} were not added.` : 'The decks from that link were not added.');
 
   root.append(
     app.header('Run link'),
@@ -64,9 +65,9 @@ export function renderRunLink(root: HTMLElement, app: App, payload: string): voi
       h(
         'h2',
         { class: 'section-title runlink__title', attrs: { id: 'runlink-title', 'data-autofocus': '', tabindex: '-1' } },
-        'Rivals from ',
-        h('bdi', { class: 'runlink__name', text: view.from }),
+        ...(view.named ? ['Rivals from ', h('bdi', { class: 'runlink__name', text: view.from })] : ['Rivals from an unnamed player']),
       ),
+      view.named ? null : h('p', { class: 'muted', text: `The player who shared this link gave no name, so their decks appear as "${view.from}".` }),
       h('p', { class: 'runlink__lead', text: view.lead }),
       h('ul', { class: 'runlink__floors', attrs: { 'aria-label': 'Decks by floor' } }, ...view.floors.map((f) => h('li', { text: f.line }))),
       h(
@@ -83,12 +84,19 @@ export function renderRunLink(root: HTMLElement, app: App, payload: string): voi
         h('button', {
           class: 'btn btn--primary btn--big',
           text: view.count === 1 ? 'Add this rival' : `Add these ${view.count} rivals`,
-          attrs: { type: 'button', disabled: !view.canAdd },
+          attrs: { type: 'button', disabled: !view.canAdd, 'data-focus': 'add' },
           on: { click: add },
         }),
-        h('button', { class: 'btn btn--big', text: "Don't add", attrs: { type: 'button' }, on: { click: skip } }),
+        h('button', { class: 'btn btn--big', text: "Don't add", attrs: { type: 'button', 'data-focus': 'skip' }, on: { click: skip } }),
       ),
       hasRun ? h('p', { class: 'muted small', text: 'Your saved run is not changed either way.' }) : null,
+    ),
+    // Each deck, to look at before deciding (DESIGN.md 6.1). Add and Don't add stay above.
+    h(
+      'section',
+      { class: 'runlink__decks', attrs: { 'aria-labelledby': 'runlink-decks' } },
+      h('h2', { class: 'eyebrow', text: `The ${view.count === 1 ? 'deck' : `${view.count} decks`} in this link`, attrs: { id: 'runlink-decks' } }),
+      h('ol', { class: 'rivals__list' }, ...view.entries.map((e, i) => rivalItem(app, e, `link-${i}`, { showName: false }))),
     ),
   );
 }

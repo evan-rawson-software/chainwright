@@ -3341,6 +3341,15 @@ a {
   flex-direction: column;
   gap: 12px;
 }
+.runlink__decks {
+  max-width: 680px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
 .runlink .section-title:focus {
   outline: none;
 }

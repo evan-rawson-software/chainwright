@@ -25,7 +25,16 @@ export type RivalsLoad =
   | { ok: true; rivals: RivalSnapshot[]; dropped: number; duplicates: number; overCap: number; unreadable: boolean }
   | { ok: false; error: string };
 
-export type RivalsWrite<T> = { ok: true; value: T } | { ok: false; error: string };
+/** Stored entries a read leaves out (never used): see RivalsLoad. A write stores the list without them. */
+export interface StoredDrops {
+  invalid: number;
+  duplicates: number;
+  overCap: number;
+  unreadable: boolean;
+}
+
+/** A write's result; `cleaned`: what the list read before the change held that the written list no longer does. */
+export type RivalsWrite<T> = { ok: true; value: T; cleaned: StoredDrops } | { ok: false; error: string };
 
 export interface RivalStore {
   /** The collected rivals stored now, checked (illegal entries dropped). */
@@ -101,10 +110,11 @@ export function createRivalStore(
     const s = storage();
     if (!now.ok || !s) return { ok: false, error: now.ok ? BLOCKED : now.error };
     const { next, value } = change(now.rivals);
+    const cleaned: StoredDrops = { invalid: now.dropped, duplicates: now.duplicates, overCap: now.overCap, unreadable: now.unreadable };
     try {
       if (next === null || next.length === 0) s.removeItem(key);
       else s.setItem(key, JSON.stringify(next));
-      return { ok: true, value };
+      return { ok: true, value, cleaned };
     } catch {
       return { ok: false, error: FULL };
     }
@@ -151,4 +161,9 @@ export function createRivalStore(
       }
     },
   };
+}
+
+/** The entries a read left out, from a successful load. */
+export function dropsOf(load: Extract<RivalsLoad, { ok: true }>): StoredDrops {
+  return { invalid: load.dropped, duplicates: load.duplicates, overCap: load.overCap, unreadable: load.unreadable };
 }
