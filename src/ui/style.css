@@ -3130,6 +3130,10 @@ a {
 .fx-vignette.is-fx-done {
   animation: none !important;
 }
+/* ...and the Overtime glow is simply there, without fading in (e.g. after Skip). */
+.fx-vignette.is-fx-done {
+  transition: none;
+}
 
 /* Pause stops every loop where it is. */
 .screen--combat.is-paused,
