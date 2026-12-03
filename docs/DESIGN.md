@@ -646,8 +646,15 @@ adds submissions through GitHub. All numbers are *tuning*.
 - Every run records a snapshot at each fight it starts. The snapshots from rows 4 to 8 of each
   floor are the ones a run can share.
 - A snapshot is legal if every card belongs to that character's pool or the neutral pool, the deck
-  has between 1 and 40 cards, every instance is valid, and its bonuses, reload and duration changes
-  are within what a run's events could plausibly grant. Nothing else about it is checked.
+  has between 1 and 40 cards, every instance is valid, and everything else about it is something a
+  run could have had by the floor and row it was recorded at:
+  - its starting bonuses, reload and duration changes can all be explained together by event
+    choices that character could have met by then, counting each node the run could have visited
+    once and each event no more often than a run can meet it;
+  - it has no more cards, and no more upgraded cards, than the nodes before that point could
+    have supplied.
+  Nothing else about it is checked. This keeps out decks no run could have built; it does not stop
+  a player sharing the strongest deck a run could build.
 - The display name is chosen by the player who shares the run. It is shown as plain text, limited
   to 20 characters, and falls back to "A rival".
 
@@ -664,6 +671,7 @@ adds submissions through GitHub. All numbers are *tuning*.
   run. The choice is fixed by the seed, and the chosen snapshots are stored with the run, so
   collecting more rivals later never changes a run in progress.
 - A Rival node with no snapshot for its floor uses one of that floor's scripted elites instead.
+  The map and the pre-fight step do not say which Rival nodes those are.
 - As with every fight, the player sees nothing about the opponent until the fight starts. The fight
   then shows the rival's name and character, and their deck is listed afterwards.
 - The rival fights with the recorded deck, bonuses and reload. Its health is set by the floor and
@@ -683,8 +691,8 @@ adds submissions through GitHub. All numbers are *tuning*.
 - When a run ends, win or lose, the summary offers a link that carries the run's shareable
   snapshots and the player's chosen display name. Everything is inside the link itself; nothing is
   uploaded.
-- Opening such a link shows who it is from and how many decks it carries, and asks before adding
-  them to the rivals collected in that browser. A link that is damaged or carries an illegal
+- Opening such a link shows who it is from and how many decks it carries, lets the player look at
+  the decks, and asks before adding them to the rivals collected in that browser. A link that is damaged or carries an illegal
   snapshot is refused with a reason.
 - Collected rivals are stored in the browser, separate from the saved run, and can be reviewed and
   cleared from the title screen.
