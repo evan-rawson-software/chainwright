@@ -36,16 +36,16 @@ async function upsertComment(api: IssueApi, issue: number, body: string): Promis
 }
 
 /**
- * Add a label; only when GitHub refuses because the repository lacks it (404 or 422), create it from
- * LABELS and try once more. So the labels are created once, not checked on every run.
+ * Add a label; only when GitHub refuses because the repository lacks it (404 or 422), create every
+ * label in LABELS that is missing (the form's "rival submission" label too, so the form can set it
+ * from then on) and try once more. So the labels are created once, not checked on every run.
  */
 export async function addLabel(api: IssueApi, issue: number, name: string): Promise<void> {
   try {
     await api.addLabel(issue, name);
   } catch (e) {
-    const def = LABELS.find((l) => l.name === name);
-    if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 422) || !def) throw e;
-    await api.ensureLabel(def.name, def.color, def.description);
+    if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 422) || !LABELS.some((l) => l.name === name)) throw e;
+    for (const l of LABELS) await api.ensureLabel(l.name, l.color, l.description);
     await api.addLabel(issue, name);
   }
 }

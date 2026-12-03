@@ -29,30 +29,59 @@ const clone = <T>(x: T): T => structuredClone(x);
 /** Every `${{ … }}` expression in a text. */
 const expressions = (text: string): string[] => [...text.matchAll(/\$\{\{\s*([\s\S]*?)\s*\}\}/g)].map((m) => m[1]!);
 
+/** Whether an expression can read the event payload or the head ref, in any spelling. */
+const readsEvent = (expr: string): boolean => /\b(event|head_ref)\b/i.test(expr);
+
 /**
  * Why an expression must not appear in a run block, or null. Anything that can reach the event
  * payload or the head ref, in any spelling: github.event.x, github['event'], format('{0}',
- * github.event.x), github.head_ref, the whole github or inputs object (toJSON(github)), inputs.x.
+ * github.event.x), github.head_ref, the whole github object (toJSON(github)); and anything that can
+ * carry such a value on from elsewhere: env.X, steps.*, needs.*, matrix.*, inputs.* (pass those to
+ * a run block as shell variables through env: instead).
  */
 export function runExpressionProblem(expr: string): string | null {
   const e = expr.replace(/\s+/g, ' ');
-  if (/\b(event|head_ref)\b/i.test(e)) return `reads the event or head ref: ${expr}`;
-  if (/\binputs\b/.test(e)) return `reads workflow inputs: ${expr}`;
+  if (readsEvent(e)) return `reads the event or head ref: ${expr}`;
+  const carrier = /\b(env|steps|needs|matrix|inputs)\b/.exec(e);
+  if (carrier) return `reads ${carrier[1]} (use a shell variable): ${expr}`;
   if (/\bgithub\b(?!\s*\.\s*(run_id|run_attempt|run_number|repository|sha|workspace|token|ref_name|server_url)\b)/.test(e)) return `passes the github context on: ${expr}`;
   return null;
 }
 
-/** Rules for every workflow: no dangerous triggers, actions pinned like ci.yml, nothing from the event inside run blocks. */
+/** The actions the repository uses today, exactly. Adding one is a reviewed change to this list. */
+const ALLOWED_ACTIONS = new Set([
+  'actions/checkout@v4',
+  'actions/setup-node@v4',
+  'actions/configure-pages@v5',
+  'actions/upload-pages-artifact@v4',
+  'actions/deploy-pages@v4',
+  'actions/upload-artifact@v4',
+  'actions/download-artifact@v4',
+]);
+
+/**
+ * (action, input) pairs allowed to receive an expression reading the event payload, as
+ * "owner/name@version input". None of the current workflows needs one.
+ */
+const EVENT_INPUTS_ALLOWED = new Set<string>([]);
+
+/** Rules for every workflow: no dangerous triggers, only the listed actions, nothing from the event inside run blocks or action inputs. */
 function generalProblems(wf: Rec): string[] {
   const out: string[] = [];
-  const on = wf.on as Rec;
-  for (const t of ['pull_request_target', 'workflow_run']) if (Object.keys(on).includes(t)) out.push(`trigger ${t}`);
+  const on = (wf.on ?? {}) as Rec;
+  for (const t of ['pull_request_target', 'workflow_run']) if (typeof on === 'object' && Object.keys(on).includes(t)) out.push(`trigger ${t}`);
   for (const [name, job] of jobsOf(wf)) {
+    if (job.uses !== undefined) out.push(`${name}: calls another workflow (${String(job.uses)})`);
     for (const step of stepsOf(job)) {
-      if (step.uses !== undefined && !/^actions\/[a-z-]+@v[0-9]+$/.test(step.uses)) out.push(`${name}: unpinned or third-party action ${step.uses}`);
+      if (step.uses !== undefined && !ALLOWED_ACTIONS.has(step.uses)) out.push(`${name}: action not on the allow-list: ${step.uses}`);
       if (step.run !== undefined) for (const e of expressions(step.run)) {
         const p = runExpressionProblem(e);
         if (p) out.push(`${name}: run block ${p}`);
+      }
+      for (const [input, value] of Object.entries(step.with ?? {})) {
+        for (const e of expressions(String(value))) {
+          if (readsEvent(e) && !EVENT_INPUTS_ALLOWED.has(`${step.uses ?? ''} ${input}`)) out.push(`${name}: input "${input}" of ${step.uses ?? '?'} reads the event: ${e}`);
+        }
       }
     }
   }
@@ -73,8 +102,9 @@ const ALLOWED_EXPRESSIONS = new Set([
 function submissionProblems(wf: Rec, text: string): string[] {
   const out: string[] = [];
   if (JSON.stringify(wf.permissions) !== '{}') out.push('top-level permissions are not {}');
-  const conc = wf.concurrency as Rec | undefined;
-  if (!conc || typeof conc.group !== 'string' || typeof conc['cancel-in-progress'] !== 'boolean') out.push('no concurrency');
+  // Concurrency on the workflow, or on every job.
+  const hasConc = (c: unknown): boolean => typeof c === 'object' && c !== null && typeof (c as Rec).group === 'string' && typeof (c as Rec)['cancel-in-progress'] === 'boolean';
+  if (!hasConc(wf.concurrency) && !jobsOf(wf).every(([, j]) => hasConc(j.concurrency))) out.push('no concurrency');
   if (/secrets\./.test(text)) out.push('uses secrets');
   for (const e of expressions(text)) if (!ALLOWED_EXPRESSIONS.has(e)) out.push(`expression not allowed: ${e}`);
   for (const [name, job] of jobsOf(wf)) {
@@ -96,10 +126,13 @@ function checkWorkflowProblems(wf: Rec): string[] {
   const on = wf.on as Rec;
   if (JSON.stringify(Object.keys(on)) !== '["issues"]') out.push('triggers other than issues');
   if (JSON.stringify((on.issues as Rec)?.types) !== '["opened","edited","reopened"]') out.push('issue event types');
-  if ((wf.concurrency as Rec)?.group !== 'rival-check-${{ github.event.issue.number }}') out.push('concurrency group');
+  // The group is on the job: a run whose job is skipped (e.g. a title-only edit) must not cancel a
+  // check in progress, and skipped jobs take no part in a job-level group.
+  if (wf.concurrency !== undefined) out.push('concurrency at the workflow level');
   const jobs = jobsOf(wf);
   if (jobs.length !== 1) return [...out, 'not exactly one job'];
   const [, job] = jobs[0]!;
+  if (JSON.stringify(job.concurrency) !== JSON.stringify({ group: 'rival-check-${{ github.event.issue.number }}', 'cancel-in-progress': true })) out.push('job concurrency');
   if (JSON.stringify(job.permissions) !== JSON.stringify({ contents: 'read', issues: 'write' })) out.push('job permissions');
   const cond = String(job.if ?? '').replace(/\s+/g, ' ');
   for (const part of [
@@ -170,10 +203,16 @@ describe('every workflow', () => {
       'join(github.event.issue.labels.*.name)',
       'inputs.text',
       'fromJSON(toJSON(github)).event',
+      'env.BODY',
+      "env['BODY']",
+      'steps.x.outputs.y',
+      'needs.a.outputs.b',
+      'matrix.node',
+      'format(\'{0}\', env.BODY)',
     ]) {
       expect(runExpressionProblem(bad), bad).not.toBeNull();
     }
-    for (const ok of ['github.run_id', 'github.repository', 'runner.temp', 'steps.x.outputs.y', 'matrix.node']) expect(runExpressionProblem(ok), ok).toBeNull();
+    for (const ok of ['github.run_id', 'github.repository', 'runner.temp', 'github.token']) expect(runExpressionProblem(ok), ok).toBeNull();
   });
 
   it('a workflow with such an expression in a run block is refused, ci.yml included', () => {
@@ -190,6 +229,42 @@ describe('every workflow', () => {
     const bad4 = clone(ci);
     (bad4.on as Rec).pull_request_target = null;
     expect(generalProblems(bad4)).toHaveLength(1);
+  });
+
+  // A workflow triggered by comments, with the comment body reaching code by a side door.
+  const commentWorkflow = (steps: Step[], jobEnv?: Rec): Rec => ({
+    on: { issue_comment: { types: ['created'] } },
+    permissions: {},
+    jobs: { echo: { 'runs-on': 'ubuntu-latest', permissions: {}, ...(jobEnv ? { env: jobEnv } : {}), steps } },
+  });
+
+  it('refuses the event passed through env and read back with an expression in a run block, job- or step-level', () => {
+    const viaJob = commentWorkflow([{ run: 'echo "${{ env.BODY }}"' }], { BODY: '${{ github.event.comment.body }}' });
+    expect(generalProblems(viaJob)).toEqual(['echo: run block reads env (use a shell variable): env.BODY']);
+    const viaStep = commentWorkflow([{ env: { BODY: '${{ github.event.comment.body }}' }, run: 'echo "${{ env.BODY }}"' }]);
+    expect(generalProblems(viaStep)).toHaveLength(1);
+    // The safe form, a shell variable, passes.
+    const safe = commentWorkflow([{ env: { BODY: '${{ github.event.comment.body }}' }, run: 'printf "%s" "$BODY"' }]);
+    expect(generalProblems(safe)).toEqual([]);
+    // Step outputs and needs outputs likewise.
+    expect(generalProblems(commentWorkflow([{ run: 'echo ${{ steps.a.outputs.b }}' }]))).toHaveLength(1);
+    expect(generalProblems(commentWorkflow([{ run: 'echo ${{ needs.a.outputs.b }}' }]))).toHaveLength(1);
+  });
+
+  it('refuses the event in an action input, and actions off the allow-list (github-script)', () => {
+    const script = commentWorkflow([{ uses: 'actions/github-script@v7', with: { script: 'console.log("${{ github.event.comment.body }}")' } }]);
+    const problems = generalProblems(script);
+    expect(problems).toContain('echo: action not on the allow-list: actions/github-script@v7');
+    expect(problems).toContain('echo: input "script" of actions/github-script@v7 reads the event: github.event.comment.body');
+    // Even an allowed action may not take the event in an input.
+    const ref = commentWorkflow([{ uses: 'actions/checkout@v4', with: { ref: "${{ github['event'].comment.body }}" } }]);
+    expect(generalProblems(ref)).toEqual(['echo: input "ref" of actions/checkout@v4 reads the event: github[\'event\'].comment.body']);
+    // Other versions or owners of listed actions, and reusable workflows, are refused too.
+    expect(generalProblems(commentWorkflow([{ uses: 'actions/checkout@main' }]))).toHaveLength(1);
+    expect(generalProblems(commentWorkflow([{ uses: 'someone/checkout@v4' }]))).toHaveLength(1);
+    const reusable = commentWorkflow([]);
+    ((reusable.jobs as Rec).echo as Rec).uses = 'someone/repo/.github/workflows/x.yml@main';
+    expect(generalProblems(reusable)).toHaveLength(1);
   });
 });
 
@@ -242,6 +317,16 @@ describe('the submission workflows', () => {
       expect(submissionProblems(parse(c) as Rec, c).length).toBeGreaterThan(0);
       const d = parse(checkText.replace("github.event.issue.state == 'open' &&", '')) as Rec;
       expect(checkWorkflowProblems(d)).toContain("condition lacks github.event.issue.state == 'open'");
+    });
+
+    it('the check concurrency moved back to the workflow level', () => {
+      const wf = parse(checkText) as Rec;
+      const job = (wf.jobs as Rec).check as Rec;
+      wf.concurrency = job.concurrency;
+      delete job.concurrency;
+      const problems = checkWorkflowProblems(wf);
+      expect(problems).toContain('concurrency at the workflow level');
+      expect(problems).toContain('job concurrency');
     });
   });
 

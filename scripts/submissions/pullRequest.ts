@@ -61,8 +61,8 @@ function strengthCells(st: Strength): string {
       : st.verdict === 'within'
         ? 'within the range'
         : st.verdict === 'above'
-          ? '**above the range: deadlier than every generated deck here**'
-          : '**below the range: tamer than every generated deck here**';
+          ? '**above the range: deadlier than every generated deck here, on at least one figure**'
+          : '**below the range: tamer than every generated deck here, on at least one figure**';
   return `${lethal} | ${deep} | ${where}`;
 }
 
@@ -86,11 +86,13 @@ export function prBody(
   );
   for (const n of closes) out.push(`Closes ${issueRef(n)}`);
   if (closes.length) out.push('');
-  out.push(
+  if (merge.added.length) out.push(
     "Strength, two figures, each the health a deck takes on average from a panel of the generated decks recorded at the same floor and row, fighting as a rival at its floor's scoring health (`scripts/lib/lethality.ts`):",
     '',
     '- **Lethality**: the panel at 48 of 60 health, the measure `scripts/generate-rivals.ts` chooses the generated pool by. It cannot exceed 48 (every panel deck killed); where the generated range reaches 48 it says "at the cap", and a deadlier deck cannot show above it.',
-    '- **Damage before falling**: the panel at 240 health, so the deck almost always falls first; how much it does before that. It keeps separating decks that kill the panel at 48. The verdict compares this figure with the generated decks here.',
+    '- **Damage before falling**: the panel at 240 health, so the deck almost always falls first; how much it does before that. It keeps separating decks that kill the panel at 48.',
+    '',
+    'The verdict is "above" when either figure is above the generated decks\' range here (even if the other is below), "below" when either is below, and "within" otherwise.',
     '',
   );
 

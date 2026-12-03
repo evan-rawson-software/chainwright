@@ -37,9 +37,16 @@ Nothing a player submits reaches the game until you merge a pull request.
 | rival accepted for review | the check | The run code is valid. The collection picks it up. |
 | rival needs changes | the check | The run code is missing or invalid; the bot comment says why. |
 
-The check creates a label the first time it needs it (when adding the label fails because the
-repository does not have it yet); it does not touch labels on every run. Only people with triage access can set
-labels by hand, and the collection never trusts a label alone: it checks each issue's current text again.
+The check does not touch the repository's labels on every run. The first time it tries to set
+**rival accepted for review** or **rival needs changes** and GitHub refuses because the label does
+not exist, it creates all three labels above that are missing (with their colours and
+descriptions), then sets its label. Until then **rival submission** may not exist, and GitHub's form
+may then drop it from new issues: that is why the fixed title prefix `[Rival]` also identifies a
+submission, so the first issues are checked all the same. Create that label up front to avoid the
+gap (see "Once").
+
+Only people with triage access can set labels by hand, and the collection never trusts a label
+alone: it checks each issue's current text again.
 
 ## Once
 
@@ -47,9 +54,13 @@ labels by hand, and the collection never trusts a label alone: it checks each is
   and approve pull requests**. Without it the collection still pushes its branch, and the job
   summary says how to open the pull request by hand: open the compare link it gives, use its title,
   and paste the description shown in the summary.
+- **Issues, Labels, New label**: create **rival submission** (any colour; the check uses `5319e7`
+  and the description "A run's decks offered for the game's bundled rivals"), so the form can set
+  it on the very first submissions. Optional: without it the title prefix identifies them, and the
+  first check creates it along with the other two labels.
 - Nothing else: both workflows use only the default token, with the permissions each job declares
-  (the repository's default workflow permissions do not matter to them). The check creates the labels
-  when it first needs them.
+  (the repository's default workflow permissions do not matter to them). The check creates the two
+  result labels (and the submission label, if missing) the first time it needs one of them.
 
 ## Each time
 
@@ -115,7 +126,12 @@ each measured the same way against the rest of the panel.
 - **Damage before falling (of 240)**: the same fights with the panel at 240 health, so the deck
   almost always falls first; the figure is the damage it does before it does. It does not reach its
   cap in practice (the generated decks stay below about 90), so it still separates decks that all
-  read 48 above. The verdict (within, above or below the generated range) is taken on this figure.
+  read 48 above.
+
+The verdict looks at both figures: **above** when either is above the generated range (even if the
+other is below: a deck deadlier than every generated deck by any measure is what you need to see),
+otherwise **below** when either is below, otherwise **within**. A pull request that only removes
+entries lists no deck and leaves this explanation out.
 
 Neither figure changes the game or `content/rivals.json`; they are only for your review.
 
@@ -144,8 +160,9 @@ contributed file. Details: `combineRivalPools` in `src/run/README.md`.
 - **Rival submission check**: triggered only by `issues` events (opened, edited, reopened), so it
   always runs the default branch's code. The job runs only for open issues that are submissions,
   and for edits only when the text changed. One job, with `contents: read` and `issues: write`; no
-  token kept on disk; packages installed without install scripts. One run per issue at a time
-  (a newer edit cancels an older run). The issue text is never put in a command: the script fetches
+  token kept on disk; packages installed without install scripts. One check per issue at a time
+  (a newer check cancels an older one); the concurrency group is on the job, so an edit that skips
+  the job (a title change, say) never cancels a check in progress. The issue text is never put in a command: the script fetches
   it from the GitHub API and only the run code is used. Bodies over 20,000 characters, codes over
   8,000 characters, more than one code, or more than 20 decks are refused before any other work.
   If the script itself fails, it posts a neutral comment (no error details, nothing from the issue),

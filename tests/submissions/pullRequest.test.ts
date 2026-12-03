@@ -1,12 +1,12 @@
 // The collection's pull request body, commit message and job summaries; collectSubmissions from issues.
 import { describe, expect, it } from 'vitest';
-import { generatedRivals, type RivalSnapshot } from '../../src/run';
+import { generatedRivals, validateRivalSnapshot, type RivalSnapshot } from '../../src/run';
 import { SUBMISSION_LABEL } from '../../src/submission';
 import { changedCount, collectSubmissions, MAX_COLLECT_ISSUES } from '../../scripts/submissions/collect';
 import { formatContributed, mergeContributions } from '../../scripts/submissions/contributed';
 import type { Issue } from '../../scripts/submissions/github';
 import { BRANCH_RE, commitMessage, manualPrSummary, nothingSummary, prBody, prTitle } from '../../scripts/submissions/pullRequest';
-import { strengthMeter, type Strength } from '../../scripts/submissions/strength';
+import { strengthMeter, verdictOf, type Strength } from '../../scripts/submissions/strength';
 import { ACCEPTED_LABEL } from '../../scripts/submissions/submission';
 import { formBody, fresh, oneRun, payloadOf } from './helpers';
 
@@ -37,7 +37,7 @@ describe('prBody', () => {
     // Mentions and references in a name are neutralised (full-width @ and #), inside the code span.
     const shown = '\uFF20octocat \uFF031 [x](y)';
     expect(body).toContain(`### #15 from \` ${shown} \``);
-    expect(body).toContain('**above the range: deadlier than every generated deck here**');
+    expect(body).toContain('**above the range: deadlier than every generated deck here, on at least one figure**');
     expect(body).toContain('| Floor 1\\, row 4\\: Kessa\\, ');
     expect((body.match(/<details><summary>/g) ?? []).length).toBe(merge.added.length);
     // The skipped issue: its reason is escaped, it is not closed.
@@ -49,6 +49,8 @@ describe('prBody', () => {
     expect(body).not.toContain('@octocat');
     expect(prTitle(merge, included)).toBe(`Add ${merge.added.length} contributed rival decks from 2 submissions`);
     expect(body).toContain('| Deck | Lethality (of 48) | Damage before falling (of 240) | Verdict |');
+    expect(body).toContain('Strength, two figures');
+    expect(body).toContain('(even if the other is below)');
     expect(body).toContain('| 25.0 (generated 10.0 to 20.0, median 15.0) | 50.0 (generated 20.0 to 40.0, median 30.0) | **above');
     expect(body).not.toContain('at the cap)');
   });
@@ -191,6 +193,9 @@ describe('collectSubmissions', () => {
     expect(c.body).toContain('### Removed: no longer legal');
     expect(c.body).toContain('It closes no issue.');
     expect(c.body).not.toMatch(/^Closes /m);
+    // No deck listed, so no strength explanation.
+    expect(c.body).not.toContain('Strength, two figures');
+    expect(c.body).not.toContain('The verdict is');
     expect(c.commit).toContain('- entry 0 removed: no longer legal');
     expect(c.merge.text).not.toContain('gone-card');
   });
@@ -213,10 +218,44 @@ describe('strengthMeter', () => {
     expect(st.verdict).toBe('within');
     expect(measure(g)).toEqual(st);
     expect(strengthMeter([])(g)).toMatchObject({ verdict: 'no range', range: null, deepRange: null });
-    // The verdict is taken on the deep figure, which stays well under its cap.
+    // The second figure stays well under its cap.
     expect(st.deep).toBeGreaterThanOrEqual(st.deepRange!.min);
     expect(st.deep).toBeLessThanOrEqual(st.deepRange!.max);
     expect(st.deepRange!.atCap).toBe(false);
+  });
+
+  it('the verdict looks at both figures: above if either is above (above wins), below if either is below', () => {
+    const r = (min: number, max: number) => ({ min, median: (min + max) / 2, max, decks: 5, atCap: false });
+    expect(verdictOf([[15, r(10, 20)], [30, r(20, 40)]])).toBe('within');
+    expect(verdictOf([[25, r(10, 20)], [30, r(20, 40)]])).toBe('above');
+    expect(verdictOf([[15, r(10, 20)], [45, r(20, 40)]])).toBe('above');
+    expect(verdictOf([[5, r(10, 20)], [30, r(20, 40)]])).toBe('below');
+    expect(verdictOf([[15, r(10, 20)], [10, r(20, 40)]])).toBe('below');
+    expect(verdictOf([[25, r(10, 20)], [10, r(20, 40)]])).toBe('above');
+    expect(verdictOf([[5, r(10, 20)], [45, r(20, 40)]])).toBe('above');
+    expect(verdictOf([[5, null], [45, null]])).toBe('no range');
+    expect(verdictOf([[25, r(10, 20)], [45, null]])).toBe('above');
+  });
+
+  it("the reviewer's example: Kessa's floor 1 row 4 deck moved to row 8 is above on lethality, within on the other figure, and reads above", () => {
+    const measure = strengthMeter();
+    const moved = generatedRivals
+      .filter((s) => s.characterId === 'kessa' && s.floor === 1 && s.row === 4)
+      .map((s) => ({ ...s, row: 8 }))
+      .filter((s) => validateRivalSnapshot(s).ok)
+      .map(measure);
+    const split = moved.filter((x) => x.lethality > x.range!.max && x.deep >= x.deepRange!.min && x.deep <= x.deepRange!.max);
+    expect(split.length).toBeGreaterThan(0);
+    for (const x of split) expect(x.verdict).toBe('above');
+    // Every generated deck moved to another row: lethality above its range always reads above.
+    for (const s of generatedRivals) {
+      for (let row = 4; row <= 8; row++) {
+        const c = { ...s, row };
+        if (row === s.row || !validateRivalSnapshot(c).ok) continue;
+        const x = measure(c);
+        if (x.range && (x.lethality > x.range.max || x.deep > x.deepRange!.max)) expect(x.verdict).toBe('above');
+      }
+    }
   });
 
   it('lethality saturates at the deepest floors, and says so; damage before falling does not', () => {

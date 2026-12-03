@@ -52,7 +52,7 @@ function fakeApi(issue: Partial<Issue>, comments: Comment[] = [], fail: Partial<
     },
     openIssuesWithLabel: async () => [],
   };
-  return { api, writes, posted, labels };
+  return { api, writes, posted, labels, repoLabels };
 }
 
 const GOOD = formBody(payloadOf(oneRun('kessa', 1), 'Tamsin'));
@@ -69,8 +69,20 @@ describe('runCheck', () => {
   it('creates a label only when adding it fails because the repository lacks it, then adds it once more', async () => {
     const f = fakeApi({ body: GOOD }, [], {}, new Set([SUBMISSION_LABEL]));
     expect(await runCheck(f.api, 7)).toEqual({ status: 'checked', verdict: 'accepted' });
-    expect(f.writes).toEqual(['create', `add ${ACCEPTED_LABEL} refused`, `ensure ${ACCEPTED_LABEL}`, `add ${ACCEPTED_LABEL}`]);
+    // Every label is ensured (each is created only if missing), the form's label included.
+    expect(f.writes).toEqual(['create', `add ${ACCEPTED_LABEL} refused`, ...LABELS.map((l) => `ensure ${l.name}`), `add ${ACCEPTED_LABEL}`]);
     expect(f.labels.has(ACCEPTED_LABEL)).toBe(true);
+    expect([...f.repoLabels!].sort()).toEqual(LABELS.map((l) => l.name).sort());
+    expect(LABELS.map((l) => l.name)).toContain(SUBMISSION_LABEL);
+    // An issue identified by its title alone, in a repository with no labels yet: after the first
+    // check the form's label exists.
+    const bare = fakeApi({ body: GOOD, title: '[Rival] Run submission', labels: [] }, [], {}, new Set());
+    expect(await runCheck(bare.api, 7)).toEqual({ status: 'checked', verdict: 'accepted' });
+    expect(bare.repoLabels!.has(SUBMISSION_LABEL)).toBe(true);
+    // A label that adds fine creates nothing.
+    const later = fakeApi({ body: GOOD }, [], {}, new Set(LABELS.map((l) => l.name)));
+    await runCheck(later.api, 7);
+    expect(later.writes.filter((w) => w.startsWith('ensure'))).toEqual([]);
     // Any other failure is not taken for a missing label.
     const g = fakeApi({ body: GOOD });
     g.api.addLabel = async () => {
