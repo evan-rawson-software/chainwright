@@ -66,12 +66,12 @@ describe('run links: round trips', () => {
 
   it('upgrades, duration changes, bonuses and a shorter reload survive', () => {
     const s: RivalSnapshot = {
-      characterId: 'nettle',
-      floor: 2,
+      characterId: 'orrin',
+      floor: 3,
       row: 7,
-      deck: ['miasma', { cardId: 'miasma', upgraded: true }, { cardId: 'slam', durationDeltaMs: 500 }, { cardId: 'slam', upgraded: true, durationDeltaMs: -200 }],
-      bonus: { might: 3, thorns: 40, energy: 2 },
-      reloadMs: 1500,
+      deck: ['shield-wall', { cardId: 'shield-wall', upgraded: true }, { cardId: 'slam', durationDeltaMs: -300 }, { cardId: 'slam', upgraded: true, durationDeltaMs: 500 }],
+      bonus: { thorns: 2, energy: 1 },
+      reloadMs: 2500,
       name: 'x',
     };
     expect(decodeRunLink(encodeRunLink([s], 'Edda'))).toEqual({ ok: true, name: 'Edda', snapshots: [{ ...s, name: 'Edda' }] });
@@ -98,7 +98,7 @@ describe('run links: round trips', () => {
     expect(() => encodeRunLink([], 'x')).toThrow(/no decks/);
     const s = fullRun()[0]!;
     expect(() => encodeRunLink([s, s], 'x')).toThrow(/one deck per floor and row/);
-    expect(() => encodeRunLink([{ ...s, deck: ['nope'] }], 'x')).toThrow(/unknown card/);
+    expect(() => encodeRunLink([{ ...s, deck: ['nope'] }], 'x')).toThrow(/not a card this game knows/);
     expect(() => encodeRunLink(Array(MAX_LINK_SNAPSHOTS + 1).fill(s), 'x')).toThrow(/at most 20/);
   });
 });
@@ -129,12 +129,12 @@ describe('run links: refusing bad input, never throwing', () => {
     ['another site’s text', 'https://example.com/#hello', /not a Chainwright run link/],
     ['characters outside base64url', 'cw1.abc+/=', /not a Chainwright run link/],
     ['spaces inside', 'cw1.ab cd', /not a Chainwright run link/],
-    ['a newer version', 'cw2.AAAA', /newer version of the game \(link version 2; this game reads version 1\)/],
-    ['an older version', 'cw0.AAAA', /version 0; this game reads version 1/],
+    ['a newer version', 'cw2.AAAA', /^This link was made by a newer version of the game, so this version cannot read it\.$/],
+    ['an older version', 'cw0.AAAA', /^This link was made by an older version of the game that this version no longer reads\.$/],
     ['an oversized link', `cw1.${'A'.repeat(MAX_LINK_LENGTH)}`, /too long/],
     ['a gigantic input', 'x'.repeat(5_000_000), /too long/],
-    ['non-canonical base64 bits', 'cw1.AB', /damaged or cut short/],
-    ['a bad hash', 'cw1.AAAAAAAAAAA', /damaged or cut short/],
+    ['non-canonical base64 bits', 'cw1.AB', /^This link is damaged or incomplete\. Check that you copied all of it, exactly\.$/],
+    ['a bad hash', 'cw1.AAAAAAAAAAA', /damaged or incomplete/],
   ])('%s', (_, input, reason) => {
     const r = decodeRunLink(input);
     expect(r.ok).toBe(false);
@@ -148,52 +148,59 @@ describe('run links: refusing bad input, never throwing', () => {
   it('well-formed links with illegal or impossible contents are refused with a reason', () => {
     const cases: [number[], RegExp][] = [
       // Orrin's card in Kessa's deck.
-      [body(ascii('x'), ['shield-wall'], [KESSA_F1R5]), /deck 1 in the link is not legal: .*not in Kessa's pool/],
+      [body(ascii('x'), ['shield-wall'], [KESSA_F1R5]), /^The first deck in this link cannot be used: card 1, Shield Wall, is not one of Kessa's cards or a neutral card\.$/],
       // A card the game does not know.
-      [body(ascii('x'), ['not-a-card'], [KESSA_F1R5]), /card this game does not know/],
+      [body(ascii('x'), ['not-a-card'], [KESSA_F1R5]), /^This link has a card this version of the game does not know \(not-a-card\)\. It may come from a newer version\.$/],
       // Floor 9, row 2.
-      [body(ascii('x'), ['strike'], [[0, 9, 5, 30, 0, 1, 0]]), /floor/],
-      [body(ascii('x'), ['strike'], [[0, 1, 2, 30, 0, 1, 0]]), /row/],
+      [body(ascii('x'), ['strike'], [[0, 9, 5, 30, 0, 1, 0]]), /^The first deck in this link cannot be used: its floor is not a floor from 1 to 3\.$/],
+      [body(ascii('x'), ['strike'], [[0, 1, 2, 30, 0, 1, 0]]), /^The first deck in this link cannot be used: its row is not a row from 4 to 8\.$/],
       // A reload of 0.5s, and of 9.9s.
-      [body(ascii('x'), ['strike'], [[0, 1, 5, 5, 0, 1, 0]]), /reloadMs/],
-      [body(ascii('x'), ['strike'], [[0, 1, 5, 99, 0, 1, 0]]), /reloadMs/],
+      [body(ascii('x'), ['strike'], [[0, 1, 5, 5, 0, 1, 0]]), /^The first deck in this link cannot be used: its reload is not between 1\.0s and 3\.0s\.$/],
+      [body(ascii('x'), ['strike'], [[0, 1, 5, 99, 0, 1, 0]]), /its reload is not between/],
       // Block 1 (no event grants Block), Might 500.
-      [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 1, 1, 1, 0]]), /bonus.block/],
-      [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 2, 0xf4, 0x03, 1, 0]]), /bonus.might/],
+      [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 1, 1, 1, 0]]), /^The first deck in this link cannot be used: it starts with Block 1, but no event Kessa can meet by floor 1, row 5 grants Block\.$/],
+      [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 2, 0xf4, 0x03, 1, 0]]), /it starts with Might 500, more than Kessa's events could grant by floor 1, row 5\.$/],
       // An empty deck, 41 cards.
-      [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 0, 0]]), /1 to 40 cards/],
-      [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 0, 41, ...Array(41).fill(0)]]), /1 to 40 cards/],
+      [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 0, 0]]), /^The first deck in this link cannot be used: its deck has 0 cards; a deck must have 1 to 40\.$/],
+      [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 0, 41, ...Array(41).fill(0)]]), /its deck has 41 cards/],
       // A duration change no run can make; a non-canonical over-reduction.
-      [body(ascii('x'), ['slam~20000'], [KESSA_F1R5]), /duration change/],
-      [body(ascii('x'), ['quick-jab~-5000'], [KESSA_F1R5]), /canonical/],
+      [body(ascii('x'), ['slam~20000'], [KESSA_F1R5]), /^The first deck in this link cannot be used: Slam has a duration change of \+20\.0s, which Kessa's events could not make by floor 1, row 5\.$/],
+      [body(ascii('x'), ['quick-jab~-5000'], [KESSA_F1R5]), /^The first deck in this link cannot be used: card 1, Quick Jab, is not written in its standard form\.$/],
       // An unknown character; a dictionary index out of range; a bad bonus mask; trailing bytes.
-      [body(ascii('x'), ['strike'], [[3, 1, 5, 30, 0, 1, 0]]), /unknown character/],
-      [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 0, 1, 7]]), /damaged/],
+      [body(ascii('x'), ['strike'], [[3, 1, 5, 30, 0, 1, 0]]), /^The first deck in this link belongs to a character this game does not have\.$/],
+      [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 0, 1, 7]]), /^This link is damaged\. Check that you copied it exactly\.$/],
       [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 16, 1, 0]]), /damaged/],
       [[...body(ascii('x'), ['strike'], [KESSA_F1R5]), 0], /damaged/],
       // Two decks for one floor and row; no decks; no cards.
-      [body(ascii('x'), ['strike'], [KESSA_F1R5, KESSA_F1R5]), /two decks for floor 1, row 5/],
-      [body(ascii('x'), ['strike'], []), /no decks/],
-      [[1, ...ascii('x'), 0, 0], /no cards/],
+      [body(ascii('x'), ['strike'], [KESSA_F1R5, KESSA_F1R5]), /^This link carries two decks from the same point of a run \(floor 1, row 5\), which no run can share\.$/],
+      [body(ascii('x'), ['strike'], []), /^This link does not carry any decks\.$/],
+      [[1, ...ascii('x'), 0, 0], /does not carry any decks/],
       // Too many decks.
-      [body(ascii('x'), ['strike'], Array.from({ length: 21 }, (_, i) => [0, 1 + (i % 3), 4 + (i % 5), 30, 0, 1, 0])), /at most 20/],
+      [body(ascii('x'), ['strike'], Array.from({ length: 21 }, (_, i) => [0, 1 + (i % 3), 4 + (i % 5), 30, 0, 1, 0])), /^This link carries 21 decks, but a link can carry at most 20\.$/],
       // A dictionary key that is not an instance key (prototype-pollution attempt), an empty one.
       [body(ascii('x'), ['__proto__'], [KESSA_F1R5]), /damaged/],
       [body(ascii('x'), ['constructor'], [KESSA_F1R5]), /does not know/],
       [body(ascii('x'), [''], [KESSA_F1R5]), /damaged/],
       // A name longer than 80 bytes; a name that is not UTF-8; an overlong encoding.
-      [body(Array(81).fill(65), ['strike'], [KESSA_F1R5]), /name in the link is too long/],
-      [body([0xff, 0xfe], ['strike'], [KESSA_F1R5]), /name in the link is damaged/],
-      [body([0xc0, 0x80], ['strike'], [KESSA_F1R5]), /name in the link is damaged/],
-      [body([0xed, 0xa0, 0x80], ['strike'], [KESSA_F1R5]), /name in the link is damaged/],
+      [body(Array(201).fill(65), ['strike'], [KESSA_F1R5]), /^The name in this link is too long\.$/],
+      [body([0xff, 0xfe], ['strike'], [KESSA_F1R5]), /^The name in this link is damaged\. Check that you copied the link exactly\.$/],
+      [body([0xc0, 0x80], ['strike'], [KESSA_F1R5]), /name in this link is damaged/],
+      [body([0xed, 0xa0, 0x80], ['strike'], [KESSA_F1R5]), /name in this link is damaged/],
       // Cut short inside a snapshot (with a valid hash).
-      [[1, ...ascii('x'), 1, 6, ...ascii('strike'), 1, 0, 1, 5], /cut short/],
+      [[1, ...ascii('x'), 1, 6, ...ascii('strike'), 1, 0, 1, 5], /^This link is incomplete\. Check that you copied all of it\.$/],
     ];
+    const reasons: string[] = [];
     cases.forEach(([b, reason], i) => {
       const r = decodeRunLink(rawLink(b));
       expect(r.ok, `case ${i}`).toBe(false);
       if (!r.ok) expect(r.reason, `case ${i}`).toMatch(reason);
+      if (!r.ok) reasons.push(r.reason);
     });
+    // Every reason is a plain sentence: no paths, field names, brackets or code.
+    for (const text of reasons) {
+      expect(text).toMatch(/^[A-Z].*\.$/);
+      expect(text).not.toMatch(/\[|\]|\{|\}|reloadMs|characterId|durationDeltaMs|bonus\.|deck \d|rival:|undefined|NaN/);
+    }
     // A hand-made legal link is accepted (the cases above fail for their own reason).
     expect(decodeRunLink(rawLink(body(ascii('x'), ['strike'], [KESSA_F1R5])))).toMatchObject({ ok: true, name: 'x' });
   });

@@ -286,6 +286,11 @@ any action the rules refuse at its point in the replay (`"Saved action 9 is not 
 content). Mid-event steps, shops and the between-floors step are all ordinary actions, so a save
 made anywhere resumes exactly there. Abandoning a run is just deleting the save.
 
+The saved run in the browser contains the run's rivals from the start, so a player who reads their
+own save can learn who waits at each Rival node before reaching it, in the same way that the seed
+in the save already determines every enemy, reward, shop and event. This is accepted: the screens
+never show it, and nothing a player learns this way changes what the rules allow.
+
 ## Rivals (DESIGN.md 6.1)
 
 A **snapshot** (`RivalSnapshot`) is one recorded deck:
@@ -293,20 +298,49 @@ A **snapshot** (`RivalSnapshot`) is one recorded deck:
 `DeckEntry`s, the permanent starting bonus with only positive fields, the reload in ms, and a display
 name of at most 20 characters).
 
-- **Legality** (`validateRivalSnapshot(raw)` → `{ ok: true, value }` or `{ ok: false, errors }`;
-  never throws, never trusts its input; `value` is a fresh copy safe to store): a known character;
-  floor 1..`rules.run.floors`; row in `rules.run.rivals.rows` (4-8); 1 to 40 cards
+- **Legality** (`validateRivalSnapshot(raw)` → `{ ok: true, value }` or `{ ok: false, errors }`,
+  each error `"<path>: <plain sentence>"`; `rivalSnapshotProblems(raw)` gives the sentences alone;
+  never throws, never trusts its input; `value` is a fresh copy safe to store). The shape first: a
+  known character; floor 1..`rules.run.floors`; row in `rules.run.rivals.rows` (4-8); 1 to 40 cards
   (`rules.run.rivals.deckSize`); every card known and in that character's pool or the neutral pool;
   every instance valid and canonical (`{ cardId: 'x' }` or `upgraded: false` are refused: write
-  `'x'`); duration changes, bonus fields and the reload within `rivalBounds()`; no unknown or missing
-  fields; the name a string (sanitised in the copy). `rivalBounds()` derives "what a run's events
-  could plausibly grant" from the rules and the event content: at most `floors x eventRows` event
-  visits (21), each worth the most generous single event choice (gambles at their best outcome,
-  onWin effects included). With the bundled content: Block 0 (no event grants it), Might 21, Thorns
-  42, energy 21; reload 1000..3000ms; duration change -6300..+10500ms per card.
+  `'x'`); a reload between `rivalBounds().reloadMs` (1.0s to 3.0s); no unknown or missing fields;
+  the name a string (sanitised in the copy). Then **depth** (`legality.ts`, DESIGN.md 6.1): the
+  snapshot must be something a run could have had by its floor and row.
+  - Its starting bonus, reload and duration changes must be explained *together* by event choices
+    that character could have met by then. Every event choice is expanded into what that one choice
+    grants (each gamble outcome, a fight's win effects included). A set of choices must sum exactly
+    to the bonus and the reload, its duration changes must spread over the changed cards (each
+    card's change reachable from the amounts events grant, a clamp at 0.1s included, and a copy made
+    by Twin Moulds carrying its original's change), and the events must fit the event nodes the run
+    could have entered before that floor and row (one per row of `rules.run.eventRows` on earlier
+    floors and earlier rows of its floor), within each event's character and floor restrictions,
+    and with no event met twice until every event eligible on that floor has been seen (the draw
+    rule). This search is exact over the event content; it is bounded and small.
+  - No more cards, and no more upgraded cards, than the opening draft and the nodes before could
+    supply (a reward card per fight, five shop cards and one upgrade per shop within the most gold
+    those rows could pay, a rest site's upgrade, the most an eligible event choice adds or
+    upgrades). This part is generous: each row counts as whichever node supplies most.
+  - Deliberately generous (documented in `legality.ts`): state requirements (gold, health, deck)
+    are assumed met, health-gated events never block repeats, the map's adjacency rules are
+    ignored, and events may come in any order.
+  - `depthLimits(character, floor, row)` gives each part's limit alone (event visits, cards,
+    upgraded cards, each bonus field, the shortest reload, one card's duration change), for screens
+    and reports; `depthProblem(snapshot)` the reason a shaped snapshot fails. With the bundled
+    content, floor 1 row 4 allows 2 event visits (13 cards, 2 upgraded, Might 1 or energy 1 or a
+    2.5s reload, one -0.3s or +0.5s card change); floor 3 row 8 allows 20 (40 cards; e.g. Thorns 16
+    for Orrin, energy 2, a 2.0s reload, -2.4s..+4.0s on one card, but not all of them at once).
+  - Reasons are plain sentences: `"it starts with Might 3, more than Kessa's events could grant by
+    floor 1, row 8"`, `"its starting bonus, reload and duration changes together need more events
+    than Kessa could meet by floor 1, row 4"`, `"card 2, Shield Wall, is not one of Kessa's cards or
+    a neutral card"`.
 - **Names** (`sanitizeRivalName(raw)`): plain text (show it with `textContent`, never as HTML):
-  white space collapsed, control and invisible formatting characters removed, at most 20 characters
-  (code points, so an emoji is never cut in half), `"A rival"` when nothing is left.
+  white space collapsed, control and format characters removed (bidi overrides, zero-width
+  spaces), invisible letters and marks removed (Hangul fillers, the braille blank, U+034F …), at
+  most `MAX_MARKS_PER_CHARACTER` (2) combining marks on a letter, a zero-width joiner kept only
+  between two emoji (a family emoji stays one), at most 20 characters as a reader sees them (an
+  accented letter or a whole emoji is one; never split) and `MAX_RIVAL_NAME_BYTES` (200) bytes;
+  `"A rival"` when nothing visible is left. Right-to-left and other scripts are kept.
 - **Recording**: every fight already records the player's deck, bonus and reload
   (`FightRecord`). `shareableSnapshots(run, name)` gives the run's shareable snapshots: the first
   fight of each row 4-8 on each floor, one per floor and row, legal ones only (a deck over 40
@@ -341,14 +375,19 @@ name of at most 20 characters).
   fragment or query value as it is. Card ids travel as text, so a link survives cards being added.
   `decodeRunLink(text)` never throws: `{ ok: true, name, snapshots }` (every snapshot validated,
   named with the link's sanitised name) or `{ ok: false, reason }` with a sentence for the player
-  (`"This link was made by a newer version of the game …"`, `"The link is damaged or cut short."`,
-  `"The deck 3 in the link is not legal: …"`). Input over `MAX_LINK_LENGTH` (8,000) is refused
-  before anything else is read.
-- **Collected rivals** live in the browser, separate from the save. `validateRivalList(raw)` reads a
-  stored list (keeps the legal entries, says why the rest were dropped); `mergeCollectedRivals(list,
-  decoded.snapshots)` adds new ones, de-duplicated by `rivalKey` (an existing copy wins), keeping at
-  most `MAX_COLLECTED_RIVALS` (300; the oldest go first), and reports `{ added, duplicates, invalid,
-  dropped }`.
+  (`"This link was made by a newer version of the game, so this version cannot read it."`, `"This
+  link is incomplete. Check that you copied all of it."`, `"The third deck in this link cannot be
+  used: it has 23 cards, but a run can have at most 13 by floor 1, row 4."`). Input over
+  `MAX_LINK_LENGTH` (8,000) is refused before anything else is read.
+- **Collected rivals** live in the browser, separate from the save. `validateRivalList(raw, content?,
+  cap = MAX_COLLECTED_RIVALS)` reads a stored list, oldest first, and returns `{ rivals, invalid,
+  duplicates, overCap, rejected }`: the legal, distinct rivals (the newest `cap` of them), how many
+  entries were dropped as not legal, as repeats of an earlier entry, and as older than the newest
+  `cap`, and the first reasons for the invalid ones. The cap applies wherever a collected list is
+  accepted: `planRivals` (and so `createRun`) uses only the newest 300 collected rivals.
+  `mergeCollectedRivals(list, decoded.snapshots)` adds new ones, de-duplicated by `rivalKey` (an
+  existing copy wins), keeping at most `MAX_COLLECTED_RIVALS` (300; the oldest go first), and reports
+  `{ added, duplicates, invalid, dropped }`.
 
 ```ts
 import {
@@ -485,13 +524,15 @@ run.outcome; // 'victory' | 'defeat'
 
 - Types: `RunState`, `RunPhase`, `RunAction`, `RunMap`, `MapNode`, `NodeType`, `FightNodeType`,
   `NodeTypeInfo`, `RivalSnapshot`, `RivalPools`, `RivalSlot`, `RivalSource`, `RivalFight`,
-  `RivalView`, `FightOpponent`, `RivalBounds`, `MergeResult`, `RunLinkResult`, `FightRecord`,
+  `RivalView`, `FightOpponent`, `RivalBounds`, `DepthLimits`, `DepthBudget`, `RivalListResult`, `MergeResult`, `RunLinkResult`, `FightRecord`,
   `RewardOffer`, `RunOutcome`, `RunSave`, `ShopState`, `ShopItem`, `ShopView`, `ShopItemView`,
   `EventDef`, `EventChoiceDef`, `EventEffect`, `EventRequirement`, `CardFilter`, `EventState`,
   `EventStep`, `EventLogEntry`, `EventView`, `EventChoiceView`, `CardChoiceView`, `ChoiceStatus`,
   `RunContent`, `CardDrawSpec`.
 - Save limits: `MAX_SAVE_ACTIONS`, `MAX_SAVE_LENGTH`.
-- Rivals: `defaultRivals`, `validateRivalSnapshot`, `isLegalRivalSnapshot`, `rivalBounds`,
+- Rivals: `defaultRivals`, `validateRivalSnapshot`, `rivalSnapshotProblems`, `isLegalRivalSnapshot`,
+  `rivalBounds`, `depthLimits`, `depthBudget`, `depthProblem`, `MAX_MARKS_PER_CHARACTER`,
+  `MAX_RIVAL_NAME_BYTES`,
   `rivalKey`, `sanitizeRivalName`, `shareableSnapshots`, `planRivals`, `rivalNodesOf`,
   `rivalHealthFor`, `validateRivalPool`, `loadRivalPool`, `validateRivalList`,
   `mergeCollectedRivals`, `currentRival`, `currentOpponent`, `rivalOfFight`, `fightOpponent`,

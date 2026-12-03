@@ -345,9 +345,9 @@ describe('saving a run with rivals (DESIGN.md 6.1; save version 5)', () => {
     bad((x) => slots(x).pop(), /one entry per Rival node/);
     bad((x) => slots(x).push(slots(x)[0]!), /one entry per Rival node/);
     bad((x) => (slots(x)[0]!.nodeId = 'r1l0'), /is not floor/);
-    bad((x) => (withDeck(x).snapshot!.deck = ['quick-jab', 'shield-wall', 'fester']), /not in .* pool/);
-    bad((x) => (withDeck(x).snapshot!.bonus = { block: 50 }), /bonus.block/);
-    bad((x) => (withDeck(x).snapshot!.reloadMs = 500), /reloadMs/);
+    bad((x) => (withDeck(x).snapshot!.deck = ['quick-jab', 'shield-wall', 'fester']), /is not one of .* cards or a neutral card/);
+    bad((x) => (withDeck(x).snapshot!.bonus = { block: 50 }), /Block 50/);
+    bad((x) => (withDeck(x).snapshot!.reloadMs = 500), /its reload is not between/);
     bad((x) => (withDeck(x).snapshot!.name = ' padded '), /not sanitised/);
     bad((x) => (withDeck(x).snapshot!.extra = 1), /unknown field "extra"/);
     bad((x) => (withDeck(x).source = 'stolen'), /invalid source/);

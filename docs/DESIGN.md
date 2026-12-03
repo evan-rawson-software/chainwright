@@ -652,7 +652,8 @@ adds submissions through GitHub. All numbers are *tuning*.
     choices that character could have met by then, counting each node the run could have visited
     once and each event no more often than a run can meet it;
   - it has no more cards, and no more upgraded cards, than the nodes before that point could
-    have supplied.
+    have supplied;
+  - it has no more than 6 copies of any one card.
   Nothing else about it is checked. This keeps out decks no run could have built; it does not stop
   a player sharing the strongest deck a run could build.
 - The display name is chosen by the player who shares the run. It is shown as plain text, limited

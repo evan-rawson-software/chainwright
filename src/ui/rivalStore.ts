@@ -17,8 +17,12 @@ export const RIVALS_STORAGE_KEY = 'chainwright.rivals';
 export const SHARE_NAME_STORAGE_KEY = 'chainwright.shareName';
 
 export type RivalsLoad =
-  /** `dropped`: stored entries that are not legal now (ignored, never used). `unreadable`: the stored text is not a list at all. */
-  | { ok: true; rivals: RivalSnapshot[]; dropped: number; unreadable: boolean }
+  /**
+   * `dropped`: stored entries that are not legal now (ignored, never used). `duplicates`: legal
+   * entries repeating an earlier one. `overCap`: legal entries past the cap (the oldest; only the
+   * newest MAX_COLLECTED_RIVALS are used). `unreadable`: the stored text is not a list at all.
+   */
+  | { ok: true; rivals: RivalSnapshot[]; dropped: number; duplicates: number; overCap: number; unreadable: boolean }
   | { ok: false; error: string };
 
 export type RivalsWrite<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -87,8 +91,8 @@ export function createRivalStore(
     const text = readText(s);
     if (text === undefined) return { ok: false, error: BLOCKED };
     const { list, unreadable } = parse(text);
-    const checked = validateRivalList(list, content);
-    return { ok: true, rivals: checked.rivals, dropped: list.length - checked.rivals.length, unreadable };
+    const checked = validateRivalList(list, content, cap);
+    return { ok: true, rivals: checked.rivals, dropped: checked.invalid, duplicates: checked.duplicates, overCap: checked.overCap, unreadable };
   };
 
   /** Read the stored list, change it, write it back: one synchronous step. */

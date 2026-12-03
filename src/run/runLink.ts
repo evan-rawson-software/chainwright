@@ -19,7 +19,7 @@
 
 import { defaultContent, instanceKey, type CharacterId, type Content, type DeckEntry } from '../sim';
 import { RunError } from './errors';
-import { RIVAL_CHARACTERS, sanitizeRivalName, shareableSnapshots, validateRivalSnapshot } from './rivals';
+import { MAX_RIVAL_NAME_BYTES, RIVAL_CHARACTERS, rivalSnapshotProblems, sanitizeRivalName, shareableSnapshots, validateRivalSnapshot } from './rivals';
 import type { RivalSnapshot, RunState } from './types';
 
 /** The link format's version (the digits after "cw"). */
@@ -29,8 +29,8 @@ export const RUN_LINK_PREFIX = 'cw';
 export const MAX_LINK_LENGTH = 8000;
 /** The most snapshots one link carries (a run shares at most one per floor and row: 4 floors x 5 rows). */
 export const MAX_LINK_SNAPSHOTS = 20;
-/** The longest name stored in a link, in UTF-8 bytes (20 characters of up to 4 bytes each). */
-export const MAX_LINK_NAME_BYTES = 80;
+/** The longest name stored in a link, in UTF-8 bytes (a sanitised name's limit, MAX_RIVAL_NAME_BYTES). */
+export const MAX_LINK_NAME_BYTES = MAX_RIVAL_NAME_BYTES;
 const MAX_KEY_BYTES = 64;
 const MAX_DICT = 255;
 const BONUS_ORDER = ['block', 'might', 'thorns', 'energy'] as const;
@@ -131,7 +131,7 @@ class Reader {
   constructor(private readonly bytes: readonly number[]) {}
   u8(): number {
     const b = this.bytes[this.i];
-    if (b === undefined) throw new Refused('The link is cut short.');
+    if (b === undefined) throw new Refused(CUT);
     this.i++;
     return b;
   }
@@ -142,14 +142,14 @@ class Reader {
       const b = this.u8();
       v += (b & 127) * 128 ** k;
       if (b < 128) {
-        if (k > 0 && b === 0) throw new Refused('The link is damaged.');
+        if (k > 0 && b === 0) throw new Refused(DAMAGED);
         return v;
       }
     }
-    throw new Refused('The link is damaged.');
+    throw new Refused(DAMAGED);
   }
   take(n: number): number[] {
-    if (this.i + n > this.bytes.length) throw new Refused('The link is cut short.');
+    if (this.i + n > this.bytes.length) throw new Refused(CUT);
     const out = this.bytes.slice(this.i, this.i + n);
     this.i += n;
     return out;
@@ -160,6 +160,10 @@ class Reader {
 }
 
 class Refused extends Error {}
+
+const CUT = 'This link is incomplete. Check that you copied all of it.';
+const DAMAGED = 'This link is damaged. Check that you copied it exactly.';
+const DAMAGED_OR_CUT = 'This link is damaged or incomplete. Check that you copied all of it, exactly.';
 
 // ---------------------------------------------------------------------------
 // Encoding
@@ -248,7 +252,9 @@ function entryOfKey(key: string): DeckEntry | null {
   return e;
 }
 
-const ORDINAL = (n: number): string => `deck ${n}`;
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+/** "the first deck", "the 21st deck" (never needed: a link carries at most 20). */
+const ORDINAL = (n: number): string => `${ORDINALS[n - 1] ?? `number ${n}`} deck`;
 
 /**
  * Read a run link payload (the text after "#" or in a query value; surrounding white space is
@@ -259,9 +265,9 @@ const ORDINAL = (n: number): string => `deck ${n}`;
 export function decodeRunLink(payload: unknown, content: Content = defaultContent): RunLinkResult {
   try {
     if (typeof payload !== 'string') return { ok: false, reason: 'This is not a run link.' };
-    if (payload.length > MAX_LINK_LENGTH + 64) return { ok: false, reason: 'This link is too long to be a run link.' };
+    if (payload.length > MAX_LINK_LENGTH + 64) return { ok: false, reason: 'This link is too long to be a Chainwright run link.' };
     const text = payload.trim();
-    if (text.length > MAX_LINK_LENGTH) return { ok: false, reason: 'This link is too long to be a run link.' };
+    if (text.length > MAX_LINK_LENGTH) return { ok: false, reason: 'This link is too long to be a Chainwright run link.' };
     const m = /^cw([0-9]{1,6})\.([A-Za-z0-9_-]*)$/.exec(text);
     if (!m) return { ok: false, reason: 'This is not a Chainwright run link.' };
     const version = Number(m[1]);
@@ -270,80 +276,80 @@ export function decodeRunLink(payload: unknown, content: Content = defaultConten
         ok: false,
         reason:
           version > RUN_LINK_VERSION
-            ? `This link was made by a newer version of the game (link version ${version}; this game reads version ${RUN_LINK_VERSION}).`
-            : `This link is version ${version}; this game reads version ${RUN_LINK_VERSION}.`,
+            ? 'This link was made by a newer version of the game, so this version cannot read it.'
+            : 'This link was made by an older version of the game that this version no longer reads.',
       };
     }
     const bytes = fromBase64Url(m[2]!);
-    if (!bytes || bytes.length < 5) return { ok: false, reason: 'The link is damaged or cut short.' };
+    if (!bytes || bytes.length < 5) return { ok: false, reason: DAMAGED_OR_CUT };
     const body = bytes.slice(0, -4);
     const tail = bytes.slice(-4);
     const h = fnv1a(body);
     if (tail[0] !== ((h >>> 24) & 255) || tail[1] !== ((h >>> 16) & 255) || tail[2] !== ((h >>> 8) & 255) || tail[3] !== (h & 255)) {
-      return { ok: false, reason: 'The link is damaged or cut short.' };
+      return { ok: false, reason: DAMAGED_OR_CUT };
     }
 
     const r = new Reader(body);
     const nameLen = r.u8();
-    if (nameLen > MAX_LINK_NAME_BYTES) throw new Refused('The name in the link is too long.');
+    if (nameLen > MAX_LINK_NAME_BYTES) throw new Refused('The name in this link is too long.');
     const rawName = utf8Decode(r.take(nameLen));
-    if (rawName === null) throw new Refused('The name in the link is damaged.');
+    if (rawName === null) throw new Refused('The name in this link is damaged. Check that you copied the link exactly.');
     const name = sanitizeRivalName(rawName);
 
     const dictSize = r.u8();
-    if (dictSize === 0) throw new Refused('The link carries no cards.');
+    if (dictSize === 0) throw new Refused('This link does not carry any decks.');
     const dict: DeckEntry[] = [];
     for (let i = 0; i < dictSize; i++) {
       const len = r.u8();
-      if (len === 0 || len > MAX_KEY_BYTES) throw new Refused('The link is damaged.');
+      if (len === 0 || len > MAX_KEY_BYTES) throw new Refused(DAMAGED);
       const key = r
         .take(len)
         .map((b) => String.fromCharCode(b))
         .join('');
       const entry = entryOfKey(key);
-      if (entry === null) throw new Refused('The link is damaged.');
+      if (entry === null) throw new Refused(DAMAGED);
       const card = typeof entry === 'string' ? entry : entry.cardId;
-      if (!content.cardById.has(card)) throw new Refused(`The link has a card this game does not know ("${card}").`);
+      if (!content.cardById.has(card)) throw new Refused(`This link has a card this version of the game does not know (${card}). It may come from a newer version.`);
       dict.push(entry);
     }
 
     const count = r.u8();
-    if (count === 0) throw new Refused('The link carries no decks.');
-    if (count > MAX_LINK_SNAPSHOTS) throw new Refused(`The link carries ${count} decks; at most ${MAX_LINK_SNAPSHOTS} are allowed.`);
+    if (count === 0) throw new Refused('This link does not carry any decks.');
+    if (count > MAX_LINK_SNAPSHOTS) throw new Refused(`This link carries ${count} decks, but a link can carry at most ${MAX_LINK_SNAPSHOTS}.`);
     const snapshots: RivalSnapshot[] = [];
     const at = new Set<string>();
     for (let n = 1; n <= count; n++) {
       const ch = r.u8();
       const characterId: CharacterId | undefined = RIVAL_CHARACTERS[ch];
-      if (characterId === undefined) throw new Refused(`The ${ORDINAL(n)} in the link has an unknown character.`);
+      if (characterId === undefined) throw new Refused(`The ${ORDINAL(n)} in this link belongs to a character this game does not have.`);
       const floor = r.u8();
       const row = r.u8();
       const reloadMs = r.u8() * RELOAD_UNIT;
       const mask = r.u8();
-      if (mask > 15) throw new Refused('The link is damaged.');
+      if (mask > 15) throw new Refused(DAMAGED);
       const bonus: Record<string, number> = {};
       BONUS_ORDER.forEach((k, bit) => {
         if (mask & (1 << bit)) bonus[k] = r.varint();
       });
-      for (const k of BONUS_ORDER) if (bonus[k] === 0) throw new Refused('The link is damaged.');
+      for (const k of BONUS_ORDER) if (bonus[k] === 0) throw new Refused(DAMAGED);
       const size = r.u8();
       const deck: DeckEntry[] = [];
       for (let i = 0; i < size; i++) {
         const e = dict[r.u8()];
-        if (e === undefined) throw new Refused('The link is damaged.');
+        if (e === undefined) throw new Refused(DAMAGED);
         deck.push(typeof e === 'string' ? e : { ...e });
       }
-      const v = validateRivalSnapshot({ characterId, floor, row, deck, bonus, reloadMs, name }, content, ORDINAL(n));
-      if (!v.ok) throw new Refused(`The ${ORDINAL(n)} in the link is not legal: ${v.errors[0]!.replace(/^deck \d+\.?/, '').replace(/^:\s*/, '')}`);
+      const v = rivalSnapshotProblems({ characterId, floor, row, deck, bonus, reloadMs, name }, content);
+      if (!v.value) throw new Refused(`The ${ORDINAL(n)} in this link cannot be used: ${v.problems[0]!}.`);
       const where = `${v.value.floor}:${v.value.row}`;
-      if (at.has(where)) throw new Refused(`The link carries two decks for floor ${v.value.floor}, row ${v.value.row}.`);
+      if (at.has(where)) throw new Refused(`This link carries two decks from the same point of a run (floor ${v.value.floor}, row ${v.value.row}), which no run can share.`);
       at.add(where);
       snapshots.push(v.value);
     }
-    if (!r.done) throw new Refused('The link is damaged.');
+    if (!r.done) throw new Refused(DAMAGED);
     return { ok: true, name, snapshots };
   } catch (e) {
     if (e instanceof Refused) return { ok: false, reason: e.message };
-    return { ok: false, reason: 'The link could not be read.' };
+    return { ok: false, reason: 'This link could not be read.' };
   }
 }

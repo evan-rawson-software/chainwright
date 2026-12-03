@@ -63,8 +63,11 @@ export {
   type FightOpponent,
   type RivalView,
 } from './fights';
+export { depthBudget, depthLimits, depthProblem, type DepthBudget, type DepthLimits } from './legality';
 export {
   MAX_COLLECTED_RIVALS,
+  MAX_MARKS_PER_CHARACTER,
+  MAX_RIVAL_NAME_BYTES,
   MAX_RAW_RIVAL_NAME_LENGTH,
   MAX_RIVAL_NAME_LENGTH,
   RIVAL_CHARACTERS,
@@ -78,6 +81,7 @@ export {
   rivalHealthFor,
   rivalKey,
   rivalNodesOf,
+  rivalSnapshotProblems,
   sanitizeRivalName,
   shareableSnapshots,
   validateRivalList,
@@ -85,6 +89,7 @@ export {
   validateRivalSnapshot,
   type MergeResult,
   type RivalBounds,
+  type RivalListResult,
 } from './rivals';
 export {
   MAX_LINK_LENGTH,

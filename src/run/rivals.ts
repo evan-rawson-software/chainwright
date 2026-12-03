@@ -8,7 +8,6 @@ import {
   createRng,
   defaultContent,
   instanceCardId,
-  instanceDurationDeltaMs,
   instanceErrors,
   instanceKey,
   nextInt,
@@ -22,276 +21,305 @@ import {
   type ValidationResult,
 } from '../sim';
 import { RunError } from './errors';
-import { eventsOf } from './events';
+import { depthProblem, maxReloadRise } from './legality';
 import { generateMap } from './map';
 import { nodeKey, RUN_STREAM } from './streams';
-import type { EventEffect, MapNode, RivalPools, RivalSlot, RivalSnapshot, RivalSource, RunState } from './types';
+import type { MapNode, RivalPools, RivalSlot, RivalSnapshot, RivalSource, RunState } from './types';
 
 // ---------------------------------------------------------------------------
 // Display names
 // ---------------------------------------------------------------------------
 
-/** The longest display name shown, in characters (Unicode code points). */
+/** The longest display name shown, in characters as a reader sees them (a letter with its accents, a whole emoji). */
 export const MAX_RIVAL_NAME_LENGTH = 20;
-/** The name shown when none is given (or nothing is left after sanitising). */
+/** The name shown when none is given (or nothing visible is left after sanitising). */
 export const RIVAL_NAME_FALLBACK = 'A rival';
-/** Raw names longer than this (UTF-16 units) are refused outright, before sanitising. */
+/** Raw names longer than this (UTF-16 units) are refused outright by validateRivalSnapshot. */
 export const MAX_RAW_RIVAL_NAME_LENGTH = 200;
+/** A sanitised name is at most this many bytes of UTF-8 (whole characters are dropped from the end to fit). */
+export const MAX_RIVAL_NAME_BYTES = 200;
+/** Combining marks kept on one character (accents); more are dropped, so marks cannot pile up. */
+export const MAX_MARKS_PER_CHARACTER = 2;
+/** Emoji joined into one by zero-width joiners, at most (a family of four is 4). */
+const MAX_JOINED = 7;
 
-// Control characters (Cc), invisible format characters (Cf: bidi overrides, zero-width joiners,
-// BOM …), lone surrogates (Cs), private-use and unassigned code points are removed; line and
-// paragraph separators count as spaces.
-const STRIP_RE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu;
-const SPACE_RE = /[\s\p{Zl}\p{Zp}]+/gu;
+const SPACE_RE = /[\s\p{Zl}\p{Zp}]/u;
+// Control, surrogate, private-use and unassigned code points.
+const DROP_RE = /[\p{Cc}\p{Cs}\p{Co}\p{Cn}]/u;
+// Format characters (bidi controls, zero-width spaces, soft hyphens, tags …); the zero-width joiner is handled apart.
+const FORMAT_RE = /\p{Cf}/u;
+// Letters and marks that draw nothing: Hangul fillers, the braille blank, the combining grapheme
+// joiner, invisible Khmer vowels, Mongolian variation selectors, the supplementary variation selectors.
+const INVISIBLE_RE = /[ᅟᅠㅤﾠ⠀͏឴឵᠋-᠏\u{E0100}-\u{E01EF}]/u;
+const MARK_RE = /\p{M}/u;
+const VS_RE = /[︎️]/u;
+const PICTO_RE = /\p{Extended_Pictographic}/u;
+const SKIN_RE = /[\u{1F3FB}-\u{1F3FF}]/u;
+const RI_RE = /[\u{1F1E6}-\u{1F1FF}]/u;
+const HANGUL_LEAD_RE = /[ᄀ-ᅞꥠ-ꥼ가-힣]/u;
+const HANGUL_TAIL_RE = /[ᅡ-ᇿힰ-ퟻ]/u;
+const ZWJ = '‍';
+
+interface Cluster {
+  text: string;
+  space: boolean;
+  marks: number;
+  vs: boolean;
+  skin: boolean;
+  /** The last thing in it is an emoji (a zero-width joiner may follow it). */
+  joinable: boolean;
+  joins: number;
+  ri: number;
+  hangul: boolean;
+}
+
+const utf8Length = (text: string): number => {
+  let n = 0;
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!;
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  }
+  return n;
+};
 
 /**
- * A display name as plain text (DESIGN.md 6.1): control and invisible formatting characters
- * removed, runs of white space collapsed to one space, trimmed, at most MAX_RIVAL_NAME_LENGTH
- * characters; "A rival" when nothing is left or the input is not a string. Never throws.
+ * A display name as plain text (DESIGN.md 6.1). White space (line breaks included) becomes single
+ * spaces, trimmed. Removed: control and format characters (bidi overrides, zero-width spaces …),
+ * letters and marks that draw nothing (Hangul fillers, the braille blank, U+034F …), combining marks
+ * with nothing to sit on, and marks past MAX_MARKS_PER_CHARACTER on one character. A zero-width
+ * joiner is kept only between two emoji (so a family emoji stays one emoji). At most
+ * MAX_RIVAL_NAME_LENGTH characters as a reader sees them (never half of one) and
+ * MAX_RIVAL_NAME_BYTES bytes. "A rival" when nothing visible is left or the input is not text.
+ * Never throws. Right-to-left and other scripts are kept as they are.
  */
 export function sanitizeRivalName(raw: unknown): string {
   if (typeof raw !== 'string') return RIVAL_NAME_FALLBACK;
-  // White space (tabs and line breaks included) becomes a space first; then the rest is stripped.
-  const text = raw
-    .slice(0, MAX_RAW_RIVAL_NAME_LENGTH * 2)
-    .replace(SPACE_RE, ' ')
-    .replace(STRIP_RE, '')
-    .replace(SPACE_RE, ' ')
-    .trim();
-  const cut = Array.from(text).slice(0, MAX_RIVAL_NAME_LENGTH).join('').trim();
-  return cut.length > 0 ? cut : RIVAL_NAME_FALLBACK;
+  const cps = Array.from(raw.slice(0, MAX_RAW_RIVAL_NAME_LENGTH * 4));
+  const out: Cluster[] = [];
+  const fresh = (text: string, extra: Partial<Cluster> = {}): Cluster => ({
+    text,
+    space: false,
+    marks: 0,
+    vs: false,
+    skin: false,
+    joinable: PICTO_RE.test(text),
+    joins: 0,
+    ri: RI_RE.test(text) ? 1 : 0,
+    hangul: HANGUL_LEAD_RE.test(text),
+    ...extra,
+  });
+  for (let i = 0; i < cps.length; i++) {
+    const ch = cps[i]!;
+    const cur = out[out.length - 1];
+    const live = cur && !cur.space ? cur : null;
+    if (SPACE_RE.test(ch)) {
+      if (cur && !cur.space) out.push(fresh(' ', { space: true, joinable: false }));
+      continue;
+    }
+    if (DROP_RE.test(ch) || INVISIBLE_RE.test(ch)) continue;
+    if (ch === ZWJ) {
+      const next = cps[i + 1];
+      if (live && live.joinable && live.joins < MAX_JOINED - 1 && next !== undefined && PICTO_RE.test(next)) {
+        live.text += ZWJ + next;
+        live.joins++;
+        live.vs = false;
+        live.skin = false;
+        live.joinable = true;
+        i++;
+      }
+      continue;
+    }
+    if (FORMAT_RE.test(ch)) continue;
+    if (VS_RE.test(ch)) {
+      if (live && !live.vs) {
+        live.text += ch;
+        live.vs = true;
+      }
+      continue;
+    }
+    if (SKIN_RE.test(ch) && live && live.joinable && !live.skin) {
+      live.text += ch;
+      live.skin = true;
+      continue;
+    }
+    if (MARK_RE.test(ch)) {
+      if (live && live.marks < MAX_MARKS_PER_CHARACTER) {
+        live.text += ch;
+        live.marks++;
+      }
+      continue;
+    }
+    if (HANGUL_TAIL_RE.test(ch)) {
+      if (live && live.hangul) live.text += ch;
+      continue;
+    }
+    if (RI_RE.test(ch) && live && live.ri === 1) {
+      live.text += ch;
+      live.ri = 2;
+      continue;
+    }
+    out.push(fresh(ch));
+  }
+  const kept: Cluster[] = [];
+  let bytes = 0;
+  for (const c of out) {
+    if (kept.length >= MAX_RIVAL_NAME_LENGTH) break;
+    const n = utf8Length(c.text);
+    if (bytes + n > MAX_RIVAL_NAME_BYTES) break;
+    kept.push(c);
+    bytes += n;
+  }
+  while (kept.length && kept[kept.length - 1]!.space) kept.pop();
+  if (!kept.some((c) => !c.space)) return RIVAL_NAME_FALLBACK;
+  return kept.map((c) => c.text).join('');
 }
 
 // ---------------------------------------------------------------------------
-// Legality bounds
+// Legality (DESIGN.md 6.1); the depth check lives in legality.ts
 // ---------------------------------------------------------------------------
 
 const BONUS_KEYS = ['block', 'might', 'thorns', 'energy'] as const;
-type BonusKey = (typeof BONUS_KEYS)[number];
+const BONUS_WORD = { block: 'Block', might: 'Might', thorns: 'Thorns', energy: 'extra energy' } as const;
 export const RIVAL_CHARACTERS: readonly CharacterId[] = ['kessa', 'orrin', 'nettle'];
 
 /**
- * What a legal snapshot may hold (DESIGN.md 6.1, "within what a run's events could plausibly
- * grant"), derived from the rules and the event content by rivalBounds:
- *
- * - maxEventVisits: the most event nodes one run can enter: one per row of rules.run.eventRows on
- *   each floor (a path enters one node per row). Events can repeat once all have been seen, so
- *   every visit may be the most generous event.
- * - bonus[k]: maxEventVisits times the most one event choice can add to that starting bonus field
- *   (the best outcome of each gamble, onWin effects included), capped at rules.statCap. A field
- *   no event grants must be absent (0).
- * - reloadMs: from rules.reloadMs, down by maxEventVisits times the largest reload cut one choice
- *   makes (never below rules.minReloadMs), up by maxEventVisits times the largest increase.
- * - durationDeltaMs: maxEventVisits times the largest total cut, and the largest total increase,
- *   one choice's changeDuration effects make; the stored change is also in canonical form (never
- *   more than is in effect, DESIGN.md 2.10).
- * - deckSize, floors and rows: rules.run.rivals.deckSize, rules.run.floors and rules.run.rivals.rows.
+ * The limits that do not depend on depth: floors 1..rules.run.floors, rows in
+ * rules.run.rivals.rows, rules.run.rivals.deckSize cards, a reload from rules.minReloadMs to
+ * rules.reloadMs. Everything else is checked against the snapshot's own floor and row (depthLimits
+ * gives each part's limit there).
  */
 export interface RivalBounds {
   floors: number;
   rows: RowRange;
   deckSize: IntRange;
-  maxEventVisits: number;
-  bonus: Record<BonusKey, number>;
   reloadMs: { min: number; max: number };
-  durationDeltaMs: { min: number; max: number };
 }
 
-interface Gains {
-  bonus: Record<BonusKey, number>;
-  reloadCut: number;
-  reloadRise: number;
-  durationCut: number;
-  durationRise: number;
-}
-
-const zeroGains = (): Gains => ({ bonus: { block: 0, might: 0, thorns: 0, energy: 0 }, reloadCut: 0, reloadRise: 0, durationCut: 0, durationRise: 0 });
-
-function maxGains(a: Gains, b: Gains): Gains {
-  const bonus = { ...a.bonus };
-  for (const k of BONUS_KEYS) bonus[k] = Math.max(a.bonus[k], b.bonus[k]);
-  return {
-    bonus,
-    reloadCut: Math.max(a.reloadCut, b.reloadCut),
-    reloadRise: Math.max(a.reloadRise, b.reloadRise),
-    durationCut: Math.max(a.durationCut, b.durationCut),
-    durationRise: Math.max(a.durationRise, b.durationRise),
-  };
-}
-
-/** The most one list of effects can grant (sums along the list; the best branch of each gamble). */
-function effectGains(effects: readonly EventEffect[]): Gains {
-  const g = zeroGains();
-  const add = (x: Gains): void => {
-    for (const k of BONUS_KEYS) g.bonus[k] += x.bonus[k];
-    g.reloadCut += x.reloadCut;
-    g.reloadRise += x.reloadRise;
-    g.durationCut += x.durationCut;
-    g.durationRise += x.durationRise;
-  };
-  for (const e of effects) {
-    switch (e.op) {
-      case 'startingBonus':
-        for (const k of BONUS_KEYS) g.bonus[k] += e[k] ?? 0;
-        break;
-      case 'changeReload':
-        if (e.amountMs < 0) g.reloadCut += -e.amountMs;
-        else g.reloadRise += e.amountMs;
-        break;
-      case 'changeDuration':
-        if (e.amountMs < 0) g.durationCut += -e.amountMs;
-        else g.durationRise += e.amountMs;
-        break;
-      case 'chance':
-        add(e.outcomes.map((o) => effectGains(o.effects)).reduce(maxGains, zeroGains()));
-        break;
-      case 'fight':
-        add(effectGains(e.onWin ?? []));
-        break;
-      default:
-        break;
-    }
-  }
-  return g;
-}
-
-const boundsCache = new WeakMap<Content, RivalBounds>();
-
-/** The legality bounds for snapshots under this content (see RivalBounds). Cached per content. */
+/** The depth-independent limits (see RivalBounds). */
 export function rivalBounds(content: Content = defaultContent): RivalBounds {
-  const hit = boundsCache.get(content);
-  if (hit) return hit;
-  const rules = content.rules;
-  const r = rules.run;
-  const visits = r.floors * (r.eventRows.to - r.eventRows.from + 1);
-  let per = zeroGains();
-  for (const ev of eventsOf(content)) for (const c of ev.choices) per = maxGains(per, effectGains(c.effects));
-  const bonus = { block: 0, might: 0, thorns: 0, energy: 0 };
-  for (const k of BONUS_KEYS) bonus[k] = Math.min(rules.statCap, visits * per.bonus[k]);
-  const b: RivalBounds = {
-    floors: r.floors,
-    rows: { ...r.rivals.rows },
-    deckSize: { ...r.rivals.deckSize },
-    maxEventVisits: visits,
-    bonus,
-    reloadMs: { min: Math.max(rules.minReloadMs, rules.reloadMs - visits * per.reloadCut), max: rules.reloadMs + visits * per.reloadRise },
-    durationDeltaMs: { min: -visits * per.durationCut, max: visits * per.durationRise },
+  const r = content.rules;
+  const rise = maxReloadRise(content);
+  const visits = r.run.floors * (r.run.eventRows.to - r.run.eventRows.from + 1);
+  return {
+    floors: r.run.floors,
+    rows: { ...r.run.rivals.rows },
+    deckSize: { ...r.run.rivals.deckSize },
+    // An event that lengthens the reload (none in the bundled content) lifts the top; the depth check limits it.
+    reloadMs: { min: r.minReloadMs, max: r.reloadMs + visits * rise },
   };
-  boundsCache.set(content, b);
-  return b;
 }
-
-// ---------------------------------------------------------------------------
-// Validation
-// ---------------------------------------------------------------------------
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 const SNAPSHOT_KEYS = ['characterId', 'floor', 'row', 'deck', 'bonus', 'reloadMs', 'name'];
 
+const seconds = (ms: number): string => `${Math.floor(ms / 1000)}.${Math.floor((ms % 1000) / 100)}s`;
+
 /**
- * A snapshot checked against the legality rule of DESIGN.md 6.1 and the bounds of rivalBounds.
- * Never throws and never trusts its input: it rejects unknown or missing fields, an unknown
- * character, a floor or row outside the rules, a deck outside 1..40 cards (rules.run.rivals.deckSize),
- * unknown cards, cards outside the character's pool and the neutral pool, malformed or
- * non-canonical instances, duration changes, bonuses or a reload out of bounds, and a name that is
- * not a string (or is longer than MAX_RAW_RIVAL_NAME_LENGTH). On success `value` is a fresh plain
- * object (canonical deck entries, sanitised name), safe to store.
+ * Every reason a value is not a legal snapshot, each a plain sentence about "it" (for a player:
+ * "card 3, Parry, is not one of Orrin's cards or a neutral card"), or the snapshot as a fresh plain
+ * object. Shape first (fields, types, cards, pools, canonical instances), then, when the shape is
+ * right, whether a run could have had it by its floor and row (legality.ts).
  */
-export function validateRivalSnapshot(raw: unknown, content: Content = defaultContent, path = 'rival'): ValidationResult<RivalSnapshot> {
-  if (!isRec(raw)) return { ok: false, errors: [`${path}: expected an object`] };
-  const errors: string[] = [];
+export function rivalSnapshotProblems(raw: unknown, content: Content = defaultContent): { problems: string[]; value: RivalSnapshot | null } {
+  if (!isRec(raw)) return { problems: ['it is not a recorded deck'], value: null };
+  const problems: string[] = [];
   const b = rivalBounds(content);
-  for (const k of Object.keys(raw)) if (!SNAPSHOT_KEYS.includes(k)) errors.push(`${path}: unknown field "${k}"`);
-  for (const k of SNAPSHOT_KEYS) if (!Object.hasOwn(raw, k)) errors.push(`${path}.${k}: required`);
-  if (errors.length) return { ok: false, errors };
+  for (const k of Object.keys(raw)) if (!SNAPSHOT_KEYS.includes(k)) problems.push(`it has an unknown field "${k.slice(0, 40)}"`);
+  for (const k of SNAPSHOT_KEYS) if (!Object.hasOwn(raw, k)) problems.push(`it has no ${k === 'characterId' ? 'character' : k === 'reloadMs' ? 'reload' : k}`);
+  if (problems.length) return { problems, value: null };
 
   const characterId = raw.characterId;
   const charOk = typeof characterId === 'string' && RIVAL_CHARACTERS.includes(characterId as CharacterId) && content.characterById.has(characterId);
-  if (!charOk) errors.push(`${path}.characterId: unknown character`);
-  if (!isInt(raw.floor) || raw.floor < 1 || raw.floor > b.floors) errors.push(`${path}.floor: must be an integer 1..${b.floors}`);
-  if (!isInt(raw.row) || raw.row < b.rows.from || raw.row > b.rows.to) errors.push(`${path}.row: must be an integer ${b.rows.from}..${b.rows.to}`);
+  const who = charOk ? content.characterById.get(characterId)!.name : '';
+  if (!charOk) problems.push(`its character is not one of ${RIVAL_CHARACTERS.map((c) => content.characterById.get(c)?.name ?? c).join(', ')}`);
+  if (!isInt(raw.floor) || raw.floor < 1 || raw.floor > b.floors) problems.push(`its floor is not a floor from 1 to ${b.floors}`);
+  if (!isInt(raw.row) || raw.row < b.rows.from || raw.row > b.rows.to) problems.push(`its row is not a row from ${b.rows.from} to ${b.rows.to}`);
 
-  // Reload.
   const step = content.rules.durationStepMs;
   const reload = raw.reloadMs;
   if (!isInt(reload) || reload < b.reloadMs.min || reload > b.reloadMs.max) {
-    errors.push(`${path}.reloadMs: must be an integer ${b.reloadMs.min}..${b.reloadMs.max}`);
+    problems.push(`its reload is not between ${seconds(b.reloadMs.min)} and ${seconds(b.reloadMs.max)}`);
   } else if ((reload - content.rules.reloadMs) % step !== 0 && reload !== content.rules.minReloadMs) {
-    errors.push(`${path}.reloadMs: must be a whole number of ${step}ms steps`);
+    problems.push(`its reload is not a whole number of ${step}ms steps`);
   }
 
-  // Bonus: only positive fields, each within bounds.
   const bonus: StartingBonus = {};
-  if (!isRec(raw.bonus)) errors.push(`${path}.bonus: expected an object`);
+  if (!isRec(raw.bonus)) problems.push('its starting bonus cannot be read');
   else {
     for (const k of Object.keys(raw.bonus)) {
-      if (!(BONUS_KEYS as readonly string[]).includes(k)) errors.push(`${path}.bonus: unknown field "${k}"`);
+      if (!(BONUS_KEYS as readonly string[]).includes(k)) problems.push(`its starting bonus has an unknown kind "${k.slice(0, 40)}"`);
     }
     for (const k of BONUS_KEYS) {
       if (!Object.hasOwn(raw.bonus, k)) continue;
       const v = raw.bonus[k];
-      if (!isInt(v) || v < 1) errors.push(`${path}.bonus.${k}: must be a positive integer (leave it out for none)`);
-      else if (v > b.bonus[k]) errors.push(`${path}.bonus.${k}: ${v} is more than a run's events can grant (${b.bonus[k]})`);
+      if (!isInt(v) || v < 1 || v > content.rules.statCap) problems.push(`its starting ${BONUS_WORD[k]} is not a whole number above 0`);
       else bonus[k] = v;
     }
   }
 
-  // Name.
-  if (typeof raw.name !== 'string') errors.push(`${path}.name: must be text`);
-  else if (raw.name.length > MAX_RAW_RIVAL_NAME_LENGTH) errors.push(`${path}.name: too long`);
+  if (typeof raw.name !== 'string') problems.push('its name is not text');
+  else if (raw.name.length > MAX_RAW_RIVAL_NAME_LENGTH) problems.push('its name is far too long');
 
-  // Deck.
   const deck: DeckEntry[] = [];
-  if (!Array.isArray(raw.deck)) errors.push(`${path}.deck: expected a list of cards`);
+  if (!Array.isArray(raw.deck)) problems.push('its deck is not a list of cards');
   else if (raw.deck.length < b.deckSize.min || raw.deck.length > b.deckSize.max) {
-    errors.push(`${path}.deck: must hold ${b.deckSize.min} to ${b.deckSize.max} cards (it holds ${raw.deck.length})`);
+    problems.push(`its deck has ${raw.deck.length} card${raw.deck.length === 1 ? '' : 's'}; a deck must have ${b.deckSize.min} to ${b.deckSize.max}`);
   } else {
     raw.deck.forEach((e: unknown, i) => {
-      const p = `${path}.deck[${i}]`;
-      const errs = instanceErrors(e, p, content);
-      if (errs.length) {
-        errors.push(...errs);
+      const n = `card ${i + 1}`;
+      if (instanceErrors(e, n, content).length) {
+        const id = typeof e === 'string' ? e : isRec(e) && typeof e.cardId === 'string' ? e.cardId : null;
+        problems.push(id !== null && !content.cardById.has(id) ? `${n} is not a card this game knows ("${id.slice(0, 40)}")` : `${n} is not written correctly`);
         return;
       }
       const entry = e as DeckEntry;
-      if (typeof entry !== 'string' && entry.upgraded === false) {
-        errors.push(`${p}: write a card that is not upgraded without "upgraded"`);
-        return;
-      }
       const card = content.cardById.get(instanceCardId(entry))!;
       if (charOk && card.owner !== characterId && card.owner !== 'neutral') {
-        errors.push(`${p}: "${card.id}" is not in ${content.characterById.get(characterId)!.name}'s pool or the neutral pool`);
-        return;
-      }
-      const d = instanceDurationDeltaMs(entry);
-      if (d < b.durationDeltaMs.min || d > b.durationDeltaMs.max) {
-        errors.push(`${p}: a duration change of ${d}ms is more than a run's events can make (${b.durationDeltaMs.min}..${b.durationDeltaMs.max}ms)`);
+        problems.push(`${n}, ${card.name}, is not one of ${who}'s cards or a neutral card`);
         return;
       }
       const norm = normalizeInstance(entry, content);
-      if (instanceKey(norm) !== instanceKey(entry) || (typeof norm === 'string') !== (typeof entry === 'string')) {
-        errors.push(`${p}: not in canonical form (expected ${JSON.stringify(norm)})`);
+      const nonCanonical =
+        (typeof entry !== 'string' && entry.upgraded === false) ||
+        instanceKey(norm) !== instanceKey(entry) ||
+        (typeof norm === 'string') !== (typeof entry === 'string');
+      if (nonCanonical) {
+        problems.push(`${n}, ${card.name}, is not written in its standard form`);
         return;
       }
       deck.push(norm);
     });
   }
-
-  if (errors.length) return { ok: false, errors };
-  return {
-    ok: true,
-    value: {
-      characterId: characterId as CharacterId,
-      floor: raw.floor as number,
-      row: raw.row as number,
-      deck,
-      bonus,
-      reloadMs: reload as number,
-      name: sanitizeRivalName(raw.name),
-    },
+  if (problems.length) return { problems, value: null };
+  const value: RivalSnapshot = {
+    characterId: characterId as CharacterId,
+    floor: raw.floor as number,
+    row: raw.row as number,
+    deck,
+    bonus,
+    reloadMs: reload as number,
+    name: sanitizeRivalName(raw.name),
   };
+  const depth = depthProblem(value, content);
+  return depth ? { problems: [depth], value: null } : { problems: [], value };
+}
+
+/**
+ * A snapshot checked against the legality rule of DESIGN.md 6.1. Never throws and never trusts its
+ * input: it rejects unknown or missing fields, an unknown character, a floor or row outside the
+ * rules, a deck outside 1..40 cards (rules.run.rivals.deckSize), unknown cards, cards outside the
+ * character's pool and the neutral pool, malformed or non-canonical instances, a name that is not a
+ * string (or is longer than MAX_RAW_RIVAL_NAME_LENGTH), and anything a run could not have had by the
+ * snapshot's floor and row (legality.ts: bonuses, reload and duration changes explained together
+ * by events that character could have met; no more cards or upgraded cards than the nodes before
+ * could supply). Errors are "<path>: <plain sentence>". On success `value` is a fresh plain object
+ * (canonical deck entries, sanitised name), safe to store.
+ */
+export function validateRivalSnapshot(raw: unknown, content: Content = defaultContent, path = 'rival'): ValidationResult<RivalSnapshot> {
+  const r = rivalSnapshotProblems(raw, content);
+  return r.value ? { ok: true, value: r.value } : { ok: false, errors: r.problems.map((p) => `${path}: ${p}`) };
 }
 
 /** Whether a value is a legal snapshot (validateRivalSnapshot). */
@@ -308,34 +336,60 @@ export function rivalKey(s: RivalSnapshot): string {
   return `${s.characterId}|${s.floor}|${s.row}|${s.reloadMs}|${bonus}|${s.deck.map(instanceKey).join(',')}`;
 }
 
-/**
- * A list of snapshots from storage (e.g. the rivals collected in a browser). Never throws: keeps
- * each legal snapshot (validated, sanitised, de-duplicated by rivalKey, first kept) and lists why
- * the others were dropped.
- */
-export function validateRivalList(raw: unknown, content: Content = defaultContent): { rivals: RivalSnapshot[]; rejected: string[] } {
-  if (!Array.isArray(raw)) return { rivals: [], rejected: raw === undefined || raw === null ? [] : ['expected a list of rivals'] };
-  const rivals: RivalSnapshot[] = [];
-  const rejected: string[] = [];
-  const seen = new Set<string>();
-  raw.slice(0, MAX_COLLECTED_RIVALS * 4).forEach((x: unknown, i) => {
-    const r = validateRivalSnapshot(x, content, `rivals[${i}]`);
-    if (!r.ok) rejected.push(r.errors[0]!);
-    else if (!seen.has(rivalKey(r.value))) {
-      seen.add(rivalKey(r.value));
-      rivals.push(r.value);
-    }
-  });
-  if (raw.length > MAX_COLLECTED_RIVALS * 4) rejected.push(`only the first ${MAX_COLLECTED_RIVALS * 4} entries were read`);
-  return { rivals, rejected };
-}
-
 // ---------------------------------------------------------------------------
 // Collected rivals
 // ---------------------------------------------------------------------------
 
 /** The most rivals a browser keeps collected (the oldest are dropped first). */
 export const MAX_COLLECTED_RIVALS = 300;
+
+/** What validateRivalList kept from a stored list, and what it dropped and why. */
+export interface RivalListResult {
+  /** The legal, distinct rivals kept, oldest first (at most `cap`: the newest are kept). */
+  rivals: RivalSnapshot[];
+  /** Entries that are not legal (not used). */
+  invalid: number;
+  /** Legal entries already in the list earlier (same rivalKey; the earlier copy is kept). */
+  duplicates: number;
+  /** Legal, distinct entries dropped because the list was over the cap (the oldest). */
+  overCap: number;
+  /** Why each invalid entry was refused, in order (at most 20 reasons). */
+  rejected: string[];
+}
+
+/**
+ * A list of snapshots from storage (e.g. the rivals collected in a browser), oldest first. Never
+ * throws. Keeps each legal snapshot (validated, sanitised), drops duplicates by rivalKey (the
+ * earlier copy wins) and, past `cap`, the oldest; reports how many were dropped for each reason.
+ * Not a list: nothing kept, one invalid entry. Entries past ten times the cap are not read (counted
+ * as over the cap).
+ */
+export function validateRivalList(raw: unknown, content: Content = defaultContent, cap: number = MAX_COLLECTED_RIVALS): RivalListResult {
+  const limit = Math.max(0, Math.floor(cap));
+  if (raw === undefined || raw === null) return { rivals: [], invalid: 0, duplicates: 0, overCap: 0, rejected: [] };
+  if (!Array.isArray(raw)) return { rivals: [], invalid: 1, duplicates: 0, overCap: 0, rejected: ['expected a list of rivals'] };
+  const readMax = limit * 10 + 10;
+  // Read from the newest end so that a huge list costs no more than its newest part.
+  const start = Math.max(0, raw.length - readMax);
+  const rivals: RivalSnapshot[] = [];
+  const rejected: string[] = [];
+  const seen = new Set<string>();
+  let invalid = 0;
+  let duplicates = 0;
+  for (let i = start; i < raw.length; i++) {
+    const r = validateRivalSnapshot(raw[i], content, `rivals[${i}]`);
+    if (!r.ok) {
+      invalid++;
+      if (rejected.length < 20) rejected.push(r.errors[0]!);
+    } else if (seen.has(rivalKey(r.value))) duplicates++;
+    else {
+      seen.add(rivalKey(r.value));
+      rivals.push(r.value);
+    }
+  }
+  const overCap = start + Math.max(0, rivals.length - limit);
+  return { rivals: rivals.slice(Math.max(0, rivals.length - limit)), invalid, duplicates, overCap, rejected };
+}
 
 export interface MergeResult {
   /** The new collected list: the existing rivals, then the new ones, oldest dropped past the cap. */
@@ -353,7 +407,8 @@ export interface MergeResult {
 /**
  * Merge newly decoded snapshots into a collected list: de-duplicated by rivalKey (an existing
  * entry wins, so a re-imported link adds nothing), and capped at `cap` by dropping the oldest.
- * Both lists are validated again (an illegal existing entry is dropped too). Pure.
+ * The existing list is read with validateRivalList (illegal entries, duplicates and entries past
+ * the cap dropped first). Pure.
  */
 export function mergeCollectedRivals(
   existing: readonly unknown[],
@@ -362,13 +417,13 @@ export function mergeCollectedRivals(
   content: Content = defaultContent,
 ): MergeResult {
   const limit = Math.max(0, Math.floor(cap));
-  const base = validateRivalList([...existing], content).rivals;
+  const base = validateRivalList([...existing], content, limit).rivals;
   const seen = new Set(base.map(rivalKey));
   let added = 0;
   let duplicates = 0;
   let invalid = 0;
   const out = [...base];
-  for (const x of incoming) {
+  for (const x of incoming.slice(0, limit * 10 + 10)) {
     const r = validateRivalSnapshot(x, content);
     if (!r.ok) invalid++;
     else if (seen.has(rivalKey(r.value))) duplicates++;
@@ -404,7 +459,7 @@ export function validateRivalPool(raw: unknown, content: Content = defaultConten
       errors.push(...r.errors);
       return;
     }
-    if ((x as Rec).name !== r.value.name) errors.push(`rivals[${i}].name: not sanitised (expected ${JSON.stringify(r.value.name)})`);
+    if ((x as Rec).name !== r.value.name) errors.push(`rivals[${i}]: its name is not sanitised (expected ${JSON.stringify(r.value.name)})`);
     const key = rivalKey(r.value);
     if (seen.has(key)) errors.push(`rivals[${i}]: duplicate of an earlier snapshot`);
     seen.add(key);
@@ -481,8 +536,9 @@ export function rivalNodesOf(seed: number, content: Content = defaultContent): M
  */
 export function planRivals(seed: number, pools: RivalPools = {}, content: Content = defaultContent): RivalSlot[] {
   const used = new Set<string>();
+  // The collected list is capped like a stored one (the newest MAX_COLLECTED_RIVALS); the bundled pool is not.
   const clean = (list: readonly unknown[] | undefined, source: RivalSource) =>
-    validateRivalList(list ? [...list] : [], content).rivals.map((snapshot) => ({ snapshot, source, key: rivalKey(snapshot) }));
+    validateRivalList(list ? [...list] : [], content, source === 'collected' ? MAX_COLLECTED_RIVALS : 1_000_000).rivals.map((snapshot) => ({ snapshot, source, key: rivalKey(snapshot) }));
   const collected = clean(pools.collected, 'collected');
   const ckeys = new Set(collected.map((c) => c.key));
   const bundled = clean(pools.bundled, 'bundled').filter((c) => !ckeys.has(c.key));

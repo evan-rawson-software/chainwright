@@ -28,7 +28,7 @@ describe('createRivalStore', () => {
   it('starts empty, adds, reports duplicates, removes by key and clears', () => {
     const mem = new MemoryStore();
     const store = createRivalStore(() => mem, defaultContent);
-    expect(store.load()).toEqual({ ok: true, rivals: [], dropped: 0, unreadable: false });
+    expect(store.load()).toEqual({ ok: true, rivals: [], dropped: 0, duplicates: 0, overCap: 0, unreadable: false });
     const first = store.add(named(A, 'Tamsin'));
     expect(first.ok && first.value).toMatchObject({ added: 3, duplicates: 0, dropped: 0 });
     expect([...mem.data.keys()]).toEqual([RIVALS_STORAGE_KEY]);
@@ -50,14 +50,21 @@ describe('createRivalStore', () => {
     const tooStrong = { ...A[1]!, bonus: { might: 9999 } };
     mem.setItem(RIVALS_STORAGE_KEY, JSON.stringify([bad, A[2], tooStrong, 'junk', null]));
     const loaded = createRivalStore(() => mem, defaultContent).load();
-    expect(loaded).toEqual({ ok: true, rivals: [A[2]], dropped: 4, unreadable: false });
+    expect(loaded).toEqual({ ok: true, rivals: [A[2]], dropped: 4, duplicates: 0, overCap: 0, unreadable: false });
+  });
+
+  it('counts duplicates and entries past the cap apart from illegal ones, and keeps the newest', () => {
+    const mem = new MemoryStore();
+    mem.setItem(RIVALS_STORAGE_KEY, JSON.stringify([A[0], A[1], A[0], A[2], 'junk']));
+    const loaded = createRivalStore(() => mem, defaultContent, undefined, undefined, 2).load();
+    expect(loaded).toEqual({ ok: true, rivals: [A[1], A[2]], dropped: 1, duplicates: 1, overCap: 1, unreadable: false });
   });
 
   it('treats text that is not a list as unreadable (and empty), and replaces it on the next add', () => {
     const mem = new MemoryStore();
     mem.setItem(RIVALS_STORAGE_KEY, '{oops');
     const store = createRivalStore(() => mem, defaultContent);
-    expect(store.load()).toEqual({ ok: true, rivals: [], dropped: 0, unreadable: true });
+    expect(store.load()).toEqual({ ok: true, rivals: [], dropped: 0, duplicates: 0, overCap: 0, unreadable: true });
     mem.setItem(RIVALS_STORAGE_KEY, JSON.stringify({ rivals: [] }));
     expect(store.load()).toMatchObject({ ok: true, unreadable: true });
     expect(store.add(A).ok).toBe(true);
