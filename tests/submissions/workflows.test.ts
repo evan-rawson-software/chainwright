@@ -52,7 +52,6 @@ export function runExpressionProblem(expr: string): string | null {
 const ALLOWED_ACTIONS = new Set([
   'actions/checkout@v4',
   'actions/setup-node@v4',
-  'actions/configure-pages@v5',
   'actions/upload-pages-artifact@v4',
   'actions/deploy-pages@v4',
   'actions/upload-artifact@v4',
@@ -60,10 +59,51 @@ const ALLOWED_ACTIONS = new Set([
 ]);
 
 /**
- * (action, input) pairs allowed to receive an expression reading the event payload, as
- * "owner/name@version input". None of the current workflows needs one.
+ * Every expression the workflows may use where a value reaches an action, a shell or the machine:
+ * `with:` inputs, `env:` (workflow, job and step), `runs-on`, `container`, `services`,
+ * `working-directory`, `shell` and `defaults`. Each entry is an exact "location | expression" pair;
+ * anything else (another expression, the same expression elsewhere, a computed index such as
+ * github[format(...)], a value carried through env, steps, needs or matrix) is refused. These are
+ * the pairs the repository's workflows use today; adding one is a reviewed change to this list.
  */
-const EVENT_INPUTS_ALLOWED = new Set<string>([]);
+const GUARDED_ALLOWED = new Set([
+  'env.GH_TOKEN | github.token',
+  'env.ISSUE_NUMBER | github.event.issue.number',
+  'env.OUT_DIR | runner.temp',
+  'env.DIR | runner.temp',
+  'env.BRANCH | github.run_id',
+  'env.BRANCH | github.run_attempt',
+  'env.BASE_BRANCH | github.event.repository.default_branch',
+  'with.actions/upload-artifact@v4.path | runner.temp',
+  'with.actions/download-artifact@v4.path | runner.temp',
+  'with.actions/upload-pages-artifact@v4.name | github.run_attempt',
+  'with.actions/deploy-pages@v4.artifact_name | needs.check.outputs.pages_artifact',
+]);
+
+/** Every expression in a guarded location of a workflow, as "location | expression". */
+export function guardedExpressions(wf: Rec): string[] {
+  const out: string[] = [];
+  const add = (loc: string, value: unknown) => {
+    for (const e of expressions(typeof value === 'string' ? value : JSON.stringify(value ?? null))) out.push(`${loc} | ${e.replace(/\s+/g, ' ')}`);
+  };
+  const envOf = (env: unknown) => {
+    if (typeof env === 'string') add('env', env);
+    else for (const [k, v] of Object.entries((env ?? {}) as Rec)) add(`env.${k}`, v);
+  };
+  envOf(wf.env);
+  add('defaults', wf.defaults);
+  for (const [, job] of jobsOf(wf)) {
+    envOf(job.env);
+    for (const k of ['runs-on', 'container', 'services', 'defaults']) add(k, job[k]);
+    for (const step of stepsOf(job) as (Step & Rec)[]) {
+      envOf(step.env);
+      for (const k of ['working-directory', 'shell']) add(k, step[k]);
+      if (typeof step.with !== 'object' || step.with === null) add(`with.${step.uses ?? '?'}`, step.with);
+      else for (const [input, v] of Object.entries(step.with)) add(`with.${step.uses ?? '?'}.${input}`, v);
+    }
+  }
+  return out;
+}
 
 /** Rules for every workflow: no dangerous triggers, only the listed actions, nothing from the event inside run blocks or action inputs. */
 function generalProblems(wf: Rec): string[] {
@@ -78,13 +118,9 @@ function generalProblems(wf: Rec): string[] {
         const p = runExpressionProblem(e);
         if (p) out.push(`${name}: run block ${p}`);
       }
-      for (const [input, value] of Object.entries(step.with ?? {})) {
-        for (const e of expressions(String(value))) {
-          if (readsEvent(e) && !EVENT_INPUTS_ALLOWED.has(`${step.uses ?? ''} ${input}`)) out.push(`${name}: input "${input}" of ${step.uses ?? '?'} reads the event: ${e}`);
-        }
-      }
     }
   }
+  for (const g of guardedExpressions(wf)) if (!GUARDED_ALLOWED.has(g)) out.push(`expression not on the allow-list: ${g}`);
   return out;
 }
 
@@ -240,31 +276,167 @@ describe('every workflow', () => {
 
   it('refuses the event passed through env and read back with an expression in a run block, job- or step-level', () => {
     const viaJob = commentWorkflow([{ run: 'echo "${{ env.BODY }}"' }], { BODY: '${{ github.event.comment.body }}' });
-    expect(generalProblems(viaJob)).toEqual(['echo: run block reads env (use a shell variable): env.BODY']);
+    expect(generalProblems(viaJob)).toContain('echo: run block reads env (use a shell variable): env.BODY');
     const viaStep = commentWorkflow([{ env: { BODY: '${{ github.event.comment.body }}' }, run: 'echo "${{ env.BODY }}"' }]);
-    expect(generalProblems(viaStep)).toHaveLength(1);
-    // The safe form, a shell variable, passes.
-    const safe = commentWorkflow([{ env: { BODY: '${{ github.event.comment.body }}' }, run: 'printf "%s" "$BODY"' }]);
-    expect(generalProblems(safe)).toEqual([]);
+    expect(generalProblems(viaStep)).toContain('echo: run block reads env (use a shell variable): env.BODY');
+    // Even as a shell variable, an env value must be an allowed pair: the comment body is not one.
+    const shellVar = commentWorkflow([{ env: { BODY: '${{ github.event.comment.body }}' }, run: 'printf "%s" "$BODY"' }]);
+    expect(generalProblems(shellVar)).toEqual(['expression not on the allow-list: env.BODY | github.event.comment.body']);
+    // An allowed pair passes.
+    expect(generalProblems(commentWorkflow([{ env: { GH_TOKEN: '${{ github.token }}' }, run: 'gh --version' }]))).toEqual([]);
     // Step outputs and needs outputs likewise.
     expect(generalProblems(commentWorkflow([{ run: 'echo ${{ steps.a.outputs.b }}' }]))).toHaveLength(1);
     expect(generalProblems(commentWorkflow([{ run: 'echo ${{ needs.a.outputs.b }}' }]))).toHaveLength(1);
+  });
+
+  it('refuses the final review\'s three bypasses: a value carried through env, a computed index, a container image', () => {
+    // 1. The event carried through env into an input.
+    const viaEnv = commentWorkflow([{ env: { REF: '${{ github.event.issue.pull_request.url }}' }, uses: 'actions/checkout@v4', with: { ref: '${{ env.REF }}' } }]);
+    expect(generalProblems(viaEnv)).toEqual([
+      'expression not on the allow-list: env.REF | github.event.issue.pull_request.url',
+      'expression not on the allow-list: with.actions/checkout@v4.ref | env.REF',
+    ]);
+    const viaJobEnv = commentWorkflow([{ uses: 'actions/checkout@v4', with: { ref: '${{ env.REF }}' } }], { REF: 'main' });
+    expect(generalProblems(viaJobEnv)).toEqual(['expression not on the allow-list: with.actions/checkout@v4.ref | env.REF']);
+    // 2. A computed index.
+    const computed = commentWorkflow([{ uses: 'actions/checkout@v4', with: { ref: "${{ github[format('{0}vent','e')].comment.body }}" } }]);
+    expect(generalProblems(computed)).toEqual(["expression not on the allow-list: with.actions/checkout@v4.ref | github[format('{0}vent','e')].comment.body"]);
+    // 3. Job-level fields that reach the machine.
+    for (const [field, value] of [
+      ['container', { image: '${{ github.event.comment.body }}' }],
+      ['container', '${{ github.event.comment.body }}'],
+      ['services', { db: { image: '${{ github.event.comment.body }}' } }],
+      ['runs-on', '${{ github.event.comment.body }}'],
+      ['defaults', { run: { shell: '${{ github.event.comment.body }}' } }],
+    ] as const) {
+      const wf = commentWorkflow([{ run: 'true' }]);
+      ((wf.jobs as Rec).echo as Rec)[field] = value;
+      expect(generalProblems(wf), field).toHaveLength(1);
+    }
+    for (const field of ['working-directory', 'shell']) {
+      expect(generalProblems(commentWorkflow([{ run: 'true', [field]: '${{ github.event.comment.body }}' } as Step])), field).toHaveLength(1);
+    }
+    const wfEnv = commentWorkflow([{ run: 'true' }]);
+    wfEnv.env = { X: '${{ github.event.comment.body }}' };
+    expect(generalProblems(wfEnv)).toHaveLength(1);
   });
 
   it('refuses the event in an action input, and actions off the allow-list (github-script)', () => {
     const script = commentWorkflow([{ uses: 'actions/github-script@v7', with: { script: 'console.log("${{ github.event.comment.body }}")' } }]);
     const problems = generalProblems(script);
     expect(problems).toContain('echo: action not on the allow-list: actions/github-script@v7');
-    expect(problems).toContain('echo: input "script" of actions/github-script@v7 reads the event: github.event.comment.body');
+    expect(problems).toContain('expression not on the allow-list: with.actions/github-script@v7.script | github.event.comment.body');
     // Even an allowed action may not take the event in an input.
     const ref = commentWorkflow([{ uses: 'actions/checkout@v4', with: { ref: "${{ github['event'].comment.body }}" } }]);
-    expect(generalProblems(ref)).toEqual(['echo: input "ref" of actions/checkout@v4 reads the event: github[\'event\'].comment.body']);
+    expect(generalProblems(ref)).toEqual(["expression not on the allow-list: with.actions/checkout@v4.ref | github['event'].comment.body"]);
     // Other versions or owners of listed actions, and reusable workflows, are refused too.
     expect(generalProblems(commentWorkflow([{ uses: 'actions/checkout@main' }]))).toHaveLength(1);
     expect(generalProblems(commentWorkflow([{ uses: 'someone/checkout@v4' }]))).toHaveLength(1);
+    // An allowed expression in the wrong place is refused too.
+    expect(generalProblems(commentWorkflow([{ uses: 'actions/checkout@v4', with: { ref: '${{ needs.check.outputs.pages_artifact }}' } }]))).toHaveLength(1);
     const reusable = commentWorkflow([]);
     ((reusable.jobs as Rec).echo as Rec).uses = 'someone/repo/.github/workflows/x.yml@main';
     expect(generalProblems(reusable)).toHaveLength(1);
+  });
+});
+
+/** The CI workflow's Pages layout: upload in one job, deploy-pages alone in another, the artifact named per attempt. */
+function pagesProblems(wf: Rec): string[] {
+  const out: string[] = [];
+  const jobs = jobsOf(wf);
+  const UPLOAD = 'actions/upload-pages-artifact@v4';
+  const DEPLOY = 'actions/deploy-pages@v4';
+  const uploaders = jobs.filter(([, j]) => stepsOf(j).some((s) => s.uses === UPLOAD));
+  const deployers = jobs.filter(([, j]) => stepsOf(j).some((s) => s.uses === DEPLOY));
+  if (uploaders.length !== 1 || deployers.length !== 1) return ['not exactly one uploading and one deploying job'];
+  const [upName, up] = uploaders[0]!;
+  const [depName, dep] = deployers[0]!;
+  if (upName === depName) return ['the same job uploads and deploys'];
+  // The deploying job: deploy-pages alone, after the uploading job, only on a push to main.
+  const depSteps = stepsOf(dep);
+  if (depSteps.length !== 1) out.push('the deploying job has other steps');
+  if (depSteps.some((s) => s.run !== undefined)) out.push('the deploying job runs commands');
+  if (depSteps.some((s) => s.uses?.startsWith('actions/checkout@'))) out.push('the deploying job checks out the code');
+  if (JSON.stringify(dep).match(/\bnpm\b|\bnpx\b|\bnode\b/)) out.push('the deploying job runs npm');
+  if (dep.needs !== upName && !(Array.isArray(dep.needs) && dep.needs.includes(upName))) out.push('the deploying job does not wait for the upload');
+  if (dep.if !== "github.event_name == 'push' && github.ref == 'refs/heads/main'") out.push('the deploy runs off a push to main');
+  if (JSON.stringify(dep.permissions) !== JSON.stringify({ contents: 'read', pages: 'write', 'id-token': 'write' })) out.push('deploy permissions');
+  if (JSON.stringify(dep.concurrency) !== JSON.stringify({ group: 'pages', 'cancel-in-progress': false })) out.push('deploy concurrency');
+  const deployStep = depSteps.find((s) => s.uses === DEPLOY) as (Step & { id?: string }) | undefined;
+  const env = dep.environment as Rec | undefined;
+  if (env?.name !== 'github-pages' || env.url !== `\${{ steps.${deployStep?.id ?? '?'}.outputs.page_url }}`) out.push('deploy environment');
+  // The uploading job: no write permission, the checks before the upload, the upload only on a push to main.
+  if (JSON.stringify(wf.permissions) !== JSON.stringify({ contents: 'read' })) out.push('top-level permissions');
+  if (up.permissions !== undefined && Object.values(up.permissions as Rec).some((v) => v !== 'read')) out.push('the uploading job can write');
+  if (up.if !== undefined) out.push('the checking job does not run on every push and pull request');
+  const upSteps = stepsOf(up);
+  const at = (run: string) => upSteps.findIndex((s) => s.run === run);
+  const uploadAt = upSteps.findIndex((s) => s.uses === UPLOAD);
+  for (const c of ['npm run typecheck', 'npm test', 'npm run build']) if (at(c) < 0 || at(c) > uploadAt) out.push(`${c} does not run before the upload`);
+  const upload = upSteps[uploadAt]!;
+  if (upload.if !== "github.event_name == 'push' && github.ref == 'refs/heads/main'") out.push('the upload runs off a push to main');
+  // The artifact name: per attempt, passed to deploy-pages through the uploading job's output.
+  const name = String(upload.with?.name ?? '');
+  if (!name.includes('${{ github.run_attempt }}')) out.push('the artifact name does not carry the run attempt');
+  const outputs = (up.outputs ?? {}) as Rec;
+  const key = Object.keys(outputs).find((k) => outputs[k] === name);
+  if (!key) out.push('no job output gives the artifact name');
+  else if (deployStep?.with?.artifact_name !== `\${{ needs.${upName}.outputs.${key} }}`) out.push('deploy-pages does not read the artifact name from the job output');
+  return out;
+}
+
+describe('the CI workflow', () => {
+  const text = read('.github/workflows/ci.yml');
+  const ci = () => parse(text) as Rec;
+  const job = (wf: Rec, n: string) => (wf.jobs as Rec)[n] as Rec;
+
+  it('uploads the Pages artifact in the checking job and deploys it from a separate job holding only deploy-pages, by a per-attempt name', () => {
+    expect(pagesProblems(ci())).toEqual([]);
+  });
+
+  it('mutations are caught', () => {
+    // The upload back in the deploying job.
+    const a = ci();
+    const upload = stepsOf(job(a, 'check')).pop()!;
+    stepsOf(job(a, 'deploy')).unshift(upload);
+    expect(pagesProblems(a)).toContain('the same job uploads and deploys');
+    // A checkout or npm in the deploying job.
+    const b = ci();
+    stepsOf(job(b, 'deploy')).unshift({ uses: 'actions/checkout@v4' });
+    expect(pagesProblems(b)).toEqual(expect.arrayContaining(['the deploying job has other steps', 'the deploying job checks out the code']));
+    const c = ci();
+    stepsOf(job(c, 'deploy')).unshift({ run: 'npm run build' });
+    expect(pagesProblems(c)).toEqual(expect.arrayContaining(['the deploying job runs commands', 'the deploying job runs npm']));
+    // A fixed artifact name, or one not passed through the job output.
+    const d = ci();
+    stepsOf(job(d, 'check')).at(-1)!.with!.name = 'github-pages';
+    expect(pagesProblems(d)).toEqual(expect.arrayContaining(['the artifact name does not carry the run attempt', 'no job output gives the artifact name']));
+    const e = ci();
+    stepsOf(job(e, 'deploy'))[0]!.with = { artifact_name: 'github-pages-${{ github.run_attempt }}' };
+    expect(pagesProblems(e)).toContain('deploy-pages does not read the artifact name from the job output');
+    // Write access for the job running npm, or more for the deploy.
+    const f = ci();
+    job(f, 'check').permissions = { contents: 'read', pages: 'write' };
+    expect(pagesProblems(f)).toContain('the uploading job can write');
+    const g = ci();
+    job(g, 'deploy').permissions = { contents: 'write', pages: 'write', 'id-token': 'write' };
+    expect(pagesProblems(g)).toContain('deploy permissions');
+    // The checks skipped on pull requests, the deploy off main, the concurrency cancelling.
+    const h = ci();
+    job(h, 'check').if = "github.event_name == 'push'";
+    expect(pagesProblems(h)).toContain('the checking job does not run on every push and pull request');
+    const i = ci();
+    delete job(i, 'deploy').if;
+    expect(pagesProblems(i)).toContain('the deploy runs off a push to main');
+    const j = ci();
+    (job(j, 'deploy').concurrency as Rec)['cancel-in-progress'] = true;
+    expect(pagesProblems(j)).toContain('deploy concurrency');
+    // The upload before the tests.
+    const k = ci();
+    const steps = stepsOf(job(k, 'check'));
+    steps.splice(steps.findIndex((s) => s.run === 'npm test'), 1);
+    steps.push({ run: 'npm test' });
+    expect(pagesProblems(k)).toContain('npm test does not run before the upload');
   });
 });
 

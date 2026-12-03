@@ -50,6 +50,7 @@ describe('prBody', () => {
     expect(prTitle(merge, included)).toBe(`Add ${merge.added.length} contributed rival decks from 2 submissions`);
     expect(body).toContain('| Deck | Lethality (of 48) | Damage before falling (of 240) | Verdict |');
     expect(body).toContain('Strength, two figures');
+    expect(body).toContain('- Read the decks above; an outlier in strength');
     expect(body).toContain('(even if the other is below)');
     expect(body).toContain('| 25.0 (generated 10.0 to 20.0, median 15.0) | 50.0 (generated 20.0 to 40.0, median 30.0) | **above');
     expect(body).not.toContain('at the cap)');
@@ -196,6 +197,9 @@ describe('collectSubmissions', () => {
     // No deck listed, so no strength explanation.
     expect(c.body).not.toContain('Strength, two figures');
     expect(c.body).not.toContain('The verdict is');
+    // Nor the bullet about reading the decks.
+    expect(c.body).toContain('### Before merging');
+    expect(c.body).not.toContain('Read the decks above');
     expect(c.commit).toContain('- entry 0 removed: no longer legal');
     expect(c.merge.text).not.toContain('gone-card');
   });

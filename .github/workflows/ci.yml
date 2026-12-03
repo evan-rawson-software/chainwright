@@ -8,9 +8,15 @@ permissions:
   contents: read
 
 jobs:
+  # Every push and pull request. On a push to main it also uploads the built site as the Pages
+  # artifact, under a name unique to this attempt; it never holds a write permission.
   check:
     name: Typecheck, test, build
     runs-on: ubuntu-latest
+    outputs:
+      # The artifact this attempt uploaded. Re-running only the deploy job keeps this output, so the
+      # deploy reads the artifact of the attempt that built it; a full re-run uploads a new name.
+      pages_artifact: github-pages-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,7 +27,15 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Upload the site for GitHub Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: dist
 
+  # Only deploy-pages, in its own job after the upload: no checkout, no npm, nothing uploaded again
+  # when it is re-run.
   deploy:
     name: Deploy to GitHub Pages
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -38,16 +52,7 @@ jobs:
       group: pages
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.check.outputs.pages_artifact }}
