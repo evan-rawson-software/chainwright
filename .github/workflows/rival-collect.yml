@@ -1,0 +1,125 @@
+# Collect rival submissions (docs/SUBMISSIONS.md). Run by hand by the project owner (Actions, then
+# "Collect rival submissions", then "Run workflow", on the default branch). Gathers the open issues
+# with the "rival accepted for review" label, checks each again from its current text, merges the
+# valid ones into content/rivals-contributed.json, runs the repository's checks, pushes a branch
+# named rival-contributions/run-<run id>-<attempt> and opens a pull request for the owner to review
+# and merge. It never pushes to the default branch and never merges anything.
+#
+# Two jobs, so that the one that installs packages and runs the repository's code has no write
+# access, and the one with write access runs only fixed git and gh commands on the first job's files.
+# Thin wiring only: every decision is in scripts/submissions/ (tested). Security properties are
+# asserted by tests/submissions/workflows.test.ts.
+name: Collect rival submissions
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: rival-collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: Check the accepted submissions again and merge them
+    # Only from the default branch, whichever branch the run was started on.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Collect and merge
+        id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUT_DIR: ${{ runner.temp }}/rival-collect
+          BRANCH: rival-contributions/run-${{ github.run_id }}-${{ github.run_attempt }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+        run: npm run --silent rivals:collect
+      - name: Nothing to add
+        if: steps.collect.outputs.changed == '0'
+        env:
+          OUT_DIR: ${{ runner.temp }}/rival-collect
+        run: cat "$OUT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Type check
+        if: steps.collect.outputs.changed != '0'
+        run: npm run typecheck
+      - name: Test
+        if: steps.collect.outputs.changed != '0'
+        run: npm test
+      - name: Build
+        if: steps.collect.outputs.changed != '0'
+        run: npm run build
+      - name: Keep the merged file for the next job
+        if: steps.collect.outputs.changed != '0'
+        env:
+          OUT_DIR: ${{ runner.temp }}/rival-collect
+        run: cp content/rivals-contributed.json "$OUT_DIR/rivals-contributed.json"
+      - uses: actions/upload-artifact@v4
+        if: steps.collect.outputs.changed != '0'
+        with:
+          name: rival-collection
+          path: ${{ runner.temp }}/rival-collect
+          retention-days: 7
+
+  publish:
+    name: Push the branch and open the pull request
+    needs: collect
+    if: needs.collect.outputs.changed != '0' && needs.collect.outputs.changed != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      BRANCH: rival-contributions/run-${{ github.run_id }}-${{ github.run_attempt }}
+      BASE_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rival-collection
+          path: ${{ runner.temp }}/rival-collect
+      - name: Commit to a new branch and push it
+        env:
+          DIR: ${{ runner.temp }}/rival-collect
+        run: |
+          set -eu
+          case "$BRANCH" in
+            rival-contributions/run-*) ;;
+            *) echo "Unexpected branch name; stopping."; exit 1 ;;
+          esac
+          if [ "$BRANCH" = "$BASE_BRANCH" ]; then echo "Refusing to push to the default branch."; exit 1; fi
+          cp "$DIR/rivals-contributed.json" content/rivals-contributed.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$BRANCH"
+          git add content/rivals-contributed.json
+          if [ "$(git diff --cached --name-only)" != "content/rivals-contributed.json" ]; then echo "Unexpected changes; stopping."; exit 1; fi
+          git commit --file "$DIR/commit-message.txt"
+          git push origin "HEAD:refs/heads/$BRANCH"
+      - name: Open the pull request
+        env:
+          DIR: ${{ runner.temp }}/rival-collect
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          if gh pr create --base "$BASE_BRANCH" --head "$BRANCH" --title "$(cat "$DIR/pr-title.txt")" --body-file "$DIR/pr-body.md" > "$DIR/pr-url.txt"; then
+            { echo "## Pull request opened"; echo; cat "$DIR/pr-url.txt"; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$DIR/manual-pr-summary.md" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::The branch $BRANCH was pushed, but GitHub did not let the workflow open the pull request. The job summary says how to open it by hand."
+          fi

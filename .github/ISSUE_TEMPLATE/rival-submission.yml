@@ -1,0 +1,29 @@
+# The rival submission form (docs/SUBMISSIONS.md). The game's "Submit my run" button opens it with the
+# title and the run-code field filled in. Its file name, field id, title prefix and label are fixed in
+# src/submission.ts (tests/submissions/workflows.test.ts checks that they match).
+name: Submit a run's decks as rivals
+description: Offer the decks of one of your Chainwright runs for the rivals bundled with the game.
+title: "[Rival] Run submission"
+labels: ["rival submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for offering your run. The easiest way to fill this in is the **Submit my run on GitHub** button at the end of a run in the game: it puts your run code here for you.
+
+        **What happens next**
+
+        1. When you press Submit, this issue, your decks and the display name inside the code become public, under your GitHub account.
+        2. An automatic check reads the code within a few minutes and replies in a comment: either it is accepted for review, or what needs changing. Editing the issue runs the check again.
+        3. A maintainer reviews accepted decks. Decks they take are added to the game's bundled rivals through a pull request, and this issue is closed when it is merged. Nothing reaches the game without that review, and a maintainer may decline any submission.
+
+        Only the run code is read. Anything else you write here is ignored by the check.
+  - type: textarea
+    id: run-code
+    attributes:
+      label: Run code
+      description: The run link from the game's share panel, or the code alone (it starts with "cw1."). One run per issue. Paste it exactly as the game gave it, on one line.
+      placeholder: cw1.…
+      render: text
+    validations:
+      required: true

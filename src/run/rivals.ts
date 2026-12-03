@@ -2,6 +2,7 @@
 // (content/rivals.json), the snapshots a run can share, and how a new run's Rival nodes are given
 // their opponents. Pure and deterministic like the rest of the run module.
 
+import contributedJson from '../../content/rivals-contributed.json';
 import rivalsJson from '../../content/rivals.json';
 import {
   ContentError,
@@ -257,7 +258,8 @@ export function rivalSnapshotProblems(raw: unknown, content: Content = defaultCo
     for (const k of BONUS_KEYS) {
       if (!Object.hasOwn(raw.bonus, k)) continue;
       const v = raw.bonus[k];
-      if (!isInt(v) || v < 1 || v > content.rules.statCap) problems.push(`its starting ${BONUS_WORD[k]} is not a whole number above 0`);
+      if (!isInt(v) || v < 1) problems.push(`its starting ${BONUS_WORD[k]} is not a whole number above 0`);
+      else if (v > content.rules.statCap) problems.push(`its starting ${BONUS_WORD[k]} is ${v}, more than the most any stat can be (${content.rules.statCap})`);
       else bonus[k] = v;
     }
   }
@@ -486,8 +488,195 @@ export function loadRivalPool(raw: unknown, content: Content = defaultContent): 
   return r.value;
 }
 
-/** The bundled rival pool (content/rivals.json), validated when the module loads. */
-export const defaultRivals: readonly RivalSnapshot[] = loadRivalPool(rivalsJson);
+/** The generated part of the bundled pool (content/rivals.json, written by `npm run rivals:generate`), validated when the module loads. */
+export const generatedRivals: readonly RivalSnapshot[] = loadRivalPool(rivalsJson);
+
+// ---------------------------------------------------------------------------
+// Contributed rivals (content/rivals-contributed.json, DESIGN.md 6.1 Part B)
+// ---------------------------------------------------------------------------
+
+/**
+ * The most bundled snapshots one slot (a floor, a row and a character) holds: the generated pool
+ * keeps up to this many per slot, and contributed snapshots take their places first.
+ */
+export const BUNDLED_PER_SLOT = 3;
+
+/** A snapshot a player submitted through GitHub, with the number of the issue it came from. */
+export interface ContributedRival {
+  /** The GitHub issue number of the submission (a positive whole number). */
+  issue: number;
+  rival: RivalSnapshot;
+}
+
+/** The slot a snapshot fills in the bundled pool: its character, floor and row. */
+export function rivalSlotKey(s: Pick<RivalSnapshot, 'characterId' | 'floor' | 'row'>): string {
+  return `${s.characterId}|${s.floor}|${s.row}`;
+}
+
+/**
+ * Validate a contributed rivals file ({ about?, rivals: [{ issue, rival }] }, oldest first) with the
+ * same strict snapshot validation as the generated pool: every snapshot legal and in stored form,
+ * no duplicates, a positive whole issue number on each, and at most BUNDLED_PER_SLOT per slot.
+ * Never throws.
+ */
+export function validateContributedPool(raw: unknown, content: Content = defaultContent): ValidationResult<ContributedRival[]> {
+  if (!isRec(raw)) return { ok: false, errors: ['contributed rivals file: expected an object { about?, rivals }'] };
+  const errors: string[] = [];
+  for (const k of Object.keys(raw)) if (k !== 'about' && k !== 'rivals') errors.push(`contributed rivals file: unknown field "${k.slice(0, 40)}"`);
+  if (raw.about !== undefined && typeof raw.about !== 'string') errors.push('contributed rivals file: "about" must be text');
+  if (!Array.isArray(raw.rivals)) return { ok: false, errors: [...errors, 'contributed rivals: expected an array'] };
+  const out: ContributedRival[] = [];
+  const seen = new Set<string>();
+  const perSlot = new Map<string, number>();
+  raw.rivals.forEach((x: unknown, i) => {
+    const p = `contributed[${i}]`;
+    if (!isRec(x)) {
+      errors.push(`${p}: expected an object { issue, rival }`);
+      return;
+    }
+    const unknown = Object.keys(x).filter((k) => k !== 'issue' && k !== 'rival');
+    if (unknown.length) errors.push(`${p}: unknown field "${unknown[0]!.slice(0, 40)}"`);
+    if (!isInt(x.issue) || x.issue < 1) errors.push(`${p}.issue: expected a positive whole number`);
+    const r = validateRivalSnapshot(x.rival, content, `${p}.rival`);
+    if (!r.ok) {
+      errors.push(...r.errors);
+      return;
+    }
+    if ((x.rival as Rec).name !== r.value.name) errors.push(`${p}.rival: its name is not sanitised (expected ${JSON.stringify(r.value.name)})`);
+    const key = rivalKey(r.value);
+    if (seen.has(key)) errors.push(`${p}: duplicate of an earlier snapshot`);
+    seen.add(key);
+    const slot = rivalSlotKey(r.value);
+    const n = (perSlot.get(slot) ?? 0) + 1;
+    perSlot.set(slot, n);
+    if (n > BUNDLED_PER_SLOT) errors.push(`${p}: more than ${BUNDLED_PER_SLOT} contributed snapshots for one character, floor and row`);
+    if (isInt(x.issue) && x.issue >= 1) out.push({ issue: x.issue, rival: r.value });
+  });
+  return errors.length ? { ok: false, errors } : { ok: true, value: out };
+}
+
+/** A contributed entry readContributedPool left out, and why. */
+export interface DroppedContribution {
+  /** Its index in the file's list (-1 when the file itself could not be read). */
+  index: number;
+  /** Its issue number, when it has a valid one. */
+  issue: number | null;
+  /** Its display name (sanitised), when it has one. */
+  name: string | null;
+  /** The first reason, a plain "<path>: <sentence>". */
+  reason: string;
+}
+
+/**
+ * The contributed file read tolerantly, for the game: like validateContributedPool, but an entry that
+ * is not legal (e.g. after a content change removed one of its cards), has no valid issue number,
+ * repeats an earlier deck, or is past BUNDLED_PER_SLOT in its slot (the oldest go) is left out and
+ * reported instead of failing the whole pool. Never throws. The strict check stays in the tests
+ * (tests/submissions/contributed.test.ts), so a deploy is still blocked until the entry is removed.
+ */
+export function readContributedPool(raw: unknown, content: Content = defaultContent): { entries: ContributedRival[]; dropped: DroppedContribution[] } {
+  if (!isRec(raw) || !Array.isArray(raw.rivals)) {
+    return { entries: [], dropped: [{ index: -1, issue: null, name: null, reason: 'contributed rivals file: expected an object { about?, rivals: [...] }' }] };
+  }
+  const dropped: DroppedContribution[] = [];
+  const legal: { index: number; entry: ContributedRival }[] = [];
+  const seen = new Set<string>();
+  raw.rivals.forEach((x: unknown, i) => {
+    const p = `contributed[${i}]`;
+    const rival = isRec(x) ? x.rival : undefined;
+    const name = isRec(rival) && typeof rival.name === 'string' ? sanitizeRivalName(rival.name) : null;
+    const issue = isRec(x) && isInt(x.issue) && x.issue >= 1 ? x.issue : null;
+    const drop = (reason: string) => dropped.push({ index: i, issue, name, reason });
+    if (!isRec(x)) return drop(`${p}: expected an object { issue, rival }`);
+    const unknown = Object.keys(x).filter((k) => k !== 'issue' && k !== 'rival');
+    if (unknown.length) return drop(`${p}: unknown field "${unknown[0]!.slice(0, 40)}"`);
+    if (issue === null) return drop(`${p}.issue: expected a positive whole number`);
+    const r = validateRivalSnapshot(rival, content, `${p}.rival`);
+    if (!r.ok) return drop(r.errors[0]!);
+    const key = rivalKey(r.value);
+    if (seen.has(key)) return drop(`${p}: duplicate of an earlier snapshot`);
+    seen.add(key);
+    legal.push({ index: i, entry: { issue, rival: r.value } });
+  });
+  // The per-slot cap, the newest kept (as the merge and combineRivalPools do).
+  const count = new Map<string, number>();
+  const over = new Set<number>();
+  for (let k = legal.length - 1; k >= 0; k--) {
+    const slot = rivalSlotKey(legal[k]!.entry.rival);
+    const n = (count.get(slot) ?? 0) + 1;
+    count.set(slot, n);
+    if (n > BUNDLED_PER_SLOT) over.add(k);
+  }
+  legal.forEach((l, k) => {
+    if (over.has(k)) dropped.push({ index: l.index, issue: l.entry.issue, name: l.entry.rival.name, reason: `contributed[${l.index}]: more than ${BUNDLED_PER_SLOT} contributed snapshots for one character, floor and row` });
+  });
+  dropped.sort((a, b) => a.index - b.index);
+  return { entries: legal.filter((_, k) => !over.has(k)).map((l) => l.entry), dropped };
+}
+
+/** validateContributedPool, throwing a ContentError listing every problem. */
+export function loadContributedPool(raw: unknown, content: Content = defaultContent): ContributedRival[] {
+  const r = validateContributedPool(raw, content);
+  if (!r.ok) throw new ContentError(r.errors);
+  return r.value;
+}
+
+/**
+ * The bundled pool a run meets: the generated and the contributed snapshots, sharing each slot
+ * (character, floor and row) of at most `perSlot` snapshots. Contributed snapshots fill a slot first
+ * (the newest, i.e. the last in their list, when there are more), and the generated ones fill what
+ * is left, in file order; a generated snapshot identical to a contributed one (same rivalKey) counts
+ * once. So a contribution is met as often as the generated deck it displaces, and the pool never
+ * grows past `perSlot` per slot whatever is contributed. The result lists the generated snapshots
+ * kept, then the contributed ones kept, each in its list's order. Pure and deterministic.
+ */
+export function combineRivalPools(
+  generated: readonly RivalSnapshot[],
+  contributed: readonly RivalSnapshot[],
+  perSlot: number = BUNDLED_PER_SLOT,
+): RivalSnapshot[] {
+  const limit = Math.max(0, Math.floor(perSlot));
+  const taken = new Map<string, number>();
+  const keys = new Set<string>();
+  // The newest contributed first: walk from the end, then restore the list's order.
+  const keptContributed: RivalSnapshot[] = [];
+  for (let i = contributed.length - 1; i >= 0; i--) {
+    const s = contributed[i]!;
+    const slot = rivalSlotKey(s);
+    const key = rivalKey(s);
+    if (keys.has(key) || (taken.get(slot) ?? 0) >= limit) continue;
+    keys.add(key);
+    taken.set(slot, (taken.get(slot) ?? 0) + 1);
+    keptContributed.push(s);
+  }
+  keptContributed.reverse();
+  const keptGenerated: RivalSnapshot[] = [];
+  for (const s of generated) {
+    const slot = rivalSlotKey(s);
+    const key = rivalKey(s);
+    if (keys.has(key) || (taken.get(slot) ?? 0) >= limit) continue;
+    keys.add(key);
+    taken.set(slot, (taken.get(slot) ?? 0) + 1);
+    keptGenerated.push(s);
+  }
+  return [...keptGenerated, ...keptContributed];
+}
+
+/**
+ * The contributed snapshots (content/rivals-contributed.json), read when the module loads with
+ * readContributedPool: an entry a content change made illegal is left out (see
+ * contributedRivalsDropped) and the game still loads. The tests fail on any such entry.
+ */
+const contributedRead = readContributedPool(contributedJson);
+export const contributedRivals: readonly ContributedRival[] = contributedRead.entries;
+/** Entries of content/rivals-contributed.json left out when the module loaded (empty when the file is clean). */
+export const contributedRivalsDropped: readonly DroppedContribution[] = contributedRead.dropped;
+
+/** The bundled rival pool a run meets: the generated and contributed pools combined (combineRivalPools). */
+export const defaultRivals: readonly RivalSnapshot[] = combineRivalPools(
+  generatedRivals,
+  contributedRivals.map((c) => c.rival),
+);
 
 // ---------------------------------------------------------------------------
 // Recording: a run's shareable snapshots

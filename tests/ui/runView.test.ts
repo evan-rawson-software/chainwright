@@ -31,6 +31,7 @@ import {
   rowLabel,
   runBrief,
   runSummary,
+  climbWords,
 } from '../../src/ui/runView';
 import { advanceTo, multiFloor, nextAction, playRun, restFirst, toRivalEncounter } from '../run/helpers';
 // One-floor wording is tested on explicit one-floor content; three-floor wording on multiFloor(3).
@@ -331,5 +332,13 @@ describe('rival fights on the run screens', () => {
     expect(o.enemyName).toBe(slot.snapshot!.name);
     expect(o.enemyDeck).toHaveLength(slot.snapshot!.deck.length);
     expect(o.where).toContain('Rival fight');
+  });
+});
+
+describe('climbWords (the character select introduction)', () => {
+  it('names the run’s floors', () => {
+    expect(climbWords(3)).toBe('climb three floors of fights, each with a boss at the top; beat the last boss to win.');
+    expect(climbWords(1)).toBe('climb a floor of fights to its boss.');
+    expect(climbWords(12)).toMatch(/^climb 12 floors/);
   });
 });

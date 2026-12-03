@@ -1,6 +1,7 @@
 // The rival screens' words: sharing, opening a link, collected rivals, Rival nodes and fought rivals.
 import { describe, expect, it } from 'vitest';
 import {
+  NODE_TYPE_INFO,
   applyAction,
   createRun,
   currentRival,
@@ -25,7 +26,6 @@ import {
   mergeMessage,
   opponentRole,
   rivalFightView,
-  RIVAL_NODE_DESCRIPTION,
   rivalNodesNote,
   rowsWords,
   shareView,
@@ -78,6 +78,7 @@ describe('shareView', () => {
     const { state } = playRun(3, 'kessa', STRONG);
     const v = shareView(state, 'Tamsin', HREF, STRONG);
     expect(v.url).toBeNull();
+    expect(v.payload).toBeNull();
     expect(v.count).toBe(0);
     expect(v.empty).toMatch(/ended before row 4 of floor 1/);
   });
@@ -92,6 +93,8 @@ describe('shareView', () => {
     expect(v.url!.startsWith('https://x.github.io/chainwright/#rivals=cw1.')).toBe(true);
     expect(v.url).not.toContain('seed=');
     expect(findRunLink(v.url!)).toBe(runLinkPayload(state, 'Tamsin Reed', c));
+    // The payload a submission carries is the link's own.
+    expect(v.payload).toBe(findRunLink(v.url!));
     const decoded = decodeRunLink(findRunLink(v.url!), c);
     expect(decoded.ok && decoded.snapshots.length).toBe(v.count);
     expect(decoded.ok && decoded.name).toBe('Tamsin Reed');
@@ -228,7 +231,8 @@ describe('Rival nodes and rival fights', () => {
     // Only the number: the same however many hold a recorded deck.
     expect(rivalNodesNote({ nodes: 3, withDeck: 3 } as { nodes: number })).toBe('This floor has 3 Rival nodes.');
     expect(rivalNodesNote({ nodes: 3, withDeck: 0 } as { nodes: number })).toBe('This floor has 3 Rival nodes.');
-    expect(RIVAL_NODE_DESCRIPTION).toMatch(/elite's either way/);
+    expect(NODE_TYPE_INFO.rival.description).toMatch(/elite's either way/);
+    expect(NODE_TYPE_INFO.rival.description).toMatch(/one of this floor's elites instead/);
   });
 
   const c = multiFloor(3);
@@ -240,7 +244,7 @@ describe('Rival nodes and rival fights', () => {
     const slot = run.rivals.find((r) => r.nodeId === node.id && r.floor === run.floor)!;
     const info = describeNode(run, node, c);
     expect(info.title).toBe(`Rival, row ${node.row}`);
-    expect(info.text).toBe(RIVAL_NODE_DESCRIPTION);
+    expect(info.text).toBe(NODE_TYPE_INFO.rival.description);
     expect(info.text).not.toContain(slot.snapshot!.name);
     expect(currentRival(run, c)).toBeNull();
     run = applyAction(run, { type: 'startFight' }, c);

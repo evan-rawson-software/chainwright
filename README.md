@@ -12,6 +12,12 @@ npm run typecheck  # app + pure simulation and run (src/sim and src/run have no 
 npm run build      # static site in dist/ (served at /chainwright/)
 npm run balance    # single-fight report: seeded drafts against every enemy
 npm run balance:run # whole-run report: bot players clear the floor (RUNS=400 per character per bot)
+npm run rivals:generate # regenerate the generated rival pool (content/rivals.json; never the contributed file)
+npm run rivals:check-issue -- --dry-run scripts/submissions/samples/form-valid.md  # what the submission check would comment and label
+npm run rivals:collect -- --dry-run  # merge the sample submissions into a temporary copy of content/rivals-contributed.json
 ```
+
+Run submissions through GitHub (the "Submit my run on GitHub" button, the issue form, the check and
+collection workflows): [docs/SUBMISSIONS.md](docs/SUBMISSIONS.md).
 
 Content (cards, characters, enemies, tunable rules) is plain JSON in `content/`.

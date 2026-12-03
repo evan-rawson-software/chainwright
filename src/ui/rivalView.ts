@@ -97,6 +97,8 @@ export interface ShareView {
   carries: string;
   /** The full URL to share, or null when there is nothing to share. */
   url: string | null;
+  /** The run link payload inside the URL (the same text a submission carries), or null. */
+  payload: string | null;
   /** Why there is nothing to share (null when there is). */
   empty: string | null;
 }
@@ -121,6 +123,7 @@ export function shareView(run: RunState, typedName: string, href: string, conten
   const carries =
     snaps.length === 0 ? '' : `${plural(snaps.length, 'deck')}: ${floors.map((f) => `floor ${f.floor}, ${rowsWords(f.rows)}`).join('; ')}.`;
   let url: string | null = null;
+  let payload: string | null = null;
   let empty: string | null = null;
   if (snaps.length === 0) {
     const rows = content.rules.run.rivals.rows;
@@ -130,13 +133,13 @@ export function shareView(run: RunState, typedName: string, href: string, conten
       : `This run ended before row ${rows.from} of floor 1, so it has no decks to share. A run records a deck to share at its first fight in each of rows ${rows.from} to ${rows.to} on every floor.`;
   } else {
     try {
-      const payload = runLinkPayload(run, name, content);
+      payload = runLinkPayload(run, name, content);
       if (payload) url = shareUrl(href, payload);
     } catch (e) {
       empty = `A link could not be made for this run (${e instanceof RunError ? e.message : String(e)}).`;
     }
   }
-  return { name, nameNote, count: url ? snaps.length : 0, floors: url ? floors : [], carries: url ? carries : '', url, empty: url ? null : empty };
+  return { name, nameNote, count: url ? snaps.length : 0, floors: url ? floors : [], carries: url ? carries : '', url, payload: url ? payload : null, empty: url ? null : empty };
 }
 
 // ---------------------------------------------------------------------------
@@ -313,14 +316,6 @@ export function rivalNodesNote(counts: { nodes: number }): string | null {
   if (nodes === 0) return null;
   return nodes === 1 ? 'This floor has 1 Rival node.' : `This floor has ${nodes} Rival nodes.`;
 }
-
-/**
- * What a Rival node is, for the map strip and the step before its fight. The same words for every
- * Rival node, whether it holds a recorded deck or a stand-in elite (DESIGN.md 6.1: the map and the
- * pre-fight step do not say which).
- */
-export const RIVAL_NODE_DESCRIPTION =
-  "Another player's deck, recorded at this depth of their run, with their bonuses and reload; where no such deck is available, one of this floor's elites instead. You find out who when the fight starts. The reward is an elite's either way.";
 
 /** How the combat screen labels the other side: "Enemy", or "Rival · Orrin, the Warden". */
 export function opponentRole(o: Pick<FightOpponent, 'rival'>): string {

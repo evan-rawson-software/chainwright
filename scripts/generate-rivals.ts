@@ -20,6 +20,8 @@
 // - Variety: among the eligible, the median-sized deck first, then each time the deck least like
 //   those already kept.
 //
+// The contributed pool (content/rivals-contributed.json) is never read or written here.
+//
 // Deterministic: the same code and content always write the same file (no clock, no Math.random;
 // the runs, the choice and the names all come from fixed seeds). Every snapshot is validated
 // before writing, and the file is validated again as content when the run module loads.
@@ -29,23 +31,21 @@
 import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { rivalKey, validateRivalPool, type RivalSnapshot } from '../src/run';
-import { createRng, defaultContent, instanceCardId, shuffled, simulateBattle, type CharacterId, type Combatant } from '../src/sim';
-import { CHARACTERS, finalHealth, playBotRun, runSeed } from './lib/bots';
+import { BUNDLED_PER_SLOT, rivalKey, validateRivalPool, type RivalSnapshot } from '../src/run';
+import { createRng, defaultContent, instanceCardId, shuffled, simulateBattle } from '../src/sim';
+import type { CharacterId } from '../src/sim';
+import { CHARACTERS, playBotRun, runSeed } from './lib/bots';
+import { combatant, lethalityOf } from './lib/lethality';
 
 /** The first seed of the generating runs (runSeed spreads the rest). */
 const GEN_SEED = 6_100_001;
-/** Snapshots kept per floor, row and character, at most. */
-const PER_SLOT = 3;
+/** Snapshots kept per floor, row and character, at most (contributed decks take these places first; see combineRivalPools). */
+const PER_SLOT = BUNDLED_PER_SLOT;
 const OUT = new URL('../content/rivals.json', import.meta.url);
 /** The fewest cards a bundled deck may have. */
 const MIN_DECK = 4;
 /** Opponents in the panel that measures a candidate's lethality, at most. */
 const PANEL_SIZE = 24;
-/** The panel's health (of 60) when it fights a candidate: about what players arrive at a Rival node with. */
-const PANEL_HEALTH = 48;
-/** The candidates' health by floor when the panel fights them (about a Rival node's; fixed, independent of the rules). */
-const SCORE_HEALTH = [13, 18, 31];
 /** The share of a character's candidates (nearest the slot's median lethality) eligible for the pool. */
 const TYPICAL_SHARE = 0.4;
 
@@ -111,16 +111,6 @@ function snapshotsOf(job: Job): RivalSnapshot[] {
   return job.indices.flatMap((i) => playBotRun(runSeed(GEN_SEED, i), job.character, 'sensible', defaultContent, {}).snapshots);
 }
 
-function combatant(s: RivalSnapshot, health: number, maxHealth: number): Combatant {
-  return {
-    deck: [...s.deck],
-    health,
-    maxHealth,
-    ...(Object.keys(s.bonus).length ? { bonus: { ...s.bonus } } : {}),
-    ...(s.reloadMs !== defaultContent.rules.reloadMs ? { reloadMs: s.reloadMs } : {}),
-  };
-}
-
 /** Whether a deck can play its own cards: enough of them, and none fizzling on every one of three passes. */
 function playable(s: RivalSnapshot): boolean {
   if (s.deck.length < MIN_DECK) return false;
@@ -138,19 +128,9 @@ interface ScoreJob {
   panel: RivalSnapshot[];
 }
 
-/** Each candidate's lethality: the average health it takes from the panel, as a rival at its floor's SCORE_HEALTH. */
+/** Each candidate's lethality (scripts/lib/lethality.ts): the average health it takes from the panel, as a rival at its floor's SCORE_HEALTH. */
 function lethality(job: ScoreJob): number[] {
-  return job.cands.map((c) => {
-    const health = SCORE_HEALTH[c.floor - 1] ?? SCORE_HEALTH[SCORE_HEALTH.length - 1]!;
-    const key = rivalKey(c);
-    const opponents = job.panel.filter((p) => rivalKey(p) !== key);
-    let taken = 0;
-    for (const p of opponents) {
-      const r = simulateBattle({ seed: 1, a: combatant(p, PANEL_HEALTH, 60), b: combatant(c, health, health) }, defaultContent);
-      taken += r.winner === 'a' ? PANEL_HEALTH - Math.max(0, finalHealth(r).a) : PANEL_HEALTH;
-    }
-    return opponents.length ? taken / opponents.length : 0;
-  });
+  return job.cands.map((c) => lethalityOf(c, job.panel));
 }
 
 /** Run jobs on worker threads (or here, with one thread), results in job order. */

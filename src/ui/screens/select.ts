@@ -1,9 +1,11 @@
 // Character select: the three characters, their identity, and a look at their card pools.
 
+import { floorCount } from '../../run';
 import type { CharacterDef, CharacterId } from '../../sim';
 import type { App } from '../app';
 import { fullCard } from '../cards';
 import { h } from '../dom';
+import { climbWords } from '../runView';
 import { rivalsButton } from './rivalsPanel';
 
 export function renderSelect(root: HTMLElement, app: App): void {
@@ -100,7 +102,7 @@ export function renderSelect(root: HTMLElement, app: App): void {
     h(
       'p',
       { class: 'lede' },
-      'Draft six cards, put them in order, then climb a floor of fights to its boss. Your deck fights on its own and cards always play in the order you set, so the game is building a chain that works. Health carries from fight to fight, and one loss ends the run.',
+      `Draft six cards, put them in order, then ${climbWords(floorCount(content))} Your deck fights on its own and cards always play in the order you set, so the game is building a chain that works. Health carries from fight to fight, and one loss ends the run.`,
     ),
     saved ? h('p', { class: 'warnline', text: 'Choosing a character starts a new run and replaces your saved one.' }) : '',
     h('div', { class: 'chars' }, ...cards),
