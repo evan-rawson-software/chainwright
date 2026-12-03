@@ -655,7 +655,9 @@ adds submissions through GitHub. All numbers are *tuning*.
 
 - Rival is a node type on the map, in rows 4 to 8. Two rivals are never directly connected. Each
   floor has at least 1.
-- Node weights with rivals: 40 normal combat, 20 event, 12 elite, 12 rest site, 8 shop, 8 rival.
+- Node weights with rivals: 44 normal combat, 22 event, 6 elite, 12 rest site, 8 shop, 8 rival.
+  A floor now needs at least 1 elite, not 2: a Rival node is an elite-strength fight, so there are
+  fewer scripted elites to keep the number of such fights on a route the same.
 - When a run starts, each Rival node on each floor is given its opponent from the rivals available
   to that run: a snapshot recorded on the same floor, at the nearest row. Rivals the player has
   collected from run links are preferred over the bundled pool, and no snapshot is used twice in a

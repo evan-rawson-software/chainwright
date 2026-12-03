@@ -93,8 +93,8 @@ run.map;        // { floor: 1, rows: 9, lanes: 4, nodes: MapNode[], bossNodeId: 
 - Types (DESIGN.md 5.2, 6.1): row 1 all normal combat, row 9 all rest sites; elites in rows 4-8,
   Rival nodes in rows 4-8 (`rules.run.rivals.rows`), rest sites in rows 3-7, shops in rows 3-8,
   events in rows 2-8; never two elites, two Rival nodes, two rest sites or two shops directly
-  connected; weights 40 combat / 20 event / 12 elite / 12 rest / 8 shop / 8 rival; at least 2
-  elites, 2 rest sites below row 9, 2 events, 1 shop and 1 Rival node per floor.
+  connected; weights 44 combat / 22 event / 6 elite / 12 rest / 8 shop / 8 rival; at least 1
+  elite, 2 rest sites below row 9, 2 events, 1 shop and 1 Rival node per floor.
 - Words for every node type: `NODE_TYPE_INFO[type]` (`{ label: 'Rival', noun: 'rival fight',
   description, fight }`); the description never names an opponent.
 - The boss node is `{ id: 'boss', row: 10, lane: null, type: 'boss', next: [] }`; draw it centred
