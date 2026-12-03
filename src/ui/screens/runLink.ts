@@ -28,7 +28,7 @@ export function renderRunLink(root: HTMLElement, app: App, payload: string): voi
         h('p', { class: 'eyebrow', text: 'Run link refused' }),
         h('h2', { class: 'section-title', text: 'This run link cannot be used', attrs: { id: 'runlink-title', 'data-autofocus': '', tabindex: '-1' } }),
         h('p', { class: 'runlink__reason', text: view.reason }),
-        h('p', { class: 'muted', text: 'Nothing was added to your collected rivals. A link that was cut short or changed on the way can be copied again from the run summary it was made on.' }),
+        h('p', { class: 'muted', text: 'Nothing was added to your collected rivals.' }),
         h(
           'div',
           { class: 'runlink__actions' },
