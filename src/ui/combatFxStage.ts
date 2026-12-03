@@ -441,13 +441,14 @@ export function createFxStage(opts: {
     a.currentTime = 0;
     live.anims.push(a);
   }
-  const shakeFrames = (c: Cue, amp: number): Keyframe[] => {
+  /** A brief decaying shake. The whole screen shakes only up and down, so it never pushes the page sideways. */
+  const shakeFrames = (c: Cue, amp: number, verticalOnly = false): Keyframe[] => {
     const frames: Keyframe[] = [{ transform: 'translate(0px, 0px)' }];
     const n = 6;
     for (let i = 1; i < n; i++) {
       const fall = 1 - i / n;
-      const x = (rnd(c.seed, i) - 0.5) * 2 * amp * fall;
-      const y = (rnd(c.seed, i + 9) - 0.5) * amp * fall;
+      const x = verticalOnly ? 0 : (rnd(c.seed, i) - 0.5) * 2 * amp * fall;
+      const y = (rnd(c.seed, i + 9) - 0.5) * (verticalOnly ? 2 : 1) * amp * fall;
       frames.push({ transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` });
     }
     frames.push({ transform: 'translate(0px, 0px)' });
@@ -510,7 +511,7 @@ export function createFxStage(opts: {
       case 'shake': {
         if (!full) break;
         const amp = Math.min(7, 2 + 5 * c.mag);
-        if (c.label === 'screen') anim(root, shakeFrames(c, Math.min(5, amp)), c.dur, l, 'add');
+        if (c.label === 'screen') anim(root, shakeFrames(c, Math.min(4, amp), true), c.dur, l, 'add');
         anim(side.panel, shakeFrames(c, amp), c.dur, l, 'add');
         if (c.flash) anim(side.hbar, [{ filter: 'brightness(2.2)' }, { filter: 'brightness(1)', offset: 0.45 }, {}], c.dur, l);
         break;
