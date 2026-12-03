@@ -16,7 +16,6 @@ import {
   playerExtras,
   removalPrice,
   restHealAmount,
-  rivalNodeCounts,
   upgradePrice,
   type FightRecord,
   type MapNode,
@@ -35,7 +34,7 @@ import {
 } from '../sim';
 import { cardView, nameWithMarks } from './cardView';
 import { formatSeconds } from './format';
-import { rivalNodeDescription } from './rivalView';
+import { RIVAL_NODE_DESCRIPTION } from './rivalView';
 
 /** "Row 4 of 9", "The boss", or "Not started" (row 0). */
 export function rowLabel(row: number, rows: number): string {
@@ -249,7 +248,7 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
       // The rules' own description; never anything about which rival (or elite) the node holds.
       return {
         title: `Rival, row ${node.row}`,
-        text: rivalNodeDescription(rivalNodeCounts(run)),
+        text: RIVAL_NODE_DESCRIPTION,
         go: 'Go to the rival',
       };
     }

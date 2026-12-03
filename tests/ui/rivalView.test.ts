@@ -9,7 +9,6 @@ import {
   encodeRunLink,
   getNode,
   MAX_COLLECTED_RIVALS,
-  NODE_TYPE_INFO,
   rivalKey,
   rivalNodeCounts,
   runLinkPayload,
@@ -25,7 +24,7 @@ import {
   mergeMessage,
   opponentRole,
   rivalFightView,
-  rivalNodeDescription,
+  RIVAL_NODE_DESCRIPTION,
   rivalNodesNote,
   rowsWords,
   shareView,
@@ -193,13 +192,12 @@ describe('collectedView', () => {
 
 describe('Rival nodes and rival fights', () => {
   it('rivalNodesNote counts the floor’s Rival nodes without saying which is which', () => {
-    expect(rivalNodesNote({ nodes: 0, withDeck: 0 })).toBeNull();
-    expect(rivalNodesNote({ nodes: 1, withDeck: 1 })).toBe("This floor has 1 Rival node. It holds another player's deck.");
-    expect(rivalNodesNote({ nodes: 3, withDeck: 3 })).toBe("This floor has 3 Rival nodes. Each holds another player's deck.");
-    expect(rivalNodesNote({ nodes: 3, withDeck: 1 })).toBe("This floor has 3 Rival nodes. 1 of them holds another player's deck; at the others, an elite stands in.");
-    expect(rivalNodesNote({ nodes: 2, withDeck: 0 })).toMatch(/elites stand in/);
-    expect(rivalNodeDescription({ nodes: 2, withDeck: 2 })).toBe(NODE_TYPE_INFO.rival.description);
-    expect(rivalNodeDescription({ nodes: 2, withDeck: 1 })).toContain(NODE_TYPE_INFO.rival.description);
+    expect(rivalNodesNote({ nodes: 0 })).toBeNull();
+    expect(rivalNodesNote({ nodes: 1 })).toBe('This floor has 1 Rival node.');
+    // Only the number: the same however many hold a recorded deck.
+    expect(rivalNodesNote({ nodes: 3, withDeck: 3 } as { nodes: number })).toBe('This floor has 3 Rival nodes.');
+    expect(rivalNodesNote({ nodes: 3, withDeck: 0 } as { nodes: number })).toBe('This floor has 3 Rival nodes.');
+    expect(RIVAL_NODE_DESCRIPTION).toMatch(/elite's either way/);
   });
 
   const c = multiFloor(3);
@@ -211,7 +209,7 @@ describe('Rival nodes and rival fights', () => {
     const slot = run.rivals.find((r) => r.nodeId === node.id && r.floor === run.floor)!;
     const info = describeNode(run, node, c);
     expect(info.title).toBe(`Rival, row ${node.row}`);
-    expect(info.text).toBe(rivalNodeDescription(rivalNodeCounts(run)));
+    expect(info.text).toBe(RIVAL_NODE_DESCRIPTION);
     expect(info.text).not.toContain(slot.snapshot!.name);
     expect(currentRival(run, c)).toBeNull();
     run = applyAction(run, { type: 'startFight' }, c);
@@ -225,9 +223,14 @@ describe('Rival nodes and rival fights', () => {
     expect(eliteStoodInForRival(run, run.history[run.history.length - 1]!)).toBe(false);
   });
 
-  it('a Rival node with no deck: an elite stands in, and the after-fight screen can say so', () => {
+  it('a Rival node with no deck: described exactly as one with a deck before the fight; afterwards the stand-in can be named', () => {
+    const withDeck = toRivalEncounter(createRun(21, 'kessa', { bundled: defaultRivals }, c), c);
     let run: RunState = toRivalEncounter(createRun(21, 'kessa', { collected: [], bundled: [] }, c), c);
     expect(rivalNodeCounts(run).withDeck).toBe(0);
+    expect(rivalNodeCounts(withDeck).withDeck).toBeGreaterThan(0);
+    const node = getNode(run, run.path[run.path.length - 1]!);
+    expect(describeNode(run, node, c)).toEqual(describeNode(withDeck, getNode(withDeck, withDeck.path[withDeck.path.length - 1]!), c));
+    expect(describeNode(run, node, c).text).not.toMatch(/stands? in|no other player/i);
     run = applyAction(run, { type: 'startFight' }, c);
     const rec = run.history[run.history.length - 1]!;
     expect(rec.nodeType).toBe('elite');

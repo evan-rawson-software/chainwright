@@ -6,7 +6,6 @@
 import {
   MAX_COLLECTED_RIVALS,
   MAX_RIVAL_NAME_LENGTH,
-  NODE_TYPE_INFO,
   RIVAL_NAME_FALLBACK,
   RunError,
   mergeCollectedRivals,
@@ -266,26 +265,22 @@ export function collectedView(rivals: readonly RivalSnapshot[], content: Content
 // ---------------------------------------------------------------------------
 
 /**
- * How many Rival nodes this floor has (rivalNodeCounts), without saying which holds what. Null when
- * the floor has none.
+ * How many Rival nodes this floor has. Only the number: DESIGN.md 6.1 keeps which Rival nodes hold
+ * a stand-in elite (and whether any do) hidden until the fight starts. Null when the floor has none.
  */
-export function rivalNodesNote(counts: { nodes: number; withDeck: number }): string | null {
-  const { nodes, withDeck } = counts;
+export function rivalNodesNote(counts: { nodes: number }): string | null {
+  const { nodes } = counts;
   if (nodes === 0) return null;
-  const head = nodes === 1 ? 'This floor has 1 Rival node.' : `This floor has ${nodes} Rival nodes.`;
-  if (withDeck === nodes) return `${head} ${nodes === 1 ? 'It holds' : 'Each holds'} another player's deck.`;
-  if (withDeck === 0) return `${head} No other player's deck is available for this floor, so ${nodes === 1 ? 'an elite stands in' : 'elites stand in'}.`;
-  return `${head} ${withDeck} of them hold${withDeck === 1 ? 's' : ''} another player's deck; at the other${nodes - withDeck === 1 ? '' : 's'}, an elite stands in.`;
+  return nodes === 1 ? 'This floor has 1 Rival node.' : `This floor has ${nodes} Rival nodes.`;
 }
 
 /**
- * What a Rival node is, for the map strip and the step before its fight: the rules' description,
- * plus the floor's count when some of its Rival nodes have no deck. Never which node holds what.
+ * What a Rival node is, for the map strip and the step before its fight. The same words for every
+ * Rival node, whether it holds a recorded deck or a stand-in elite (DESIGN.md 6.1: the map and the
+ * pre-fight step do not say which).
  */
-export function rivalNodeDescription(counts: { nodes: number; withDeck: number }): string {
-  const note = counts.withDeck < counts.nodes ? rivalNodesNote(counts) : null;
-  return note ? `${NODE_TYPE_INFO.rival.description} ${note}` : NODE_TYPE_INFO.rival.description;
-}
+export const RIVAL_NODE_DESCRIPTION =
+  "Another player's deck, recorded at this depth of their run, with their bonuses and reload; where no such deck is available, one of this floor's elites instead. You find out who when the fight starts. The reward is an elite's either way.";
 
 /** How the combat screen labels the other side: "Enemy", or "Rival · Orrin, the Warden". */
 export function opponentRole(o: Pick<FightOpponent, 'rival'>): string {
