@@ -19,7 +19,10 @@ import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { cardView, type CardView } from '../cardView';
 import { bonusWords, shownFight } from '../runView';
 import { buildLog, floatsFor, visibleLog, type FloatLabel, type LogEntry } from '../battleLog';
+import { advanceClock, planEffects, type FxMode } from '../combatFx';
+import { createFxStage, type ChipKind, type FxLaneAnchor, type FxSideAnchor, type FxStage } from '../combatFxStage';
 import { h, prefersReducedMotion, setText } from '../dom';
+import { FX_MODES, loadFxMode, saveFxMode } from '../fxSetting';
 import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
 import { clampLabelX, followScroll, layoutRow, playsByPass, pxPerMsWithMinimum } from '../layout';
 import { readRefsOfCard, readWords } from '../valueReads';
@@ -41,6 +44,7 @@ type Pick = { side: SideId; slot: number };
 
 interface Lane {
   root: HTMLElement;
+  anchor: FxLaneAnchor;
   update(v: SideView): void;
   layout(pxPerMs: number): void;
   addFloats(labels: FloatLabel[], v: SideView): void;
@@ -64,13 +68,16 @@ function makeLane(
   const playhead = h('div', { class: 'playhead', attrs: { 'aria-hidden': 'true' } });
   const phLabel = h('div', { class: `playhead__label playhead__label--${side}`, attrs: { 'aria-hidden': 'true' } });
   const floats = h('div', { class: 'floats', attrs: { 'aria-hidden': 'true' } });
-  const track = h('div', { class: 'lane__track', attrs: { role: 'group', 'aria-label': label } }, ...tiles.map((t) => t.el), reloadEl);
+  // The chain drawn between linked cards (combatFxStage.ts): inside the track, so it scrolls with them.
+  const linkLayer = h('div', { class: 'fx-links', attrs: { 'aria-hidden': 'true' } });
+  const track = h('div', { class: 'lane__track', attrs: { role: 'group', 'aria-label': label } }, ...tiles.map((t) => t.el), reloadEl, linkLayer);
   // The track scrolls inside its own box when the row is wider than the screen; the playhead, its
   // label and the floats stay outside it, placed at the playhead's position minus the scroll.
   const scroller = h('div', { class: 'lane__scroll' }, track);
   const root = h('div', { class: `lane lane--${side}` }, scroller, playhead, phLabel, floats);
   let px = 0.1;
   let width = 0;
+  let lay: ReturnType<typeof layoutRow> | null = null;
   let reloadActive = false;
   let lastPass = 0;
   let lastX = 0;
@@ -112,12 +119,20 @@ function makeLane(
 
   const lane: Lane = {
     root,
+    anchor: {
+      root,
+      scroller,
+      tiles: tiles.map((t) => t.el),
+      box: (slot) => lay?.cards[slot] ?? { left: 0, width: 0 },
+      reloadBox: () => lay?.reload ?? { left: 0, width: 0 },
+      linkLayer,
+    },
     playAt(pass, slot) {
       return byPass[pass - 1]?.[slot];
     },
     layout(pxPerMs) {
       px = pxPerMs;
-      const lay = layoutRow(
+      lay = layoutRow(
         deck.map((c) => c.durationMs),
         reloadMs,
         px,
@@ -126,7 +141,7 @@ function makeLane(
       track.style.width = `${lay.width}px`;
       root.classList.toggle('is-scrolling', lay.width > scroller.clientWidth + 1);
       root.style.setProperty('--sec', `${1000 * px}px`);
-      tiles.forEach((t, i) => t.setWidth(lay.cards[i]!.left, lay.cards[i]!.width));
+      tiles.forEach((t, i) => t.setWidth(lay!.cards[i]!.left, lay!.cards[i]!.width));
       reloadEl.style.left = `${lay.reload.left}px`;
       reloadEl.style.width = `${lay.reload.width}px`;
       reloadEl.classList.toggle('reload--narrow', lay.reload.width < 110);
@@ -208,16 +223,26 @@ function makeLane(
 
 interface StatusBar {
   root: HTMLElement;
+  anchor: Omit<FxSideAnchor, 'lane'>;
   update(v: SideView): void;
 }
+
+const CHIP_KINDS: readonly ChipKind[] = ['might', 'thorns', 'poison', 'primed', 'chain'];
 
 function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, start: string | null): StatusBar {
   const subEl = h('div', { class: 'status__sub' });
   const fill = h('div', { class: 'hbar__fill' });
+  // Behind the fill: the trailing "lost" segment; over it: the glow of a heal (combatFxStage.ts).
+  const lost = h('div', { class: 'hbar__lost' });
+  const healEl = h('div', { class: 'hbar__heal' });
+  const hbar = h('div', { class: 'hbar', attrs: { 'aria-hidden': 'true' } }, lost, fill, healEl);
   const hnum = h('span', { class: 'status__num' });
   const block = h('span', { class: 'status__num status__num--block' });
   const energy = h('span', { class: 'status__num status__num--energy' });
-  const chips = h('div', { class: 'chips' });
+  // One chip per status, kept in place (shown or hidden) so effects can find them.
+  const chipEls = Object.fromEntries(CHIP_KINDS.map((k) => [k, h('span', { class: `chip chip--${k}` })])) as Record<ChipKind, HTMLElement>;
+  const none = h('span', { class: 'muted small', text: 'None' });
+  const chips = h('div', { class: 'chips' }, ...CHIP_KINDS.map((k) => chipEls[k]), none);
   let chipKey: string | null = null;
   const root = h(
     'section',
@@ -233,7 +258,7 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
       'div',
       { class: 'status__health' },
       h('span', { class: 'status__k', text: 'Health' }),
-      h('div', { class: 'hbar', attrs: { 'aria-hidden': 'true' } }, fill),
+      hbar,
       hnum,
     ),
     h('div', { class: 'status__kv' }, h('span', { class: 'status__k', text: 'Block' }), block),
@@ -242,6 +267,7 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
   );
   return {
     root,
+    anchor: { panel: root, hbar, lost, healEl, block, energy, chips: chipEls },
     update(v) {
       setText(subEl, sub(v));
       const hp = Math.max(0, v.health);
@@ -249,18 +275,21 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
       setText(hnum, `${hp} / ${v.maxHealth}`);
       setText(block, String(v.block));
       setText(energy, formatEnergy(v.energy));
-      const list: [string, string][] = [];
-      if (v.might) list.push(['might', `Might ${v.might}`]);
-      if (v.thorns) list.push(['thorns', `Thorns ${v.thorns}`]);
-      if (v.poison) list.push(['poison', `Poison ${v.poison}`]);
-      if (v.primed) list.push(['primed', 'Primed']);
-      if (v.chain) list.push(['chain', `Chain ${v.chain}`]);
-      const key = list.map((l) => l[1]).join('|');
+      const text: Record<ChipKind, string> = {
+        might: v.might ? `Might ${v.might}` : '',
+        thorns: v.thorns ? `Thorns ${v.thorns}` : '',
+        poison: v.poison ? `Poison ${v.poison}` : '',
+        primed: v.primed ? 'Primed' : '',
+        chain: v.chain ? `Chain ${v.chain}` : '',
+      };
+      const key = CHIP_KINDS.map((k) => text[k]).join('|');
       if (key !== chipKey) {
         chipKey = key;
-        chips.replaceChildren(
-          ...(list.length ? list.map(([k, t]) => h('span', { class: `chip chip--${k}`, text: t })) : [h('span', { class: 'muted small', text: 'None' })]),
-        );
+        for (const k of CHIP_KINDS) {
+          chipEls[k].hidden = !text[k];
+          setText(chipEls[k], text[k]);
+        }
+        none.hidden = CHIP_KINDS.some((k) => text[k]);
       }
     },
   };
@@ -294,7 +323,10 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   const reduced = prefersReducedMotion();
 
   // ----- playback state -----
+  /** The fight's clock (what stateAt shows), always min(ft, endMs). */
   let t = 0;
+  /** The effects clock: the fight's clock, then on through the finale after the end (combatFx.ts). */
+  let ft = 0;
   let speed = 1;
   let paused = false;
   let last: number | null = null;
@@ -319,7 +351,17 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   };
   const resultBtn = h('button', { class: 'btn btn--primary', text: opts.review ? 'Back' : 'See result', attrs: { type: 'button' }, on: { click: finish } });
   resultBtn.hidden = !opts.review;
-  const controls = h('div', { class: 'controls', attrs: { role: 'group', 'aria-label': 'Playback' } }, pauseBtn, speed1, speed2, skipBtn, resultBtn);
+  // Effects: full / reduced / off, defaulting from the system's reduced-motion setting (fxSetting.ts).
+  const fxNames: Record<FxMode, string> = { full: 'Full', reduced: 'Reduced', off: 'Off' };
+  const fxSelect = h(
+    'select',
+    { class: 'fxsel__select', attrs: { 'aria-label': 'Effects' }, on: { change: () => setFx(fxSelect.value as FxMode) } },
+    ...FX_MODES.map((m) => h('option', { text: fxNames[m], attrs: { value: m } })),
+  );
+  const fxControl = h('label', { class: 'fxsel', attrs: { title: 'How much animation the fight shows' } }, h('span', { class: 'fxsel__k', text: 'Effects', attrs: { 'aria-hidden': 'true' } }), fxSelect);
+  const controls = h('div', { class: 'controls', attrs: { role: 'group', 'aria-label': 'Playback' } }, pauseBtn, speed1, speed2, skipBtn, resultBtn, fxControl);
+  const resultPill = h('div', { class: 'resultpill' });
+  resultPill.hidden = true;
   const announce = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
 
   // ----- detail -----
@@ -366,7 +408,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   );
 
   root.append(
-    app.header(`${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}`, h('div', { class: 'clockwrap' }, clock, otBadge), controls),
+    app.header(`${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}`, h('div', { class: 'clockwrap' }, clock, otBadge, resultPill), controls),
     statusB.root,
     laneB.root,
     logPanel,
@@ -375,6 +417,91 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     statusA.root,
     announce,
   );
+
+  // ----- effects -----
+  // The effects layer can never stop playback: every call into it goes through fx(), and the first
+  // error switches it off for the rest of this fight (the plain screen, as Off shows it), is
+  // reported once, and the fight plays on.
+  const fxMode0: FxMode = loadFxMode(reduced);
+  fxSelect.value = fxMode0;
+  const anchors = { a: { lane: laneA.anchor, ...statusA.anchor }, b: { lane: laneB.anchor, ...statusB.anchor } };
+  let stage: FxStage | null = null;
+  let fxFailed = false;
+  const fxFail = (err: unknown): void => {
+    const s = stage;
+    stage = null;
+    if (!fxFailed) {
+      fxFailed = true;
+      console.error('Chainwright: the combat effects failed and are off for the rest of this fight; the fight plays on.', err);
+    }
+    try {
+      s?.destroy();
+    } catch {
+      // destroy is best-effort; the plain screen below does not depend on it
+    }
+    plainScreen();
+  };
+  /** A Web Animation the effects layer started (not one of the stylesheet's own animations or transitions). */
+  const fxAnimation = (an: Animation): boolean =>
+    !(typeof CSSAnimation !== 'undefined' && an instanceof CSSAnimation) && !(typeof CSSTransition !== 'undefined' && an instanceof CSSTransition);
+  /** Undo what the effects layer may have left on the screen, so it shows as with Off. */
+  const plainScreen = (): void => {
+    try {
+      root.dataset.fx = 'off';
+      for (const side of ['a', 'b'] as const) {
+        const a = anchors[side];
+        a.lane.root.classList.remove('is-defeated');
+        for (const tl of a.lane.tiles) tl.classList.remove('fx-charged');
+        a.lane.linkLayer.replaceChildren();
+        a.panel.classList.remove('is-low', 'has-block', 'is-winner');
+        a.chips.chain.dataset.level = '0';
+        for (const el of [a.lane.root, a.panel, a.hbar, a.block, a.energy, ...a.lane.tiles, ...Object.values(a.chips)]) {
+          for (const an of el.getAnimations?.() ?? []) if (fxAnimation(an)) an.cancel();
+        }
+      }
+      for (const an of root.getAnimations?.() ?? []) if (fxAnimation(an)) an.cancel();
+      // The layer's own overlays, should it have failed while building them.
+      for (const el of document.querySelectorAll('body > .fx-canvas, body > .fx-vignette, body > .fx-banner')) el.remove();
+      fxSelect.value = 'off';
+      fxSelect.disabled = true;
+      fxControl.title = 'Effects are off for this fight (they hit an error)';
+    } catch {
+      // the fight plays on regardless
+    }
+  };
+  /** Call into the effects layer; a throw turns the effects off for this fight instead of reaching playback. */
+  const fx = <T>(f: (s: FxStage) => T): T | undefined => {
+    if (!stage) return undefined;
+    try {
+      return f(stage);
+    } catch (err) {
+      fxFail(err);
+      return undefined;
+    }
+  };
+  try {
+    stage = createFxStage({ root, anchors, plan: planEffects(result, { content, mode: fxMode0 }), mode: fxMode0, endMs: result.endMs });
+  } catch (err) {
+    fxFail(err);
+  }
+  const fxMode = (): FxMode => stage?.mode ?? 'off';
+  /** Where the effects clock stops: after the finale (or at the end, with effects off). */
+  const stopAt = (): number => (stage && stage.mode !== 'off' ? stage.plan.finaleEnd : result.endMs);
+  let lastView: ReturnType<typeof stateAt> | null = null;
+  const setFx = (mode: FxMode): void => {
+    if (!stage) return;
+    saveFxMode(mode);
+    fx((s) => s.setMode(mode, planEffects(result, { content, mode })));
+    // After the fight, a new setting shows the final state rather than replaying the finale.
+    if (ended) ft = stopAt();
+    render(true);
+  };
+  /** Advance the effects clock; the plain clock when the effects are off (or fail). */
+  const advance = (dt: number): number => {
+    const plain = Math.min(result.endMs, ft + dt * speed);
+    if (!stage || stage.mode === 'off') return plain;
+    return fx((s) => advanceClock(s.plan, result.endMs, ft, dt, speed, s.mode)) ?? plain;
+  };
 
   // ----- rendering -----
   const shortestMs = Math.min(...(['a', 'b'] as const).flatMap((s) => result.input[s].deck.map((e) => resolveCard(e, content).durationMs)));
@@ -453,7 +580,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     statusA.update(v.a);
     statusB.update(v.b);
     if (v.eventCount !== lastEventCount || force) {
-      if (lastEventCount >= 0 && !reduced && v.eventCount > lastEventCount && v.eventCount - lastEventCount <= MAX_FLOAT_EVENTS) {
+      if (lastEventCount >= 0 && !reduced && fxMode() === 'off' && v.eventCount > lastEventCount && v.eventCount - lastEventCount <= MAX_FLOAT_EVENTS) {
         const fl = floatsFor(events, lastEventCount, v.eventCount);
         laneA.addFloats(fl.filter((f) => f.side === 'a'), v.a);
         laneB.addFloats(fl.filter((f) => f.side === 'b'), v.b);
@@ -464,6 +591,16 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     renderDetail(v);
     renderOvertime(v.eventCount);
     if (v.winner && !ended) end(v.winner);
+    lastView = v;
+    fx((s) => s.render(ft, v, ended));
+    settle();
+  };
+  /** Once the clock has stopped after the end, there is nothing left to pause. */
+  const settle = (): void => {
+    if (ended && ft >= stopAt() && !pauseBtn.disabled) {
+      setPaused(false);
+      pauseBtn.disabled = true;
+    }
   };
 
   const renderOvertime = (eventCount: number): void => {
@@ -481,36 +618,52 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
 
   const end = (winner: BattleResult['winner']): void => {
     ended = true;
-    pauseBtn.disabled = true;
     skipBtn.hidden = true;
     resultBtn.hidden = false;
     const text = winner === 'a' ? 'You win.' : winner === 'b' ? `${enemy.name} wins.` : 'Draw.';
     announce.textContent = `Fight over. ${text}`;
     root.classList.add('is-ended');
+    resultPill.textContent = winner === 'a' ? 'Victory' : winner === 'b' ? 'Defeat' : 'Draw';
+    resultPill.dataset.tone = winner === 'a' ? 'win' : winner === 'b' ? 'loss' : 'draw';
+    resultPill.hidden = false;
     const active = document.activeElement;
     if (!active || active === document.body || active === skipBtn || active === pauseBtn) resultBtn.focus();
   };
 
   const frame = (now: number): void => {
-    if (last !== null && !paused && !ended) {
-      t = Math.min(result.endMs, t + Math.min(now - last, MAX_FRAME_MS) * speed);
-      render();
-    }
-    last = now;
+    // The next frame first, so nothing below can end the loop.
     raf = requestAnimationFrame(frame);
+    const dt = last === null ? 0 : Math.min(now - last, MAX_FRAME_MS);
+    last = now;
+    // Read layout for the effects first, before this frame writes anything.
+    fx((s) => s.measure());
+    if (dt > 0 && !paused && ft < stopAt()) {
+      ft = advance(dt);
+      t = Math.min(ft, result.endMs);
+      render();
+    } else if (lastView) {
+      // Paused or finished: keep what is on screen lined up (rows can still be scrolled).
+      const v = lastView;
+      fx((s) => s.render(ft, v, ended));
+      settle();
+    }
   };
 
   const setPaused = (p: boolean): void => {
     paused = p;
     pauseBtn.textContent = p ? 'Resume' : 'Pause';
     root.classList.toggle('is-paused', p);
+    fx((s) => s.setPaused(p));
   };
   const setSpeed = (s: number): void => {
     speed = s;
+    fx((st) => st.setSpeed(s));
     speed1.setAttribute('aria-pressed', String(s === 1));
     speed2.setAttribute('aria-pressed', String(s === 2));
   };
   const skip = (): void => {
+    // Straight to the final state: every effect still in flight is retired.
+    ft = stopAt();
     t = result.endMs;
     render();
   };
@@ -524,5 +677,6 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   return () => {
     cancelAnimationFrame(raf);
     ro.disconnect();
+    fx((s) => s.destroy());
   };
 }

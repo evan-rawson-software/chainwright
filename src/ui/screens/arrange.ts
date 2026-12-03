@@ -9,7 +9,7 @@ import { cardView, type CardView } from '../cardView';
 import { extrasSummary } from '../runView';
 import { h, prefersReducedMotion } from '../dom';
 import { energyAmount, formatEnergy } from '../format';
-import { curveDescription, forecastNotes, forecastSummary, type SlotNote } from '../forecastView';
+import { curveDescription, forecastNotes, forecastSummary, tileAriaLabel, type SlotNote } from '../forecastView';
 import { curvePoints, dropIndex, energyY, layoutRow, moveItem, pxPerMsWithMinimum, type RowLayout } from '../layout';
 
 interface Item {
@@ -178,17 +178,7 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       else if (n.echo) t.setMarker(n.value && !n.value.ok ? n.value.marker : n.echo, n.why ? 'off' : 'on');
       else if (n.value) t.setMarker(n.value.marker, n.value.ok ? 'on' : 'off');
       else t.setMarker('');
-      const status = n.fizzle
-        ? ' Will fizzle.'
-        : n.condition
-          ? ` ${n.condition.label}.`
-          : n.echo
-            ? ` ${n.echo}.`
-            : n.value
-              ? ` ${n.value.label}.`
-              : '';
-      const marks = it.card.marks.label ? ` ${it.card.marks.label}` : '';
-      t.el.setAttribute('aria-label', `${i + 1} of ${items.length}: ${it.card.name}, ${it.card.type}.${status}${marks}`);
+      t.el.setAttribute('aria-label', tileAriaLabel(i, items.length, it.card, n, it.card.marks.label));
     });
     relayout();
     renderSelected();

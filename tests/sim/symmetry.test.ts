@@ -1,7 +1,9 @@
 // DESIGN.md 2.5: "All events at one millisecond resolve together, with neither side having
 // priority". Fighting (a, b) and (b, a) must give the same fight with the sides swapped, event for
-// event. Within one millisecond the engine lists side a's events before side b's, so the check
-// compares, per millisecond and per side, the events that changed that side, in order.
+// event. Within each step of a millisecond side a's plays resolve before side b's, and each event
+// is tagged with the side it changes, so swapping seats reorders events across sides (both attacking
+// at t=0: play a, play b, hit b, hit a, thorns b, thorns a). The check therefore compares, per
+// millisecond and per side, the events that changed that side, in order.
 import { describe, expect, it } from 'vitest';
 import {
   createRng,

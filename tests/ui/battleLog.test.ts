@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { forecastPass, getCard, simulateBattle, type BattleResult, type DeckEntry } from '../../src/sim';
 import { buildLog, floatsFor, visibleLog, type LogEntry } from '../../src/ui/battleLog';
 import { cardView } from '../../src/ui/cardView';
-import { forecastNotes, forecastSummary } from '../../src/ui/forecastView';
+import { forecastNotes, forecastSummary, tileAriaLabel } from '../../src/ui/forecastView';
 import { fight } from '../sim/helpers';
 
 function logOf(r: BattleResult): LogEntry[] {
@@ -298,5 +298,31 @@ describe('forecast notes', () => {
     const m = forecastNotes(e.map((id) => getCard(id)), forecastPass(e));
     expect(m[1]).toMatchObject({ echo: 'Echoes Cumulative Dose', value: { label: '1 card before: adds 0 Poison', ok: false } });
     expect(m[1]!.why).toMatch(/^It repeats Cumulative Dose from its own place\. It counts the 1 card ahead of it, which is too few/);
+  });
+  it('a tile’s accessible label says every flag, and an unflagged reading only when it is the only note', () => {
+    const e = ['cumulative-dose', 'echo'];
+    const cards = e.map((id) => getCard(id));
+    const m = forecastNotes(cards, forecastPass(e));
+    // A flagged Echo: the Echo line and the flag.
+    expect(tileAriaLabel(1, 2, cards[1]!, m[1]!)).toBe(
+      '2 of 2: Echo, skill. Echoes Cumulative Dose. 1 card before: adds 0 Poison.',
+    );
+    // A flagged card with no other line, and its marks.
+    expect(tileAriaLabel(0, 2, cards[0]!, m[0]!, 'Upgraded')).toBe(
+      '1 of 2: Cumulative Dose, skill. 0 cards before. Upgraded',
+    );
+    // An unflagged Echo reading is not repeated; a lone unflagged reading is said.
+    const d = ['jab', 'tempo-cut', 'echo'];
+    const dc = d.map((id) => getCard(id));
+    const n = forecastNotes(dc, forecastPass(d));
+    expect(tileAriaLabel(2, 3, dc[2]!, n[2]!)).toBe('3 of 3: Echo, skill. Echoes Tempo Cut.');
+    expect(tileAriaLabel(1, 3, dc[1]!, n[1]!)).toBe(`2 of 3: Tempo Cut, attack. ${n[1]!.value!.label}.`);
+    // A condition line with a flagged reading says both; a fizzle says only that.
+    const note = { slot: 0, fizzle: null, echo: null, why: 'x', condition: { met: true, label: 'Link on' },
+      value: { label: 'No next card', ok: false, detail: 'x', marker: 'No next card' } };
+    expect(tileAriaLabel(0, 1, { name: 'X', type: 'attack' }, note)).toBe('1 of 1: X, attack. Link on. No next card.');
+    expect(tileAriaLabel(0, 1, { name: 'X', type: 'attack' }, { ...note, fizzle: { needUnits: 2, hadUnits: 1 } })).toBe(
+      '1 of 1: X, attack. Will fizzle.',
+    );
   });
 });

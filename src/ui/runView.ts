@@ -274,7 +274,7 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
         title: `Shop, row ${node.row}`,
         text: canUpgradeCard(run)
           ? `Five cards for sale, one card upgrade for ${upgradePrice(content)} gold, and card removal for ${removalPrice(run, content)} gold. You have ${run.gold} gold.`
-          : `Five cards for sale and card removal for ${removalPrice(run, content)} gold. Every card in your deck is already upgraded. You have ${run.gold} gold.`,
+          : `Five cards for sale, one card upgrade for ${upgradePrice(content)} gold (every card you hold now is already upgraded, but a card bought here can be), and card removal for ${removalPrice(run, content)} gold. You have ${run.gold} gold.`,
         go: 'Go to the shop',
       };
     case 'event':

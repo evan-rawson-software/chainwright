@@ -2770,3 +2770,390 @@ a {
     order: 5;
   }
 }
+
+/* ===== Combat effects layer (combatFx.ts, combatFxStage.ts) ===================================
+   The canvas, vignette and banner sit over the viewport and never take pointer events. Loops
+   below run at the playback speed (--fx-speed) and stop while paused; none repeats faster than
+   about twice a second at 2×. [data-fx] on the combat screen is the Effects setting. */
+
+.fx-canvas {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 40;
+}
+.fx-vignette,
+.fx-vignette__pulse {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, rgb(255 90 60 / 0) 55%, rgb(255 90 60 / 0.16) 82%, rgb(229 72 77 / 0.34) 100%);
+}
+.fx-vignette {
+  z-index: 39;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.fx-vignette__pulse {
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 45%, rgb(255 90 60 / 0) 50%, rgb(255 120 60 / 0.32) 85%, rgb(255 60 40 / 0.5) 100%);
+}
+.fx-vignette.is-on {
+  opacity: 1;
+}
+.fx-vignette[data-fx='full'].is-on {
+  animation: fx-heat calc(1.6s / var(--fx-speed, 1)) ease-in-out infinite alternate;
+}
+.fx-vignette[data-fx='off'] {
+  display: none;
+}
+@keyframes fx-heat {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fx-banner {
+  position: fixed;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  z-index: 41;
+  pointer-events: none;
+  opacity: 0;
+  text-align: center;
+  padding: 8px 30px 10px;
+  border-radius: 14px;
+  background: rgb(18 20 26 / 0.86);
+  border: 2px solid var(--energy);
+  box-shadow: 0 0 40px rgb(255 211 77 / 0.35);
+  white-space: nowrap;
+}
+.fx-banner__word {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(32px, 8vw, 56px);
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffe9a3;
+  text-shadow: 0 0 18px rgb(255 211 77 / 0.6);
+}
+.fx-banner__sub {
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--soft);
+}
+.fx-banner[data-tone='loss'] {
+  border-color: var(--health);
+  box-shadow: 0 0 40px rgb(229 72 77 / 0.4);
+}
+.fx-banner[data-tone='loss'] .fx-banner__word {
+  color: #ffb3b5;
+  text-shadow: 0 0 18px rgb(229 72 77 / 0.7);
+}
+.fx-banner[data-tone='draw'] {
+  border-color: var(--muted);
+  box-shadow: none;
+}
+.fx-banner[data-tone='draw'] .fx-banner__word {
+  color: var(--text);
+  text-shadow: none;
+}
+
+.resultpill {
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid var(--energy);
+  color: #ffe9a3;
+  background: #2b2718;
+}
+.resultpill[data-tone='loss'] {
+  border-color: var(--health);
+  color: var(--bad-text);
+  background: var(--bad-bg);
+}
+.resultpill[data-tone='draw'] {
+  border-color: var(--line);
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.fxsel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 12px;
+  color: var(--muted);
+}
+.fxsel__select {
+  height: 34px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0 6px;
+}
+.fxsel:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.fxsel__select:focus {
+  outline: none;
+}
+
+/* Health: the fill sits over a pale "lost" segment that catches up, and under a heal glow. */
+.screen--combat .hbar {
+  position: relative;
+}
+.screen--combat .hbar__fill {
+  position: relative;
+  z-index: 1;
+}
+/* Full and Reduced draw their own trail behind the fill, so the fill itself moves at once; Off
+   keeps the plain bar's easing. */
+.screen--combat[data-fx='full'] .hbar__fill,
+.screen--combat[data-fx='reduced'] .hbar__fill {
+  transition: none;
+}
+.hbar__lost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: 0;
+  background: #f6d6d7;
+  opacity: 0.85;
+}
+.hbar__heal {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 0;
+  z-index: 2;
+  opacity: 0;
+  background: #6fdcc0;
+  box-shadow: 0 0 8px #6fdcc0;
+}
+.screen--combat[data-fx='off'] .hbar__lost,
+.screen--combat[data-fx='off'] .hbar__heal {
+  display: none;
+}
+.status.is-low .hbar {
+  box-shadow: 0 0 0 1px var(--health);
+}
+/* Ambient loops animate only the opacity of a glow layer (composited, no repaint per frame). */
+@keyframes fx-pulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.screen--combat[data-fx='full'] .status.is-low .hbar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 5px 2px rgb(255 150 150 / 0.95);
+  opacity: 0;
+  animation: fx-pulse calc(1.1s / var(--fx-speed, 1)) ease-in-out infinite;
+}
+.status.has-block .status__num--block {
+  text-shadow: 0 0 8px rgb(91 155 255 / 0.8);
+}
+.status.is-winner .status__name {
+  color: #ffe9a3;
+  text-shadow: 0 0 12px rgb(255 211 77 / 0.5);
+}
+.screen--combat .status__num {
+  display: inline-block;
+}
+
+/* Statuses: Poison throbs while it lasts; the Chain chip burns brighter as Chain climbs. */
+.chip--thorns {
+  border-color: #a6dc6a;
+}
+.chip--chain {
+  border-color: #ffc94d;
+  color: #ffe6a8;
+}
+.screen--combat .chip--poison,
+.screen--combat .chip--chain {
+  position: relative;
+}
+.screen--combat[data-fx='full'] .chip--poison::after,
+.screen--combat[data-fx='full'] .chip--chain:not([data-level='0']):not([data-level='1'])::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 10px 2px rgb(169 139 255 / 0.75);
+  opacity: 0;
+  pointer-events: none;
+  animation: fx-pulse calc(1.2s / var(--fx-speed, 1)) ease-in-out infinite;
+}
+.chip--chain[data-level='2'] {
+  box-shadow: 0 0 6px rgb(255 201 77 / 0.35);
+}
+.chip--chain[data-level='3'],
+.chip--chain[data-level='4'] {
+  background: #3a2c12;
+  box-shadow: 0 0 10px rgb(255 177 74 / 0.55);
+}
+.chip--chain[data-level='5'],
+.chip--chain[data-level='6'] {
+  background: #4a2a0c;
+  color: #ffffff;
+  border-color: #ffb14a;
+  box-shadow: 0 0 14px 2px rgb(255 177 74 / 0.75);
+}
+.screen--combat[data-fx='full'] .chip--chain:not([data-level='0']):not([data-level='1'])::after {
+  box-shadow: 0 0 12px 3px rgb(255 190 80 / 0.85);
+  animation-duration: calc(0.9s / var(--fx-speed, 1));
+}
+
+/* Primed: the next Attack carries the charge. */
+.tile.fx-charged {
+  box-shadow: inset 0 0 0 2px var(--energy), inset 0 0 14px rgb(255 211 77 / 0.45), 0 0 10px rgb(255 211 77 / 0.5);
+}
+.tile.fx-charged::after {
+  content: '×2';
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--energy);
+}
+.screen--combat[data-fx='full'] .tile.fx-charged::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px #fff1b8, inset 0 0 20px rgb(255 211 77 / 0.75);
+  opacity: 0;
+  pointer-events: none;
+  animation: fx-pulse calc(1s / var(--fx-speed, 1)) ease-in-out infinite;
+}
+.screen--combat[data-fx='off'] .tile.fx-charged {
+  box-shadow: inset 0 0 0 1px var(--t-edge);
+}
+.screen--combat[data-fx='off'] .tile.fx-charged::after {
+  content: none;
+}
+
+/* The chain on a row: a pair of links on each join between linked cards. */
+.fx-links {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.fx-link {
+  position: absolute;
+  top: 4px;
+  width: 24px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 3px rgb(255 201 77 / 0.6));
+}
+.fx-link__a,
+.fx-link__b {
+  position: absolute;
+  top: 2px;
+  width: 14px;
+  height: 10px;
+  border: 2.5px solid #ffc94d;
+  border-radius: 999px;
+}
+.fx-link__a {
+  left: 0;
+}
+.fx-link__b {
+  right: 0;
+  top: 0;
+  width: 10px;
+  height: 14px;
+}
+.fx-link[data-level='3'] .fx-link__a,
+.fx-link[data-level='3'] .fx-link__b,
+.fx-link[data-level='4'] .fx-link__a,
+.fx-link[data-level='4'] .fx-link__b {
+  border-color: #ffb14a;
+}
+.fx-link[data-level='5'],
+.fx-link[data-level='6'] {
+  filter: drop-shadow(0 0 5px rgb(255 177 74 / 0.95));
+}
+.fx-link[data-level='5'] .fx-link__a,
+.fx-link[data-level='5'] .fx-link__b,
+.fx-link[data-level='6'] .fx-link__a,
+.fx-link[data-level='6'] .fx-link__b {
+  border-color: #fff4d0;
+}
+.screen--combat[data-fx='off'] .fx-links {
+  display: none;
+}
+
+/* The finish: the loser's row stays broken and dim. */
+.lane.is-defeated {
+  filter: grayscale(1) brightness(0.55);
+  transform: translateY(4px);
+}
+
+/* Once the effects timeline has ended (or after Skip) every loop stops; the final state stays, still. */
+.screen--combat.is-fx-done .status.is-low .hbar::after,
+.screen--combat.is-fx-done .chip--poison::after,
+.screen--combat.is-fx-done .chip--chain::after,
+.screen--combat.is-fx-done .tile.fx-charged::before,
+.fx-vignette.is-fx-done {
+  animation: none !important;
+}
+/* ...and the Overtime glow is simply there, without fading in (e.g. after Skip). */
+.fx-vignette.is-fx-done {
+  transition: none;
+}
+
+/* Pause stops every loop where it is. */
+.screen--combat.is-paused,
+.screen--combat.is-paused *,
+.screen--combat.is-paused *::before,
+.screen--combat.is-paused *::after,
+.fx-vignette.is-paused,
+.fx-vignette.is-paused * {
+  animation-play-state: paused !important;
+}
+
+@media (max-width: 760px) {
+  .fx-link {
+    top: 4px;
+  }
+  .controls .fxsel {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  .fx-banner {
+    padding: 6px 20px 8px;
+  }
+}
