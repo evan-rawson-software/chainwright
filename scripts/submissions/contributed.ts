@@ -9,16 +9,18 @@
 //   generated pool, or to one earlier in the same merge is not added.
 // - At most BUNDLED_PER_SLOT entries per character, floor and row: past that the oldest go (the
 //   newest are kept), so the file never grows without bound.
-// - Every snapshot is validated again here, whatever was checked before.
+// - Every snapshot is validated again here, whatever was checked before; entries of the current
+//   file that a content change made illegal are removed (and reported), not a reason to stop.
 
 import {
   BUNDLED_PER_SLOT,
   generatedRivals,
   rivalKey,
+  readContributedPool,
   rivalSlotKey,
-  validateContributedPool,
   validateRivalSnapshot,
   type ContributedRival,
+  type DroppedContribution,
   type RivalSnapshot,
 } from '../../src/run';
 import { defaultContent, type Content } from '../../src/sim';
@@ -42,8 +44,12 @@ export interface ContributedMerge {
   duplicates: { issue: number; rival: RivalSnapshot; of: DuplicateOf }[];
   /** Incoming decks refused by validation (should not happen: submissions are checked first). */
   invalid: { issue: number; reason: string }[];
-  /** Entries dropped to keep BUNDLED_PER_SLOT per slot (older ones, possibly just added). */
+  /** Incoming decks not kept because their slot already holds BUNDLED_PER_SLOT newer ones. */
   displaced: ContributedRival[];
+  /** Entries already in the file removed to make room for newer ones (BUNDLED_PER_SLOT per slot). */
+  madeRoom: ContributedRival[];
+  /** Entries already in the file that are no longer legal (e.g. after a content change), removed. */
+  removedIllegal: DroppedContribution[];
 }
 
 const DEFAULT_ABOUT =
@@ -61,8 +67,9 @@ export function formatContributed(entries: readonly ContributedRival[], about: s
 }
 
 /**
- * Merge accepted submissions into the contributed file's current text. Throws when the current file
- * is not valid (the owner fixes it first) or an issue number is not a positive whole number.
+ * Merge accepted submissions into the contributed file's current text. Entries of the current file
+ * that are no longer legal are removed and listed in `removedIllegal` (readContributedPool). Throws
+ * only when the file is not JSON of the right shape, or an issue number is not a positive whole number.
  */
 export function mergeContributions(
   currentText: string,
@@ -76,17 +83,21 @@ export function mergeContributions(
   } catch {
     throw new Error('content/rivals-contributed.json is not valid JSON');
   }
-  const current = validateContributedPool(raw, content);
-  if (!current.ok) throw new Error(`content/rivals-contributed.json is not valid: ${current.errors.slice(0, 5).join('; ')}`);
+  if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as { rivals?: unknown }).rivals)) {
+    throw new Error('content/rivals-contributed.json is not an object { about?, rivals: [...] }');
+  }
+  // Tolerant: entries that are no longer legal are removed and reported, not a reason to stop.
+  const current = readContributedPool(raw, content);
   const about = typeof (raw as { about?: unknown }).about === 'string' ? (raw as { about: string }).about : DEFAULT_ABOUT;
 
   for (const a of accepted) if (!Number.isSafeInteger(a.issue) || a.issue < 1) throw new Error('an issue number is not a positive whole number');
   const order = [...accepted].sort((x, y) => x.issue - y.issue);
 
   const generatedKeys = new Set(generated.map(rivalKey));
-  const contributedKeys = new Set(current.value.map((e) => rivalKey(e.rival)));
+  const contributedKeys = new Set(current.entries.map((e) => rivalKey(e.rival)));
   const mergeKeys = new Set<string>();
-  const entries: ContributedRival[] = [...current.value];
+  const existing = new Set<ContributedRival>(current.entries);
+  const entries: ContributedRival[] = [...current.entries];
   const added: ContributedRival[] = [];
   const duplicates: ContributedMerge['duplicates'] = [];
   const invalid: ContributedMerge['invalid'] = [];
@@ -125,13 +136,14 @@ export function mergeContributions(
     count.set(slot, n + 1);
   }
   const kept = entries.filter((e) => keep.has(e));
-  const displaced = entries.filter((e) => !keep.has(e));
   return {
     text: formatContributed(kept, about),
     entries: kept,
     added: added.filter((e) => keep.has(e)),
     duplicates,
     invalid,
-    displaced,
+    displaced: entries.filter((e) => !keep.has(e) && !existing.has(e)),
+    madeRoom: entries.filter((e) => !keep.has(e) && existing.has(e)),
+    removedIllegal: current.dropped,
   };
 }

@@ -6,7 +6,7 @@
 import type { RivalSnapshot } from '../../src/run';
 import { defaultContent, type Content } from '../../src/sim';
 import type { ContributedMerge } from './contributed';
-import { commitText, mdCode, mdFence, mdText } from './escape';
+import { commitText, mdFence, mdText, prName } from './escape';
 import type { Strength } from './strength';
 import { deckDetails, deckHeading } from './submission';
 
@@ -37,14 +37,33 @@ const issueRef = (n: number): string => {
   return `#${n}`;
 };
 
-export function prTitle(merge: ContributedMerge, included: readonly CollectedIssue[]): string {
-  return `Add ${plural(merge.added.length, 'contributed rival deck')} from ${plural(included.length, 'submission')}`;
+/** The issues that had at least one deck added: the only ones the pull request closes. */
+export function closedIssues(merge: ContributedMerge): number[] {
+  return [...new Set(merge.added.map((e) => e.issue))].sort((a, b) => a - b);
 }
 
-function strengthCell(st: Strength): string {
-  if (st.verdict === 'no range' || !st.range) return 'no generated decks here to compare with';
-  const where = st.verdict === 'within' ? 'within the range' : st.verdict === 'above' ? '**above the range: deadlier than every generated deck here**' : '**below the range: tamer than every generated deck here**';
-  return `${num(st.range.min)} to ${num(st.range.max)} (median ${num(st.range.median)}, ${st.range.decks} decks): ${where}`;
+export function prTitle(merge: ContributedMerge, included: readonly CollectedIssue[]): string {
+  const removed = merge.removedIllegal.length;
+  if (merge.added.length === 0 && removed > 0) return `Remove ${plural(removed, 'contributed rival deck')} that ${removed === 1 ? 'is' : 'are'} no longer legal`;
+  const from = closedIssues(merge).length || included.length;
+  return `Add ${plural(merge.added.length, 'contributed rival deck')} from ${plural(from, 'submission')}${removed ? `, remove ${removed} no longer legal` : ''}`;
+}
+
+const rangeWords = (r: { min: number; max: number; median: number; atCap: boolean }): string =>
+  `${num(r.min)} to ${num(r.max)}${r.atCap ? ' (at the cap)' : ''}, median ${num(r.median)}`;
+
+function strengthCells(st: Strength): string {
+  const lethal = `${num(st.lethality)}${st.range ? ` (generated ${rangeWords(st.range)})` : ''}`;
+  const deep = `${num(st.deep)}${st.deepRange ? ` (generated ${rangeWords(st.deepRange)})` : ''}`;
+  const where =
+    st.verdict === 'no range'
+      ? 'no generated decks here to compare with'
+      : st.verdict === 'within'
+        ? 'within the range'
+        : st.verdict === 'above'
+          ? '**above the range: deadlier than every generated deck here**'
+          : '**below the range: tamer than every generated deck here**';
+  return `${lethal} | ${deep} | ${where}`;
 }
 
 /**
@@ -58,28 +77,34 @@ export function prBody(
   content: Content = defaultContent,
 ): string {
   const out: string[] = [];
+  const closes = closedIssues(merge);
   out.push(
-    `This pull request adds ${plural(merge.added.length, 'contributed rival deck')} to \`${CONTRIBUTED_PATH}\`, from ${plural(included.length, 'submission')} that the collection workflow checked again from their current text. Nothing reaches the game until a maintainer merges it; merging closes the issues listed here.`,
+    merge.added.length
+      ? `This pull request adds ${plural(merge.added.length, 'contributed rival deck')} to \`${CONTRIBUTED_PATH}\`, from submissions that the collection workflow checked again from their current text. Nothing reaches the game until a maintainer merges it; merging closes the issues listed here (only those with at least one deck added).`
+      : `This pull request adds no deck to \`${CONTRIBUTED_PATH}\`; it removes entries the game no longer accepts (see "Removed: no longer legal" below). It closes no issue.`,
     '',
   );
-  const sorted = [...included].sort((a, b) => a.issue - b.issue);
-  for (const inc of sorted) out.push(`Closes ${issueRef(inc.issue)}`);
-  if (sorted.length) out.push('');
+  for (const n of closes) out.push(`Closes ${issueRef(n)}`);
+  if (closes.length) out.push('');
   out.push(
-    "Strength: each deck's lethality is the health it takes, on average, from a panel of the generated decks recorded at the same floor and row (as players at 48 of 60 health), fighting as a rival at its floor's scoring health, measured as `scripts/generate-rivals.ts` measures its candidates. It is compared with the same measure for the generated decks there. A deck outside that range is an outlier to look at before merging.",
+    "Strength, two figures, each the health a deck takes on average from a panel of the generated decks recorded at the same floor and row, fighting as a rival at its floor's scoring health (`scripts/lib/lethality.ts`):",
+    '',
+    '- **Lethality**: the panel at 48 of 60 health, the measure `scripts/generate-rivals.ts` chooses the generated pool by. It cannot exceed 48 (every panel deck killed); where the generated range reaches 48 it says "at the cap", and a deadlier deck cannot show above it.',
+    '- **Damage before falling**: the panel at 240 health, so the deck almost always falls first; how much it does before that. It keeps separating decks that kill the panel at 48. The verdict compares this figure with the generated decks here.',
     '',
   );
 
+  const sorted = [...included].sort((a, b) => a.issue - b.issue);
   for (const inc of sorted) {
     const mine = merge.added.filter((e) => e.issue === inc.issue);
-    out.push(`### ${issueRef(inc.issue)} from ${mdCode(inc.name)}`, '');
+    out.push(`### ${issueRef(inc.issue)} from ${prName(inc.name)}`, '');
     if (!mine.length) {
-      out.push('No deck from this submission is added (see "Not added" below).', '');
+      out.push('No deck from this submission is added (see "Not added" below), so this pull request does not close the issue: close it by hand.', '');
       continue;
     }
-    out.push('| Deck | Lethality | Generated decks here |', '| --- | ---: | --- |');
+    out.push('| Deck | Lethality (of 48) | Damage before falling (of 240) | Verdict |', '| --- | --- | --- | --- |');
     const strengths = mine.map((e) => strengthOf(e.rival));
-    mine.forEach((e, i) => out.push(`| ${mdText(deckHeading(e.rival, content))} | ${num(strengths[i]!.lethality)} | ${strengthCell(strengths[i]!)} |`));
+    mine.forEach((e, i) => out.push(`| ${mdText(deckHeading(e.rival, content))} | ${strengthCells(strengths[i]!)} |`));
     out.push('');
     for (const e of mine) out.push(deckDetails(e.rival, content));
     out.push('');
@@ -88,17 +113,41 @@ export function prBody(
   const notAdded: string[] = [];
   for (const d of merge.duplicates) notAdded.push(`- ${issueRef(d.issue)}, ${mdText(deckHeading(d.rival, content))}: the same deck is already in the ${d.of === 'this merge' ? 'decks added by this pull request' : d.of}.`);
   for (const d of merge.displaced) {
-    notAdded.push(`- ${issueRef(d.issue)}, ${mdText(deckHeading(d.rival, content))}: removed to keep at most 3 contributed decks for this character, floor and row (newer ones are kept).`);
+    notAdded.push(`- ${issueRef(d.issue)}, ${mdText(deckHeading(d.rival, content))}: its character, floor and row already get 3 newer contributed decks in this pull request.`);
   }
   for (const d of merge.invalid) notAdded.push(`- ${issueRef(d.issue)}: a deck failed validation: ${mdText(d.reason)}`);
   for (const s of [...skipped].sort((a, b) => a.issue - b.issue)) notAdded.push(`- ${issueRef(s.issue)} was not included: ${mdText(s.reason)}`);
   if (notAdded.length) out.push('### Not added', '', ...notAdded, '');
+
+  if (merge.madeRoom.length) {
+    out.push(
+      '### Removed to make room',
+      '',
+      'Decks merged earlier, removed because their character, floor and row now hold 3 newer contributed decks (the newest are kept):',
+      '',
+      ...merge.madeRoom.map((e) => `- From ${issueRef(e.issue)}, ${prName(e.rival.name)}: ${mdText(deckHeading(e.rival, content))}`),
+      '',
+    );
+  }
+  if (merge.removedIllegal.length) {
+    out.push(
+      '### Removed: no longer legal',
+      '',
+      `Entries of \`${CONTRIBUTED_PATH}\` that the game no longer accepts (usually after a card or rule change). The game already leaves them out; this removes them from the file:`,
+      '',
+      ...merge.removedIllegal.map(
+        (d) => `- Entry ${d.index}${d.issue !== null ? `, from ${issueRef(d.issue)}` : ''}${d.name !== null ? `, ${prName(d.name)}` : ''}: ${mdText(d.reason)}`,
+      ),
+      '',
+    );
+  }
 
   out.push(
     '### Before merging',
     '',
     '- Read the decks above; an outlier in strength, or a name you would not ship, is reason enough to leave it out.',
     `- To leave a deck out, delete its line from \`${CONTRIBUTED_PATH}\` in this pull request (and remove the \`Closes\` line of its issue if you leave out all of that issue's decks), or close the pull request.`,
+    '- If you squash-merge, check the commit message GitHub proposes: by default it can be this description.',
     '- Pull requests opened by a workflow do not start the CI workflow; the collection already ran the type check, the tests and the build on this change. Closing and reopening the pull request runs CI if you want it here too.',
     '',
   );
@@ -109,8 +158,10 @@ export function prBody(
 export function commitMessage(merge: ContributedMerge, included: readonly CollectedIssue[]): string {
   const lines = [...included]
     .sort((a, b) => a.issue - b.issue)
-    .map((inc) => `- issue ${issueRef(inc.issue).slice(1)}: ${plural(merge.added.filter((e) => e.issue === inc.issue).length, 'deck')} from "${commitText(inc.name)}"`);
-  return [prTitle(merge, included), '', 'Collected by the Collect rival submissions workflow; every deck validated again.', '', ...lines, ''].join('\n');
+    .map((inc) => `- issue ${issueRef(inc.issue).slice(1)}: ${plural(merge.added.filter((e) => e.issue === inc.issue).length, 'deck')} added, from "${commitText(inc.name)}"`);
+  const removed = merge.removedIllegal.map((d) => `- entry ${d.index} removed: no longer legal`);
+  const made = merge.madeRoom.map((e) => `- an earlier deck from issue ${issueRef(e.issue).slice(1)} removed to make room`);
+  return [prTitle(merge, included), '', 'Collected by the Collect rival submissions workflow; every deck validated again.', '', ...lines, ...made, ...removed, ''].join('\n');
 }
 
 const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;

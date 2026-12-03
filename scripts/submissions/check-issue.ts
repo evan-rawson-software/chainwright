@@ -3,9 +3,10 @@
 //
 // In the workflow: reads GITHUB_REPOSITORY, ISSUE_NUMBER and GH_TOKEN from the environment, fetches
 // the issue's current text from GitHub, checks it (submission.ts), then writes back exactly one bot
-// comment (editing its earlier one) and exactly one of the two result labels (creating the labels if
-// the repository lacks them). If anything fails, it posts the neutral comment, never a stack trace or
-// any of the issue's text, and exits with an error so the run shows as failed.
+// comment (editing its earlier one) and exactly one of the two result labels (creating a label only
+// when adding it fails because the repository lacks it). A closed issue is left alone. If anything
+// fails, it posts the neutral comment, never a stack trace or any of the issue's text, and exits with
+// an error so the run shows as failed.
 //
 // Dry run, with no network: `npm run rivals:check-issue -- --dry-run <body file>` feeds a saved issue
 // body through the same path (runCheck) with a stand-in GitHub that prints what would be commented and
@@ -14,7 +15,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { SUBMISSION_LABEL, SUBMISSION_TITLE_PREFIX } from '../../src/submission';
-import { BOT_LOGIN, checkIssueNumber, checkRepo, githubApi, type Comment, type Issue, type IssueApi } from './github';
+import { ApiError, BOT_LOGIN, checkIssueNumber, checkRepo, githubApi, type Comment, type Issue, type IssueApi } from './github';
 import { ACCEPTED_LABEL, checkSubmission, isSubmission, LABELS, NEUTRAL_REPORT, REPORT_MARKER, type SubmissionCheck } from './submission';
 
 export interface CheckOutcome {
@@ -35,6 +36,21 @@ async function upsertComment(api: IssueApi, issue: number, body: string): Promis
 }
 
 /**
+ * Add a label; only when GitHub refuses because the repository lacks it (404 or 422), create it from
+ * LABELS and try once more. So the labels are created once, not checked on every run.
+ */
+export async function addLabel(api: IssueApi, issue: number, name: string): Promise<void> {
+  try {
+    await api.addLabel(issue, name);
+  } catch (e) {
+    const def = LABELS.find((l) => l.name === name);
+    if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 422) || !def) throw e;
+    await api.ensureLabel(def.name, def.color, def.description);
+    await api.addLabel(issue, name);
+  }
+}
+
+/**
  * Check one issue and write the result back. Never throws: a failure posts the neutral comment
  * (best effort) and removes the accepted label, so a failed check never leaves a submission
  * looking accepted. `log` gets short lines for the workflow log (no issue text).
@@ -42,16 +58,19 @@ async function upsertComment(api: IssueApi, issue: number, body: string): Promis
 export async function runCheck(api: IssueApi, issueNumber: number, log: (line: string) => void = () => undefined): Promise<CheckOutcome> {
   try {
     const issue: Issue = await api.getIssue(issueNumber);
+    if (issue.state !== 'open') {
+      log(`Issue ${issueNumber} is closed; nothing to do.`);
+      return { status: 'skipped', verdict: null };
+    }
     if (issue.isPullRequest || !isSubmission(issue.title, issue.labels)) {
       log(`Issue ${issueNumber} is not a rival submission (title prefix "${SUBMISSION_TITLE_PREFIX}" or label "${SUBMISSION_LABEL}"); nothing to do.`);
       return { status: 'skipped', verdict: null };
     }
     const result = checkSubmission(issue.body);
     log(`Issue ${issueNumber}: ${result.verdict}${result.verdict === 'accepted' ? `, ${result.snapshots.length} decks` : ''}.`);
-    for (const l of LABELS) await api.ensureLabel(l.name, l.color, l.description);
     await upsertComment(api, issueNumber, result.report);
     if (issue.labels.includes(result.labels.remove)) await api.removeLabel(issueNumber, result.labels.remove);
-    if (!issue.labels.includes(result.labels.add)) await api.addLabel(issueNumber, result.labels.add);
+    if (!issue.labels.includes(result.labels.add)) await addLabel(api, issueNumber, result.labels.add);
     return { status: 'checked', verdict: result.verdict };
   } catch (e) {
     log(`The check failed: ${e instanceof Error ? e.message.slice(0, 200) : 'unknown error'}`);

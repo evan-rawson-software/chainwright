@@ -117,6 +117,14 @@ describe('isSubmission', () => {
     expect(isSubmission(' [Rival]', [])).toBe(false);
     expect(isSubmission(null, [])).toBe(false);
   });
+
+  it('ignores letter case, like the workflow condition (GitHub compares strings case-insensitively)', () => {
+    expect(isSubmission('[rival] run', [])).toBe(true);
+    expect(isSubmission('[RIVAL] run', [])).toBe(true);
+    expect(isSubmission('x', [SUBMISSION_LABEL.toUpperCase()])).toBe(true);
+    expect(isSubmission('x', ['Rival Submission'])).toBe(true);
+    expect(isSubmission('(rival) run', ['rival-submission'])).toBe(false);
+  });
 });
 
 describe('checkSubmission', () => {

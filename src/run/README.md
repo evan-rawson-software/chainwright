@@ -358,11 +358,16 @@ name of at most 20 characters).
     `{ "rivals": [] }` and regenerate.
   - `contributedRivals` (`content/rivals-contributed.json`, Part B: decks players submitted through
     GitHub and the owner merged; docs/SUBMISSIONS.md): `{ about?, rivals: [{ issue, rival }] }`,
-    oldest first, validated when the module loads with `validateContributedPool` (the same strict
-    snapshot validation, a positive whole issue number on each, no duplicates, at most
-    `BUNDLED_PER_SLOT` per slot). Written only by the collection workflow
-    (`scripts/submissions/contributed.ts`); to remove a deck, delete its entry. If a content change
-    makes an entry illegal, the module fails to load until that entry is removed.
+    oldest first, read tolerantly when the module loads with `readContributedPool(raw, content?)`
+    (never throws): an entry is kept only if it passes the same strict snapshot validation, has a
+    positive whole issue number, repeats no earlier deck and fits within `BUNDLED_PER_SLOT` per slot
+    (past that the oldest go). Every entry left out is listed in `contributedRivalsDropped`
+    (`DroppedContribution`: `index`, `issue`, `name`, `reason`), so a content change that makes an
+    entry illegal costs that one deck, not the module. The strict `validateContributedPool` and
+    `loadContributedPool` (which throws a `ContentError`) remain for checks: one test,
+    tests/submissions/contributed.test.ts, fails while the file has an entry the game leaves out, and
+    the next collection removes it (docs/SUBMISSIONS.md, "After a content change"). Written only by
+    the collection workflow (`scripts/submissions/contributed.ts`); to remove a deck, delete its entry.
   - **Sharing a slot** (`combineRivalPools(generated, contributed, perSlot = BUNDLED_PER_SLOT)`):
     a slot is a character, floor and row (`rivalSlotKey`), and holds at most `BUNDLED_PER_SLOT` (3)
     bundled snapshots, which is also what the generator keeps per slot. Contributed snapshots fill a
@@ -553,9 +558,9 @@ run.outcome; // 'victory' | 'defeat'
   `EventStep`, `EventLogEntry`, `EventView`, `EventChoiceView`, `CardChoiceView`, `ChoiceStatus`,
   `RunContent`, `CardDrawSpec`.
 - Save limits: `MAX_SAVE_ACTIONS`, `MAX_SAVE_LENGTH`.
-- Rivals: `defaultRivals`, `generatedRivals`, `contributedRivals`, `combineRivalPools`,
-  `validateContributedPool`, `loadContributedPool`, `rivalSlotKey`, `BUNDLED_PER_SLOT`,
-  `ContributedRival`, `validateRivalSnapshot`, `rivalSnapshotProblems`, `isLegalRivalSnapshot`,
+- Rivals: `defaultRivals`, `generatedRivals`, `contributedRivals`, `contributedRivalsDropped`,
+  `combineRivalPools`, `readContributedPool`, `validateContributedPool`, `loadContributedPool`,
+  `rivalSlotKey`, `BUNDLED_PER_SLOT`, `ContributedRival`, `DroppedContribution`, `validateRivalSnapshot`, `rivalSnapshotProblems`, `isLegalRivalSnapshot`,
   `rivalBounds`, `depthLimits`, `depthBudget`, `depthProblem`, `MAX_MARKS_PER_CHARACTER`,
   `MAX_RIVAL_NAME_BYTES`,
   `rivalKey`, `sanitizeRivalName`, `shareableSnapshots`, `planRivals`, `rivalNodesOf`,

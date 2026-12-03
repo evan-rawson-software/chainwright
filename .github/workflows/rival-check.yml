@@ -19,8 +19,14 @@ concurrency:
 jobs:
   check:
     name: Check the submission
-    # A submission: the form's fixed label, or the fixed title prefix (src/submission.ts). Not pull requests.
-    if: github.event.issue.pull_request == null && (contains(github.event.issue.labels.*.name, 'rival submission') || startsWith(github.event.issue.title, '[Rival]'))
+    # A submission: the form's fixed label, or the fixed title prefix (src/submission.ts; both
+    # compared ignoring case, here and in the script). Open issues only, not pull requests, and an
+    # edit only when it changed the body (a title or other edit does not run the check again).
+    if: >-
+      github.event.issue.pull_request == null &&
+      github.event.issue.state == 'open' &&
+      (github.event.action != 'edited' || github.event.changes.body != null) &&
+      (contains(github.event.issue.labels.*.name, 'rival submission') || startsWith(github.event.issue.title, '[Rival]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

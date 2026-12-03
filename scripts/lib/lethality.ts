@@ -25,15 +25,33 @@ export function combatant(s: RivalSnapshot, health: number, maxHealth: number, c
   };
 }
 
-/** A candidate's lethality against a panel (the panel's copy of the candidate itself, by rivalKey, is left out). */
-export function lethalityOf(candidate: RivalSnapshot, panel: readonly RivalSnapshot[], content: Content = defaultContent): number {
+/**
+ * The panel's health in the second, deeper measure (scripts/submissions/strength.ts): high enough
+ * that the candidate falls before the panel does, so the figure keeps separating decks that kill the
+ * panel at PANEL_HEALTH (where lethality saturates at 48).
+ */
+export const DEEP_PANEL_HEALTH = 240;
+
+/**
+ * A candidate's lethality against a panel (the panel's copy of the candidate itself, by rivalKey, is
+ * left out): the average health it takes from the panel's decks, each at `panelHealth` of
+ * `panelMax`, a kill counting all of it. The defaults are the measure the generated pool is chosen
+ * by; changing them changes content/rivals.json.
+ */
+export function lethalityOf(
+  candidate: RivalSnapshot,
+  panel: readonly RivalSnapshot[],
+  content: Content = defaultContent,
+  panelHealth: number = PANEL_HEALTH,
+  panelMax = 60,
+): number {
   const health = SCORE_HEALTH[candidate.floor - 1] ?? SCORE_HEALTH[SCORE_HEALTH.length - 1]!;
   const key = rivalKey(candidate);
   const opponents = panel.filter((p) => rivalKey(p) !== key);
   let taken = 0;
   for (const p of opponents) {
-    const r = simulateBattle({ seed: 1, a: combatant(p, PANEL_HEALTH, 60, content), b: combatant(candidate, health, health, content) }, content);
-    taken += r.winner === 'a' ? PANEL_HEALTH - Math.max(0, finalHealth(r).a) : PANEL_HEALTH;
+    const r = simulateBattle({ seed: 1, a: combatant(p, panelHealth, panelMax, content), b: combatant(candidate, health, health, content) }, content);
+    taken += r.winner === 'a' ? panelHealth - Math.max(0, finalHealth(r).a) : panelHealth;
   }
   return opponents.length ? taken / opponents.length : 0;
 }

@@ -1,6 +1,6 @@
 // The contributed pool: its file, how it shares slots with the generated pool, and merging submissions into it.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import contributedJson from '../../content/rivals-contributed.json';
 import {
   BUNDLED_PER_SLOT,
@@ -9,6 +9,7 @@ import {
   defaultRivals,
   generatedRivals,
   planRivals,
+  readContributedPool,
   rivalKey,
   rivalSlotKey,
   validateContributedPool,
@@ -22,6 +23,15 @@ const GENERATED_FILE = new URL('../../content/rivals.json', import.meta.url);
 const EMPTY = formatContributed([]);
 
 describe('the contributed file', () => {
+  // The one strict gate: after a content change (a card removed or changed, a rule tightened) an
+  // entry of the file may no longer be legal. The game leaves it out (readContributedPool) and the
+  // next collection removes it; this test fails until then, and says which entry and why.
+  it('has no entry the game would leave out', () => {
+    const { dropped } = readContributedPool(contributedJson);
+    const listed = dropped.map((d) => `entry ${d.index} (issue ${d.issue ?? '?'}, ${JSON.stringify(d.name)}): ${d.reason}`);
+    expect(listed, 'content/rivals-contributed.json has entries the game leaves out; run the collection workflow or delete them (docs/SUBMISSIONS.md, "After a content change")').toEqual([]);
+  });
+
   it('is valid, and formatted exactly as the merge writes it', () => {
     expect(validateContributedPool(contributedJson).ok).toBe(true);
     const text = readFileSync(FILE, 'utf8');
@@ -46,6 +56,50 @@ describe('the contributed file', () => {
     expect(new Set(slot.map(rivalKey)).size).toBe(4);
     expect(validateContributedPool({ rivals: slot.slice(0, 3).map((x, i) => e(i + 1, x)) }).ok).toBe(true);
     expect(validateContributedPool({ rivals: slot.map((x, i) => e(i + 1, x)) })).toMatchObject({ ok: false, errors: [expect.stringMatching(/more than 3 contributed/)] });
+  });
+
+  it('is read tolerantly by the game: an entry that is not legal is left out and reported, never thrown', () => {
+    const s = fresh(oneRun('kessa', 1)[0]!);
+    const t = fresh(oneRun('kessa', 1)[1]!);
+    const e = (issue: unknown, rival: unknown) => ({ issue, rival });
+    const r = readContributedPool({
+      rivals: [e(3, s), e(4, { ...t, deck: ['nope', ...t.deck.slice(1)] }), 'junk', e(0, t), { ...e(5, t), note: 1 }, e(6, s), e(7, t)],
+    });
+    expect(r.entries).toEqual([e(3, s), e(7, t)]);
+    expect(r.dropped.map((d) => [d.index, d.issue])).toEqual([
+      [1, 4],
+      [2, null],
+      [3, null],
+      [4, 5],
+      [5, 6],
+    ]);
+    expect(r.dropped[0]).toMatchObject({ name: t.name, reason: expect.stringMatching(/^contributed\[1\]\.rival: card 1 is not a card this game knows/) });
+    expect(r.dropped[4]!.reason).toMatch(/duplicate/);
+    // Past the per-slot cap, the oldest go.
+    const slot = [1, 2, 3, 4].map((k) => fresh(s, k));
+    expect(readContributedPool({ rivals: slot.map((x, i) => e(i + 1, x)) })).toMatchObject({ entries: slot.slice(1).map((x, i) => e(i + 2, x)), dropped: [{ index: 0, issue: 1 }] });
+    // A file of the wrong shape: nothing contributed, one report.
+    for (const raw of [null, [], { rivals: 3 }, 'x']) expect(readContributedPool(raw)).toEqual({ entries: [], dropped: [expect.objectContaining({ index: -1 })] });
+  });
+
+  it('a file with an entry made illegal does not stop the game from loading', async () => {
+    const legal = fresh(oneRun('kessa', 1)[0]!, 1, 'Legal');
+    const broken = { ...fresh(oneRun('kessa', 1)[1]!, 1, 'Broken') };
+    broken.deck = ['no-such-card', ...broken.deck.slice(1)];
+    vi.resetModules();
+    vi.doMock('../../content/rivals-contributed.json', () => ({ default: { about: 'x', rivals: [{ issue: 1, rival: legal }, { issue: 2, rival: broken }] } }));
+    try {
+      const run = await import('../../src/run');
+      expect(run.contributedRivals.map((c) => c.rival.name)).toEqual(['Legal']);
+      expect(run.contributedRivalsDropped).toMatchObject([{ index: 1, issue: 2, name: 'Broken' }]);
+      expect(run.defaultRivals.some((x) => x.name === 'Legal')).toBe(true);
+      expect(run.defaultRivals.some((x) => x.name === 'Broken')).toBe(false);
+      // The generator imports the same module: it loads too.
+      await expect(import('../../scripts/lib/lethality')).resolves.toBeDefined();
+    } finally {
+      vi.doUnmock('../../content/rivals-contributed.json');
+      vi.resetModules();
+    }
   });
 
   it('npm run rivals:generate writes only content/rivals.json', () => {
@@ -144,7 +198,13 @@ describe('mergeContributions', () => {
     text = mergeContributions(text, [{ issue: 1, snapshots: [versions[0]!] }, { issue: 2, snapshots: [versions[1]!] }]).text;
     const m = mergeContributions(text, [{ issue: 10, snapshots: [versions[2]!] }, { issue: 11, snapshots: [versions[3]!] }, { issue: 12, snapshots: [versions[4]!] }]);
     expect(m.entries.map((e) => e.rival.name)).toEqual(['V3', 'V4', 'V5']);
-    expect(m.displaced.map((e) => e.rival.name)).toEqual(['V1', 'V2']);
+    // V1 and V2 were merged earlier: removed to make room, not incoming decks left out.
+    expect(m.madeRoom.map((e) => e.rival.name)).toEqual(['V1', 'V2']);
+    expect(m.displaced).toEqual([]);
+    // Incoming decks past the cap in one merge are displaced instead.
+    const many = mergeContributions(EMPTY, versions.map((v, i) => ({ issue: 20 + i, snapshots: [v] })));
+    expect(many.displaced.map((e) => e.rival.name)).toEqual(['V1', 'V2']);
+    expect(many.madeRoom).toEqual([]);
     expect(m.added.map((e) => e.issue)).toEqual([10, 11, 12]);
     // A file grown by many merges never holds more than the cap per slot.
     let grown = EMPTY;
@@ -159,8 +219,28 @@ describe('mergeContributions', () => {
     expect(m.invalid).toHaveLength(1);
     expect(m.added).toHaveLength(1);
     expect(() => mergeContributions('{', [])).toThrow(/not valid JSON/);
-    expect(() => mergeContributions('{"rivals": 3}', [])).toThrow(/not valid/);
+    expect(() => mergeContributions('{"rivals": 3}', [])).toThrow(/not an object/);
     for (const issue of [0, -1, 1.5, Number.NaN]) expect(() => mergeContributions(EMPTY, [{ issue, snapshots: [] }])).toThrow(/issue number/);
+  });
+
+  it('after a content change: an entry made illegal is removed and reported, and the merge goes on', () => {
+    // The reproduction: merge a file, then replace one card id in it, as a card removal would.
+    const merged = mergeContributions(EMPTY, [{ issue: 3, snapshots: kessa }]);
+    const victim = merged.entries[1]!.rival;
+    const raw = JSON.parse(merged.text) as { rivals: { issue: number; rival: RivalSnapshot }[] };
+    raw.rivals[1]!.rival.deck[0] = 'card-removed-by-a-content-change';
+    const edited = JSON.stringify(raw, null, 2);
+    const read = readContributedPool(JSON.parse(edited));
+    expect(read.entries).toHaveLength(kessa.length - 1);
+    expect(read.dropped).toMatchObject([{ index: 1, issue: 3, name: victim.name, reason: expect.stringMatching(/^contributed\[1\]\.rival: card 1 is not a card this game knows \("card-removed-by-a-content-change"\)/) }]);
+    const m = mergeContributions(edited, [{ issue: 9, snapshots: orrin.slice(0, 1) }]);
+    expect(m.removedIllegal).toEqual(read.dropped);
+    expect(m.added.map((e) => e.issue)).toEqual([9]);
+    expect(m.entries).toHaveLength(kessa.length);
+    expect(m.text).not.toContain('card-removed-by-a-content-change');
+    expect(validateContributedPool(JSON.parse(m.text)).ok).toBe(true);
+    // With nothing incoming, the removal alone is a change.
+    expect(mergeContributions(edited, []).removedIllegal).toHaveLength(1);
   });
 
   it('never touches the generated pool file', () => {

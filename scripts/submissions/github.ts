@@ -33,6 +33,16 @@ export interface IssueApi {
   openIssuesWithLabel(name: string, max: number): Promise<Issue[]>;
 }
 
+/** A failed GitHub API call, with its HTTP status (the response body is never kept). */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 /** The workflow's own login, whose comments are the bot's. */
 export const BOT_LOGIN = 'github-actions[bot]';
 const MAX_PAGES = 10;
@@ -81,7 +91,7 @@ export function githubApi(repo: string, token: string, fetchFn: Fetch = fetch as
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    if (!res.ok && !okStatuses.includes(res.status)) throw new Error(`GitHub API ${method} ${path.replace(/\?.*$/, '')} failed with status ${res.status}`);
+    if (!res.ok && !okStatuses.includes(res.status)) throw new ApiError(`GitHub API ${method} ${path.replace(/\?.*$/, '')} failed with status ${res.status}`, res.status);
     if (!res.ok || res.status === 204) return null;
     return res.json();
   };

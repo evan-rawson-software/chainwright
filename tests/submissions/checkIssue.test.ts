@@ -1,13 +1,16 @@
 // The check workflow's script path (runCheck) against a stand-in GitHub, and the GitHub client's requests.
 import { describe, expect, it } from 'vitest';
 import { SUBMISSION_LABEL } from '../../src/submission';
-import { dryRunApi, findBotComment, runCheck } from '../../scripts/submissions/check-issue';
-import { BOT_LOGIN, checkIssueNumber, checkRepo, githubApi, type Comment, type Issue, type IssueApi } from '../../scripts/submissions/github';
+import { addLabel, dryRunApi, findBotComment, runCheck } from '../../scripts/submissions/check-issue';
+import { ApiError, BOT_LOGIN, checkIssueNumber, checkRepo, githubApi, type Comment, type Issue, type IssueApi } from '../../scripts/submissions/github';
 import { ACCEPTED_LABEL, CHANGES_LABEL, LABELS, NEUTRAL_REPORT, REPORT_MARKER } from '../../scripts/submissions/submission';
 import { formBody, oneRun, payloadOf } from './helpers';
 
-/** A stand-in GitHub that records every write. */
-function fakeApi(issue: Partial<Issue>, comments: Comment[] = [], fail: Partial<Record<keyof IssueApi, boolean>> = {}) {
+/**
+ * A stand-in GitHub that records every write. `repoLabels` are the labels the repository has
+ * (adding another fails with 422, as GitHub does for a label that does not exist; the default is all).
+ */
+function fakeApi(issue: Partial<Issue>, comments: Comment[] = [], fail: Partial<Record<keyof IssueApi, boolean>> = {}, repoLabels?: Set<string>) {
   const state: Issue = { number: 7, title: '[Rival] Run submission, 5 decks', body: '', labels: [SUBMISSION_LABEL], state: 'open', isPullRequest: false, ...issue };
   const writes: string[] = [];
   const posted: string[] = [];
@@ -30,10 +33,15 @@ function fakeApi(issue: Partial<Issue>, comments: Comment[] = [], fail: Partial<
     },
     ensureLabel: async (name) => {
       boom('ensureLabel');
+      repoLabels?.add(name);
       writes.push(`ensure ${name}`);
     },
     addLabel: async (_n, name) => {
       boom('addLabel');
+      if (repoLabels && !repoLabels.has(name)) {
+        writes.push(`add ${name} refused`);
+        throw new ApiError('GitHub API POST /issues/7/labels failed with status 422', 422);
+      }
       labels.add(name);
       writes.push(`add ${name}`);
     },
@@ -50,12 +58,45 @@ function fakeApi(issue: Partial<Issue>, comments: Comment[] = [], fail: Partial<
 const GOOD = formBody(payloadOf(oneRun('kessa', 1), 'Tamsin'));
 
 describe('runCheck', () => {
-  it('an accepted submission: labels created, one comment posted, the accepted label set', async () => {
+  it('an accepted submission: one comment posted, the accepted label set, no label created when it exists', async () => {
     const f = fakeApi({ body: GOOD });
     expect(await runCheck(f.api, 7)).toEqual({ status: 'checked', verdict: 'accepted' });
-    expect(f.writes).toEqual([...LABELS.map((l) => `ensure ${l.name}`), 'create', `add ${ACCEPTED_LABEL}`]);
+    expect(f.writes).toEqual(['create', `add ${ACCEPTED_LABEL}`]);
     expect(f.posted[0]!.startsWith(REPORT_MARKER)).toBe(true);
     expect([...f.labels].sort()).toEqual([ACCEPTED_LABEL, SUBMISSION_LABEL].sort());
+  });
+
+  it('creates a label only when adding it fails because the repository lacks it, then adds it once more', async () => {
+    const f = fakeApi({ body: GOOD }, [], {}, new Set([SUBMISSION_LABEL]));
+    expect(await runCheck(f.api, 7)).toEqual({ status: 'checked', verdict: 'accepted' });
+    expect(f.writes).toEqual(['create', `add ${ACCEPTED_LABEL} refused`, `ensure ${ACCEPTED_LABEL}`, `add ${ACCEPTED_LABEL}`]);
+    expect(f.labels.has(ACCEPTED_LABEL)).toBe(true);
+    // Any other failure is not taken for a missing label.
+    const g = fakeApi({ body: GOOD });
+    g.api.addLabel = async () => {
+      throw new ApiError('GitHub API POST /issues/7/labels failed with status 403', 403);
+    };
+    await expect(addLabel(g.api, 7, ACCEPTED_LABEL)).rejects.toThrow(/403/);
+    expect(g.writes).toEqual([]);
+    g.api.addLabel = async () => {
+      throw new Error('network');
+    };
+    await expect(addLabel(g.api, 7, ACCEPTED_LABEL)).rejects.toThrow(/network/);
+    expect(g.writes).toEqual([]);
+    expect(LABELS.map((l) => l.name)).toContain(ACCEPTED_LABEL);
+  });
+
+  it('does nothing on a closed issue', async () => {
+    const f = fakeApi({ body: GOOD, state: 'closed' });
+    expect(await runCheck(f.api, 7)).toEqual({ status: 'skipped', verdict: null });
+    expect(f.writes).toEqual([]);
+  });
+
+  it('recognises the title prefix and the label in any letter case, like the workflow condition', async () => {
+    for (const issue of [{ title: '[rival] Run submission', labels: [] }, { title: 'Run', labels: ['Rival Submission'] }]) {
+      const f = fakeApi({ body: GOOD, ...issue });
+      expect(await runCheck(f.api, 7)).toEqual({ status: 'checked', verdict: 'accepted' });
+    }
   });
 
   it('edits its own earlier comment instead of adding one, and swaps the labels', async () => {
@@ -66,7 +107,7 @@ describe('runCheck', () => {
     ];
     const f = fakeApi({ body: 'no code', labels: [SUBMISSION_LABEL, ACCEPTED_LABEL] }, comments);
     expect(await runCheck(f.api, 7)).toEqual({ status: 'checked', verdict: 'needs-changes' });
-    expect(f.writes.filter((w) => !w.startsWith('ensure'))).toEqual(['update 3', `remove ${ACCEPTED_LABEL}`, `add ${CHANGES_LABEL}`]);
+    expect(f.writes).toEqual(['update 3', `remove ${ACCEPTED_LABEL}`, `add ${CHANGES_LABEL}`]);
     expect([...f.labels].sort()).toEqual([CHANGES_LABEL, SUBMISSION_LABEL].sort());
   });
 
@@ -87,8 +128,9 @@ describe('runCheck', () => {
   it('a failure posts the neutral comment, removes the accepted label, and echoes nothing', async () => {
     for (const k of ['ensureLabel', 'addLabel', 'getIssue'] as const) {
       const lines: string[] = [];
-      const labels = k === 'addLabel' ? [SUBMISSION_LABEL, CHANGES_LABEL] : [SUBMISSION_LABEL, ACCEPTED_LABEL];
-      const f = fakeApi({ body: `${GOOD}\n@octocat`, labels }, [], { [k]: true });
+      const labels = k === 'getIssue' ? [SUBMISSION_LABEL, ACCEPTED_LABEL] : [SUBMISSION_LABEL, CHANGES_LABEL];
+      // ensureLabel is reached only when the label is missing from the repository.
+      const f = fakeApi({ body: `${GOOD}\n@octocat`, labels }, [], { [k]: true }, k === 'ensureLabel' ? new Set([SUBMISSION_LABEL]) : undefined);
       expect(await runCheck(f.api, 7, (l) => lines.push(l))).toEqual({ status: 'failed', verdict: null });
       expect(f.posted.at(-1)).toBe(NEUTRAL_REPORT);
       expect(f.labels.has(ACCEPTED_LABEL)).toBe(false);
@@ -98,7 +140,7 @@ describe('runCheck', () => {
   });
 
   it('survives the neutral comment failing too', async () => {
-    const f = fakeApi({ body: GOOD }, [], { ensureLabel: true, createComment: true, removeLabel: true });
+    const f = fakeApi({ body: GOOD }, [], { addLabel: true, createComment: true, removeLabel: true });
     expect(await runCheck(f.api, 7)).toEqual({ status: 'failed', verdict: null });
   });
 

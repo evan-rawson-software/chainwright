@@ -1,7 +1,7 @@
 // Escaping for each sink the submission automation writes untrusted text into.
 import { describe, expect, it } from 'vitest';
 import { sanitizeRivalName } from '../../src/run';
-import { commitText, htmlText, mdCode, mdFence, mdText, oneLine } from '../../scripts/submissions/escape';
+import { commitText, htmlText, mdCode, mdFence, mdText, neutralRefs, oneLine, prName } from '../../scripts/submissions/escape';
 
 const WJ = '\u2060';
 
@@ -128,6 +128,28 @@ describe('commitText (a commit message line)', () => {
       const out = commitText(raw);
       expect(out).not.toMatch(/[\r\n\u2028\u2029\u0085\u000b\u000c]/);
       expect(out).not.toMatch(/[@#]/);
+    }
+  });
+
+  it('breaks GH-1 style references, in any letter case, and leaves other hyphens alone', () => {
+    expect(commitText('Fixes GH-1')).toBe('Fixes GH\u20111');
+    expect(commitText('see gh-22 and Gh-3')).toBe('see gh\u201122 and Gh\u20113');
+    expect(commitText('sigh-1 GH-x well-known')).toBe('sigh-1 GH-x well-known');
+    expect(commitText('owner/repo#5')).toBe('owner/repo\uFF035');
+    for (const raw of ['Fixes GH-1', 'gh-99']) expect(commitText(raw)).not.toMatch(/\bgh-[0-9]/i);
+  });
+});
+
+describe('prName (a display name in the pull request body)', () => {
+  it('is a code span of the name with mentions and references neutralised', () => {
+    expect(prName('Closes #1 @octocat')).toBe('` Closes \uFF031 \uFF20octocat `');
+    expect(prName('Fixes GH-1')).toBe('` Fixes GH\u20111 `');
+    expect(prName('a`b\nc')).toBe(mdCode('a`b c'));
+    expect(neutralRefs('Tamsin')).toBe('Tamsin');
+    for (const raw of HOSTILE) {
+      const out = prName(raw);
+      expect(out).not.toMatch(/[@#\r\n]/);
+      expect(out).not.toMatch(/\bgh-[0-9]/i);
     }
   });
 });

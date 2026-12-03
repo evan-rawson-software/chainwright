@@ -4,10 +4,11 @@
 // In the workflow: reads GITHUB_REPOSITORY, GH_TOKEN, OUT_DIR, BRANCH and BASE_BRANCH from the
 // environment; gathers the open issues with the accepted label (at most MAX_COLLECT_ISSUES, oldest
 // first); checks each again from its current text (never trusting the label or an earlier comment);
-// merges the valid ones into content/rivals-contributed.json (contributed.ts); and writes the pull
-// request title and body, the commit message and the job summaries into OUT_DIR, and `added=<n>` to
-// GITHUB_OUTPUT. It never pushes, opens anything or writes to an issue: the workflow does that with
-// fixed commands, from these files.
+// merges the valid ones into content/rivals-contributed.json (contributed.ts; entries a content
+// change made illegal are removed and listed); and writes the pull request title and body, the
+// commit message and the job summaries into OUT_DIR, and `changed=<n>` (decks added plus illegal
+// entries removed) to GITHUB_OUTPUT. It never pushes, opens anything or writes to an issue: the
+// workflow does that with fixed commands, from these files.
 //
 // Dry run, with no network: `npm run rivals:collect -- --dry-run [directory]` reads sample issue
 // bodies named "<issue number>-<anything>.md" (default scripts/submissions/samples/collect/), merges
@@ -66,6 +67,11 @@ export function collectSubmissions(issues: readonly Issue[], currentText: string
   };
 }
 
+/** How many entries the collection changes: decks added plus no-longer-legal entries removed (0: nothing to publish). */
+export function changedCount(c: Collection): number {
+  return c.merge.added.length + c.merge.removedIllegal.length;
+}
+
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 /** Sample issues for a dry run: files "<number>-<anything>.md" in a directory, each one issue body. */
@@ -92,10 +98,10 @@ async function main(): Promise<void> {
     copyFileSync(join(ROOT, CONTRIBUTED_PATH), copy);
     const c = collectSubmissions(sampleIssues(dir), readFileSync(copy, 'utf8'), strengthMeter());
     writeFileSync(copy, c.merge.text);
-    console.log(`Dry run: ${c.included.length} submissions included, ${c.skipped.length} skipped, ${c.merge.added.length} decks added, ${c.merge.duplicates.length} duplicates, ${c.merge.displaced.length} displaced.`);
+    console.log(`Dry run: ${c.included.length} submissions included, ${c.skipped.length} skipped, ${c.merge.added.length} decks added, ${c.merge.duplicates.length} duplicates, ${c.merge.displaced.length} displaced, ${c.merge.madeRoom.length} removed to make room, ${c.merge.removedIllegal.length} removed as no longer legal.`);
     console.log(`The merged copy: ${copy} (${CONTRIBUTED_PATH} is unchanged).\n`);
     console.log(`--- pull request title ---\n${c.title}\n--- pull request body ---\n${c.body}\n--- commit message ---\n${c.commit}--- end ---`);
-    if (c.merge.added.length) {
+    if (changedCount(c) > 0) {
       console.log('\n--- job summary if GitHub refused to open the pull request ---');
       console.log(manualPrSummary('owner/repo', 'main', 'rival-contributions/run-1-1', c.title, c.body));
     }
@@ -113,9 +119,11 @@ async function main(): Promise<void> {
   const issues = await api.openIssuesWithLabel(ACCEPTED_LABEL, MAX_COLLECT_ISSUES);
   const file = join(ROOT, CONTRIBUTED_PATH);
   const c = collectSubmissions(issues, readFileSync(file, 'utf8'), strengthMeter());
-  const added = c.merge.added.length;
-  console.log(`${issues.length} labelled issues: ${c.included.length} included, ${c.skipped.length} skipped; ${added} decks added.`);
-  if (added > 0) {
+  const changed = changedCount(c);
+  console.log(
+    `${issues.length} labelled issues: ${c.included.length} included, ${c.skipped.length} skipped; ${c.merge.added.length} decks added, ${c.merge.removedIllegal.length} no longer legal entries removed.`,
+  );
+  if (changed > 0) {
     writeFileSync(file, c.merge.text);
     writeFileSync(join(outDir, 'pr-title.txt'), `${c.title}\n`);
     writeFileSync(join(outDir, 'pr-body.md'), c.body);
@@ -124,7 +132,7 @@ async function main(): Promise<void> {
   } else {
     writeFileSync(join(outDir, 'summary.md'), nothingSummary(c.included, c.skipped, c.merge));
   }
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `added=${added}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

@@ -555,6 +555,65 @@ export function validateContributedPool(raw: unknown, content: Content = default
   return errors.length ? { ok: false, errors } : { ok: true, value: out };
 }
 
+/** A contributed entry readContributedPool left out, and why. */
+export interface DroppedContribution {
+  /** Its index in the file's list (-1 when the file itself could not be read). */
+  index: number;
+  /** Its issue number, when it has a valid one. */
+  issue: number | null;
+  /** Its display name (sanitised), when it has one. */
+  name: string | null;
+  /** The first reason, a plain "<path>: <sentence>". */
+  reason: string;
+}
+
+/**
+ * The contributed file read tolerantly, for the game: like validateContributedPool, but an entry that
+ * is not legal (e.g. after a content change removed one of its cards), has no valid issue number,
+ * repeats an earlier deck, or is past BUNDLED_PER_SLOT in its slot (the oldest go) is left out and
+ * reported instead of failing the whole pool. Never throws. The strict check stays in the tests
+ * (tests/submissions/contributed.test.ts), so a deploy is still blocked until the entry is removed.
+ */
+export function readContributedPool(raw: unknown, content: Content = defaultContent): { entries: ContributedRival[]; dropped: DroppedContribution[] } {
+  if (!isRec(raw) || !Array.isArray(raw.rivals)) {
+    return { entries: [], dropped: [{ index: -1, issue: null, name: null, reason: 'contributed rivals file: expected an object { about?, rivals: [...] }' }] };
+  }
+  const dropped: DroppedContribution[] = [];
+  const legal: { index: number; entry: ContributedRival }[] = [];
+  const seen = new Set<string>();
+  raw.rivals.forEach((x: unknown, i) => {
+    const p = `contributed[${i}]`;
+    const rival = isRec(x) ? x.rival : undefined;
+    const name = isRec(rival) && typeof rival.name === 'string' ? sanitizeRivalName(rival.name) : null;
+    const issue = isRec(x) && isInt(x.issue) && x.issue >= 1 ? x.issue : null;
+    const drop = (reason: string) => dropped.push({ index: i, issue, name, reason });
+    if (!isRec(x)) return drop(`${p}: expected an object { issue, rival }`);
+    const unknown = Object.keys(x).filter((k) => k !== 'issue' && k !== 'rival');
+    if (unknown.length) return drop(`${p}: unknown field "${unknown[0]!.slice(0, 40)}"`);
+    if (issue === null) return drop(`${p}.issue: expected a positive whole number`);
+    const r = validateRivalSnapshot(rival, content, `${p}.rival`);
+    if (!r.ok) return drop(r.errors[0]!);
+    const key = rivalKey(r.value);
+    if (seen.has(key)) return drop(`${p}: duplicate of an earlier snapshot`);
+    seen.add(key);
+    legal.push({ index: i, entry: { issue, rival: r.value } });
+  });
+  // The per-slot cap, the newest kept (as the merge and combineRivalPools do).
+  const count = new Map<string, number>();
+  const over = new Set<number>();
+  for (let k = legal.length - 1; k >= 0; k--) {
+    const slot = rivalSlotKey(legal[k]!.entry.rival);
+    const n = (count.get(slot) ?? 0) + 1;
+    count.set(slot, n);
+    if (n > BUNDLED_PER_SLOT) over.add(k);
+  }
+  legal.forEach((l, k) => {
+    if (over.has(k)) dropped.push({ index: l.index, issue: l.entry.issue, name: l.entry.rival.name, reason: `contributed[${l.index}]: more than ${BUNDLED_PER_SLOT} contributed snapshots for one character, floor and row` });
+  });
+  dropped.sort((a, b) => a.index - b.index);
+  return { entries: legal.filter((_, k) => !over.has(k)).map((l) => l.entry), dropped };
+}
+
 /** validateContributedPool, throwing a ContentError listing every problem. */
 export function loadContributedPool(raw: unknown, content: Content = defaultContent): ContributedRival[] {
   const r = validateContributedPool(raw, content);
@@ -603,8 +662,15 @@ export function combineRivalPools(
   return [...keptGenerated, ...keptContributed];
 }
 
-/** The contributed snapshots (content/rivals-contributed.json), validated when the module loads. */
-export const contributedRivals: readonly ContributedRival[] = loadContributedPool(contributedJson);
+/**
+ * The contributed snapshots (content/rivals-contributed.json), read when the module loads with
+ * readContributedPool: an entry a content change made illegal is left out (see
+ * contributedRivalsDropped) and the game still loads. The tests fail on any such entry.
+ */
+const contributedRead = readContributedPool(contributedJson);
+export const contributedRivals: readonly ContributedRival[] = contributedRead.entries;
+/** Entries of content/rivals-contributed.json left out when the module loaded (empty when the file is clean). */
+export const contributedRivalsDropped: readonly DroppedContribution[] = contributedRead.dropped;
 
 /** The bundled rival pool a run meets: the generated and contributed pools combined (combineRivalPools). */
 export const defaultRivals: readonly RivalSnapshot[] = combineRivalPools(

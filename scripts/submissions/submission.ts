@@ -87,9 +87,15 @@ export function extractPayload(body: unknown): Extracted {
   return { ok: true, payload };
 }
 
-/** Whether an issue is a rival submission: its title starts with the fixed prefix, or it has the form's label. */
+/**
+ * Whether an issue is a rival submission: its title starts with the fixed prefix, or it has the
+ * form's label. Both ignore letter case, as the workflow's startsWith() and contains() do, so the
+ * job's condition and this script always agree.
+ */
 export function isSubmission(title: unknown, labels: readonly unknown[]): boolean {
-  return (typeof title === 'string' && title.startsWith(SUBMISSION_TITLE_PREFIX)) || labels.includes(SUBMISSION_LABEL);
+  const prefix = SUBMISSION_TITLE_PREFIX.toLowerCase();
+  const label = SUBMISSION_LABEL.toLowerCase();
+  return (typeof title === 'string' && title.slice(0, prefix.length).toLowerCase() === prefix) || labels.some((l) => typeof l === 'string' && l.toLowerCase() === label);
 }
 
 export type Verdict = 'accepted' | 'needs-changes';

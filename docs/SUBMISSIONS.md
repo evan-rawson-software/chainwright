@@ -12,7 +12,9 @@ Nothing a player submits reaches the game until you merge a pull request.
    decides on GitHub. If the address would be too long for GitHub (over 6,000 characters; a full
    run is about 1,300), the button opens the empty form and the panel shows the code to paste.
 2. **Rival submission check** (`.github/workflows/rival-check.yml`) runs when such an issue is
-   opened, edited or reopened. It reads the run code from the issue's current text, decodes and
+   opened or reopened, or its text is edited (an edit of the title or labels alone does not run
+   it), and only while the issue is open. The title prefix `[Rival]` and the label are recognised in
+   any letter case, by the workflow and the script alike. It reads the run code from the issue's current text, decodes and
    validates it with the game's own rules, and writes back:
    - one bot comment (edited in place on later runs): accepted, with the decks per floor and
      character, the display name and each deck's cards; or needs changes, with the reason;
@@ -20,9 +22,11 @@ Nothing a player submits reaches the game until you merge a pull request.
 3. You run **Collect rival submissions** (`.github/workflows/rival-collect.yml`) when you want to.
    It checks every open issue with the accepted label again, merges the valid decks into
    `content/rivals-contributed.json`, runs the type check, the tests and the build, pushes a branch
-   `rival-contributions/run-<run id>-<attempt>`, and opens a pull request that closes those issues
-   when merged. Its description gives each deck's strength next to the generated decks of the same
-   floor and row, so an outlier stands out.
+   `rival-contributions/run-<run id>-<attempt>`, and opens a pull request that, when merged, closes
+   the issues it added at least one deck from. Its description gives each deck's strength next to
+   the generated decks of the same floor and row, so an outlier stands out (see "Reading the strength
+   columns"). The same run also removes entries of the file the game no longer accepts (see "After a
+   content change").
 4. You review the pull request and merge it (or not). The next deploy ships the decks.
 
 ## The labels
@@ -33,7 +37,8 @@ Nothing a player submits reaches the game until you merge a pull request.
 | rival accepted for review | the check | The run code is valid. The collection picks it up. |
 | rival needs changes | the check | The run code is missing or invalid; the bot comment says why. |
 
-The check creates the three labels the first time it runs. Only people with triage access can set
+The check creates a label the first time it needs it (when adding the label fails because the
+repository does not have it yet); it does not touch labels on every run. Only people with triage access can set
 labels by hand, and the collection never trusts a label alone: it checks each issue's current text again.
 
 ## Once
@@ -43,7 +48,8 @@ labels by hand, and the collection never trusts a label alone: it checks each is
   summary says how to open the pull request by hand: open the compare link it gives, use its title,
   and paste the description shown in the summary.
 - Nothing else: both workflows use only the default token, with the permissions each job declares
-  (the repository's default workflow permissions do not matter to them). The first check creates the labels.
+  (the repository's default workflow permissions do not matter to them). The check creates the labels
+  when it first needs them.
 
 ## Each time
 
@@ -53,11 +59,18 @@ labels by hand, and the collection never trusts a label alone: it checks each is
 3. Open the pull request it made (or open it by hand, as the job summary explains). Read the
    decks, the names and the strength column. To leave a deck out, delete its line from
    `content/rivals-contributed.json` in the pull request; if you leave out all of an issue's decks,
-   remove its `Closes #n` line too (or close that issue yourself).
-4. Merge. The issues close. Pull requests opened by a workflow do not start CI by themselves; the
+   remove its `Closes #n` line too (or close that issue yourself). An issue none of whose decks was
+   added (all duplicates, say) has no `Closes` line: its section says so, close it by hand.
+4. Merge. The issues close. If you squash-merge, check the commit message GitHub proposes: it can
+   default to the pull request description, and the one the workflow wrote is the safer choice. Pull requests opened by a workflow do not start CI by themselves; the
    collection already ran the checks, and closing and reopening the pull request runs CI if you want it.
 
-If a collection finds nothing new (every deck is already in the pool), it opens nothing and its
+The description's sections: one per issue, with its decks; **Not added** (incoming decks that were
+duplicates, failed validation, or did not fit their slot); **Removed to make room** (decks merged
+earlier that newer ones push out of their slot, at most 3 per slot); **Removed: no longer legal**
+(see "After a content change").
+
+If a collection finds nothing new (every deck is already in the pool) and nothing to remove, it opens nothing and its
 summary lists the issues to close by hand. Merge or close one collection's pull request before
 running the next, or the two will conflict.
 
@@ -72,6 +85,39 @@ line there. For abuse, use GitHub's own tools: lock the issue, block the user, r
 Delete its entry from `content/rivals-contributed.json` (each entry starts with the issue number it
 came from) and merge that change. The generated deck it displaced comes back by itself. Runs already
 in progress keep their opponents (they are stored with the run).
+
+## After a content change
+
+A card removed or renamed, or a rule tightened, can make an entry of
+`content/rivals-contributed.json` illegal. Then:
+
+- **The game keeps working.** It reads the file tolerantly (`readContributedPool` in
+  `src/run/rivals.ts`): an illegal entry is left out (its slot falls back to the generated decks)
+  and listed in `contributedRivalsDropped`; nothing throws, and `npm run rivals:generate` still runs.
+- **CI says which entry.** One test, `tests/submissions/contributed.test.ts`, "has no entry the game
+  would leave out", fails and lists each such entry's index, issue, name and reason. It stays red
+  until the entry is gone, so a deploy from CI waits for the fix.
+- **The fix.** Run **Collect rival submissions**: it removes those entries (even with no new
+  submission) and lists them under **Removed: no longer legal** in its pull request, whose title then
+  says so. Or delete the lines by hand. The generated decks take their places again.
+
+## Reading the strength columns
+
+Each added deck gets two figures, both the health it takes on average from a panel: the generated
+decks recorded at the same floor and row, with the deck fighting as a rival at its floor's scoring
+health (`scripts/lib/lethality.ts`). Next to each figure is the range of the generated decks there,
+each measured the same way against the rest of the panel.
+
+- **Lethality (of 48)**: the panel at 48 of 60 health, the measure the generator picks generated
+  decks by. It cannot go above 48 (every panel deck killed). On the deeper floors many generated
+  decks already reach 48, and the range then reads "(at the cap)": a deck at 48 there may be exactly
+  as deadly as the best generated deck or far deadlier, and this column cannot tell.
+- **Damage before falling (of 240)**: the same fights with the panel at 240 health, so the deck
+  almost always falls first; the figure is the damage it does before it does. It does not reach its
+  cap in practice (the generated decks stay below about 90), so it still separates decks that all
+  read 48 above. The verdict (within, above or below the generated range) is taken on this figure.
+
+Neither figure changes the game or `content/rivals.json`; they are only for your review.
 
 ## How contributed and generated decks share the pool
 
@@ -96,7 +142,8 @@ contributed file. Details: `combineRivalPools` in `src/run/README.md`.
 ## What the workflows can and cannot do
 
 - **Rival submission check**: triggered only by `issues` events (opened, edited, reopened), so it
-  always runs the default branch's code. One job, with `contents: read` and `issues: write`; no
+  always runs the default branch's code. The job runs only for open issues that are submissions,
+  and for edits only when the text changed. One job, with `contents: read` and `issues: write`; no
   token kept on disk; packages installed without install scripts. One run per issue at a time
   (a newer edit cancels an older run). The issue text is never put in a command: the script fetches
   it from the GitHub API and only the run code is used. Bodies over 20,000 characters, codes over
@@ -104,17 +151,20 @@ contributed file. Details: `combineRivalPools` in `src/run/README.md`.
   If the script itself fails, it posts a neutral comment (no error details, nothing from the issue),
   removes the accepted label, and the run shows as failed.
 - **Collect rival submissions**: triggered only by hand (`workflow_dispatch`), and only from the
-  default branch; one collection at a time. Two jobs: the first (`contents: read`, `issues: read`)
+  default branch; one collection at a time. The first job's `changed` output (decks added plus
+  entries removed as no longer legal) decides whether the second runs. Two jobs: the first (`contents: read`, `issues: read`)
   installs packages, collects, merges and runs the checks, with no write access; the second
   (`contents: write`, `pull-requests: write`) runs only fixed git and gh commands: it commits the one
   file, pushes the fixed-prefix branch, and opens the pull request. It never pushes to the default
   branch, never merges, and reads at most 30 issues per run.
 - Everything written back (comments, labels, pull request text, commit message, job summary) is
   built from validated data only. Display names are shown only inside code spans in Markdown (so
-  they cannot mention anyone, reference issues, make links, images or HTML, or pass for the bot's
-  status line) and with `@` and `#` replaced in commit messages (so they cannot add lines or
-  trailers). The escaping is in `scripts/submissions/escape.ts`; the workflow files are checked by
-  `tests/submissions/workflows.test.ts`.
+  they cannot make links, images or HTML, or pass for the bot's status line). In the pull request
+  description and the commit message, `@` and `#` in a name are also replaced by their full-width
+  forms and `GH-1` style references broken, so a name cannot mention anyone or reference, close or
+  link an issue, and a commit message line cannot add lines or trailers. The escaping is in `scripts/submissions/escape.ts`; the workflow files are checked by
+  `tests/submissions/workflows.test.ts`, which also refuses, in every workflow, any expression in a
+  `run:` block that can read the event payload or the head ref, in any spelling.
 
 ## Residual risks
 
@@ -131,8 +181,8 @@ contributed file. Details: `combineRivalPools` in `src/run/README.md`.
   bounded, and one issue has at most one run going, but a flood of issues means a flood of short
   runs and comments. GitHub's moderation tools (locking, blocking, limiting interactions) are the
   answer.
-- **A content change can invalidate contributed decks.** If a card or rule change makes an entry
-  illegal, the game fails its checks until that entry is removed; the tests say which one.
+- **A content change can invalidate contributed decks.** The game leaves such an entry out and keeps
+  working, but one test fails until it is removed (see "After a content change").
 - **Third-party code with a token.** Both workflows run the repository's npm dependencies. The job
   with write access does not; the check job holds an `issues: write` token while its dependencies
   run (without install scripts). Keep dependencies few and the lock file reviewed.

@@ -1,5 +1,7 @@
 // The GitHub workflows and the issue form, checked mechanically (they only run on GitHub once merged).
 // Threat model: docs/SUBMISSIONS.md. An issue is hostile text; the workflows run with a token.
+// Each rule is a function returning the problems it finds, run on the real files (no problems) and
+// on mutated copies (the problem is found), so a weakened workflow cannot pass by accident.
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -22,121 +24,225 @@ interface Step {
 }
 const jobsOf = (wf: Rec): [string, Rec][] => Object.entries(wf.jobs as Rec) as [string, Rec][];
 const stepsOf = (job: Rec): Step[] => (job.steps as Step[]) ?? [];
+const clone = <T>(x: T): T => structuredClone(x);
 
 /** Every `${{ … }}` expression in a text. */
 const expressions = (text: string): string[] => [...text.matchAll(/\$\{\{\s*([\s\S]*?)\s*\}\}/g)].map((m) => m[1]!);
+
+/**
+ * Why an expression must not appear in a run block, or null. Anything that can reach the event
+ * payload or the head ref, in any spelling: github.event.x, github['event'], format('{0}',
+ * github.event.x), github.head_ref, the whole github or inputs object (toJSON(github)), inputs.x.
+ */
+export function runExpressionProblem(expr: string): string | null {
+  const e = expr.replace(/\s+/g, ' ');
+  if (/\b(event|head_ref)\b/i.test(e)) return `reads the event or head ref: ${expr}`;
+  if (/\binputs\b/.test(e)) return `reads workflow inputs: ${expr}`;
+  if (/\bgithub\b(?!\s*\.\s*(run_id|run_attempt|run_number|repository|sha|workspace|token|ref_name|server_url)\b)/.test(e)) return `passes the github context on: ${expr}`;
+  return null;
+}
+
+/** Rules for every workflow: no dangerous triggers, actions pinned like ci.yml, nothing from the event inside run blocks. */
+function generalProblems(wf: Rec): string[] {
+  const out: string[] = [];
+  const on = wf.on as Rec;
+  for (const t of ['pull_request_target', 'workflow_run']) if (Object.keys(on).includes(t)) out.push(`trigger ${t}`);
+  for (const [name, job] of jobsOf(wf)) {
+    for (const step of stepsOf(job)) {
+      if (step.uses !== undefined && !/^actions\/[a-z-]+@v[0-9]+$/.test(step.uses)) out.push(`${name}: unpinned or third-party action ${step.uses}`);
+      if (step.run !== undefined) for (const e of expressions(step.run)) {
+        const p = runExpressionProblem(e);
+        if (p) out.push(`${name}: run block ${p}`);
+      }
+    }
+  }
+  return out;
+}
+
+const ALLOWED_EXPRESSIONS = new Set([
+  'github.event.issue.number',
+  'github.token',
+  'github.run_id',
+  'github.run_attempt',
+  'github.event.repository.default_branch',
+  'runner.temp',
+  'steps.collect.outputs.changed',
+]);
+
+/** Rules for the submission workflows. */
+function submissionProblems(wf: Rec, text: string): string[] {
+  const out: string[] = [];
+  if (JSON.stringify(wf.permissions) !== '{}') out.push('top-level permissions are not {}');
+  const conc = wf.concurrency as Rec | undefined;
+  if (!conc || typeof conc.group !== 'string' || typeof conc['cancel-in-progress'] !== 'boolean') out.push('no concurrency');
+  if (/secrets\./.test(text)) out.push('uses secrets');
+  for (const e of expressions(text)) if (!ALLOWED_EXPRESSIONS.has(e)) out.push(`expression not allowed: ${e}`);
+  for (const [name, job] of jobsOf(wf)) {
+    if (typeof job.permissions !== 'object' || job.permissions === null) out.push(`${name}: no explicit permissions`);
+    const t = job['timeout-minutes'];
+    if (typeof t !== 'number' || t <= 0 || t > 30) out.push(`${name}: no timeout`);
+    for (const step of stepsOf(job)) {
+      if (step.run !== undefined && /\$\{\{/.test(step.run)) out.push(`${name}: an expression inside a run block`);
+      if (step.uses?.startsWith('actions/checkout@') && Object.keys(step.with ?? {}).some((k) => k !== 'persist-credentials')) out.push(`${name}: checkout of another ref or repository`);
+      for (const [k, v] of Object.entries(step.env ?? {})) if (String(v).includes('github.token') && k !== 'GH_TOKEN') out.push(`${name}: token under ${k}`);
+    }
+  }
+  return out;
+}
+
+/** The check workflow's own rules. */
+function checkWorkflowProblems(wf: Rec): string[] {
+  const out: string[] = [];
+  const on = wf.on as Rec;
+  if (JSON.stringify(Object.keys(on)) !== '["issues"]') out.push('triggers other than issues');
+  if (JSON.stringify((on.issues as Rec)?.types) !== '["opened","edited","reopened"]') out.push('issue event types');
+  if ((wf.concurrency as Rec)?.group !== 'rival-check-${{ github.event.issue.number }}') out.push('concurrency group');
+  const jobs = jobsOf(wf);
+  if (jobs.length !== 1) return [...out, 'not exactly one job'];
+  const [, job] = jobs[0]!;
+  if (JSON.stringify(job.permissions) !== JSON.stringify({ contents: 'read', issues: 'write' })) out.push('job permissions');
+  const cond = String(job.if ?? '').replace(/\s+/g, ' ');
+  for (const part of [
+    `contains(github.event.issue.labels.*.name, '${SUBMISSION_LABEL}')`,
+    `startsWith(github.event.issue.title, '${SUBMISSION_TITLE_PREFIX}')`,
+    'github.event.issue.pull_request == null',
+    "github.event.issue.state == 'open'",
+    "(github.event.action != 'edited' || github.event.changes.body != null)",
+  ]) {
+    if (!cond.includes(part)) out.push(`condition lacks ${part}`);
+  }
+  const steps = stepsOf(job);
+  if (JSON.stringify(steps.find((s) => s.uses?.startsWith('actions/checkout@'))?.with) !== '{"persist-credentials":false}') out.push('checkout keeps the token');
+  if (JSON.stringify(steps.map((s) => s.run).filter(Boolean)) !== JSON.stringify(['npm ci --ignore-scripts', 'npm run --silent rivals:check-issue'])) out.push('run steps');
+  if (JSON.stringify(steps.at(-1)?.env) !== JSON.stringify({ GH_TOKEN: '${{ github.token }}', ISSUE_NUMBER: '${{ github.event.issue.number }}' })) out.push('script env');
+  return out;
+}
+
+/** The collection workflow's own rules. */
+function collectWorkflowProblems(wf: Rec): string[] {
+  const out: string[] = [];
+  const on = wf.on as Rec;
+  if (JSON.stringify(Object.keys(on)) !== '["workflow_dispatch"]' || on.workflow_dispatch !== null) out.push('triggers other than a plain workflow_dispatch');
+  if ((wf.concurrency as Rec)?.['cancel-in-progress'] !== false) out.push('concurrency cancels');
+  const jobs = Object.fromEntries(jobsOf(wf));
+  if (JSON.stringify(Object.keys(jobs)) !== '["collect","publish"]') return [...out, 'jobs'];
+  const collect = jobs.collect!;
+  const publish = jobs.publish!;
+  if (JSON.stringify(collect.permissions) !== JSON.stringify({ contents: 'read', issues: 'read' })) out.push('collect permissions');
+  if (collect.if !== "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)") out.push('collect runs off the default branch');
+  if (JSON.stringify(publish.permissions) !== JSON.stringify({ contents: 'write', 'pull-requests': 'write' })) out.push('publish permissions');
+  if (publish.needs !== 'collect') out.push('publish does not wait for collect');
+  if (JSON.stringify(stepsOf(collect).find((s) => s.uses?.startsWith('actions/checkout@'))?.with) !== '{"persist-credentials":false}') out.push('collect checkout keeps the token');
+  const runs = stepsOf(collect).map((s) => s.run);
+  for (const c of ['npm run --silent rivals:collect', 'npm run typecheck', 'npm test', 'npm run build']) if (!runs.includes(c)) out.push(`collect does not run ${c}`);
+  const pub = stepsOf(publish).map((s) => s.run ?? '').join('\n');
+  if (/\bnpm\b|\bnpx\b|\bnode\b|\btsx\b/.test(pub)) out.push('publish runs repository code');
+  if ((publish.env as Rec)?.BRANCH !== 'rival-contributions/run-${{ github.run_id }}-${{ github.run_attempt }}') out.push('branch name');
+  if (JSON.stringify(pub.match(/git push[^\n]*/g)) !== JSON.stringify(['git push origin "HEAD:refs/heads/$BRANCH"'])) out.push('pushes something else');
+  if (!pub.includes('rival-contributions/run-*) ;;')) out.push('no branch prefix guard');
+  if (!/if \[ "\$BRANCH" = "\$BASE_BRANCH" \]; then .*exit 1; fi/.test(pub)) out.push('no default-branch guard');
+  if (/gh pr merge|git merge|--admin|--force|-f\b/.test(pub)) out.push('merges or forces');
+  if (!pub.includes('git add content/rivals-contributed.json')) out.push('adds other files');
+  if (!pub.includes('gh pr create --base "$BASE_BRANCH" --head "$BRANCH"')) out.push('pull request command');
+  if (!/else\n\s+cat "\$DIR\/manual-pr-summary\.md" >> "\$GITHUB_STEP_SUMMARY"/.test(pub)) out.push('no by-hand fallback');
+  return out;
+}
 
 describe('every workflow', () => {
   it('includes the submission workflows', () => {
     for (const f of SUBMISSION_WORKFLOWS) expect(WORKFLOWS).toContain(f);
   });
 
-  it.each(WORKFLOWS)('%s: no pull_request_target, actions pinned like ci.yml, no event data inside run blocks', (file) => {
-    const wf = load(`.github/workflows/${file}`);
-    expect(Object.keys(wf.on as Rec)).not.toContain('pull_request_target');
+  it.each(WORKFLOWS)('%s: no pull_request_target or workflow_run, actions pinned like ci.yml, nothing from the event inside run blocks', (file) => {
+    expect(generalProblems(load(`.github/workflows/${file}`))).toEqual([]);
     expect(read(`.github/workflows/${file}`)).not.toMatch(/pull_request_target|workflow_run/);
-    for (const [, job] of jobsOf(wf)) {
-      for (const step of stepsOf(job)) {
-        if (step.uses !== undefined) expect(step.uses).toMatch(/^actions\/[a-z-]+@v[0-9]+$/);
-        if (step.run !== undefined) {
-          expect(step.run).not.toMatch(/\$\{\{\s*github\.event\./);
-          if (SUBMISSION_WORKFLOWS.includes(file)) expect(step.run).not.toMatch(/\$\{\{/);
-        }
-      }
+  });
+
+  it('the run-block rule catches every spelling of event data', () => {
+    for (const bad of [
+      'github.event.issue.title',
+      "format('{0}', github.event.comment.body)",
+      "github['event'].comment.body",
+      'github [ "event" ] . issue . body',
+      'github.head_ref',
+      "github['head_ref']",
+      'toJSON(github)',
+      'join(github.event.issue.labels.*.name)',
+      'inputs.text',
+      'fromJSON(toJSON(github)).event',
+    ]) {
+      expect(runExpressionProblem(bad), bad).not.toBeNull();
     }
+    for (const ok of ['github.run_id', 'github.repository', 'runner.temp', 'steps.x.outputs.y', 'matrix.node']) expect(runExpressionProblem(ok), ok).toBeNull();
+  });
+
+  it('a workflow with such an expression in a run block is refused, ci.yml included', () => {
+    const ci = load('.github/workflows/ci.yml');
+    const bad = clone(ci);
+    stepsOf(jobsOf(bad)[0]![1]).push({ run: "echo ${{ format('{0}', github.event.comment.body) }}" });
+    expect(generalProblems(bad)).toHaveLength(1);
+    const bad2 = clone(ci);
+    stepsOf(jobsOf(bad2)[0]![1]).push({ run: "echo ${{ github['event'].comment.body }}" });
+    expect(generalProblems(bad2)).toHaveLength(1);
+    const bad3 = clone(ci);
+    stepsOf(jobsOf(bad3)[0]![1]).push({ uses: 'someone/action@main' });
+    expect(generalProblems(bad3)).toHaveLength(1);
+    const bad4 = clone(ci);
+    (bad4.on as Rec).pull_request_target = null;
+    expect(generalProblems(bad4)).toHaveLength(1);
   });
 });
 
 describe('the submission workflows', () => {
-  it.each(SUBMISSION_WORKFLOWS)('%s: no default permissions, explicit permissions on every job, concurrency, timeouts, no secrets', (file) => {
-    const text = read(`.github/workflows/${file}`);
-    const wf = load(`.github/workflows/${file}`);
-    expect(wf.permissions).toEqual({});
-    const conc = wf.concurrency as Rec;
-    expect(typeof conc.group).toBe('string');
-    expect(typeof conc['cancel-in-progress']).toBe('boolean');
-    for (const [, job] of jobsOf(wf)) {
-      expect(job.permissions).toBeTypeOf('object');
-      expect(job['timeout-minutes']).toBeGreaterThan(0);
-      expect(job['timeout-minutes']).toBeLessThanOrEqual(30);
-    }
-    expect(text).not.toMatch(/secrets\./);
-    // Every expression is one of a short list of trusted values (no issue title, body, user or label text).
-    const allowed = new Set([
-      'github.event.issue.number',
-      'github.token',
-      'github.run_id',
-      'github.run_attempt',
-      'github.event.repository.default_branch',
-      'runner.temp',
-      'steps.collect.outputs.added',
-    ]);
-    for (const e of expressions(text)) expect(allowed.has(e), e).toBe(true);
-    // Checkouts take the default branch: no other ref or repository.
-    for (const [, job] of jobsOf(wf)) {
-      for (const step of stepsOf(job)) {
-        if (step.uses?.startsWith('actions/checkout@')) {
-          expect(Object.keys(step.with ?? {}).filter((k) => k !== 'persist-credentials')).toEqual([]);
-        }
-      }
-    }
-    // The token is given only to the steps that call GitHub, under GH_TOKEN.
-    for (const [, job] of jobsOf(wf)) {
-      for (const step of stepsOf(job)) {
-        for (const [k, v] of Object.entries(step.env ?? {})) if (String(v).includes('github.token')) expect(k).toBe('GH_TOKEN');
-      }
-    }
+  it.each(SUBMISSION_WORKFLOWS)('%s: no default permissions, explicit permissions on every job, concurrency, timeouts, no secrets, only allowed expressions', (file) => {
+    expect(submissionProblems(load(`.github/workflows/${file}`), read(`.github/workflows/${file}`))).toEqual([]);
   });
 
-  it('the check runs only on issues being opened, edited or reopened, with issues: write and contents: read', () => {
-    const wf = load('.github/workflows/rival-check.yml');
-    expect(Object.keys(wf.on as Rec)).toEqual(['issues']);
-    expect(((wf.on as Rec).issues as Rec).types).toEqual(['opened', 'edited', 'reopened']);
-    expect((wf.concurrency as Rec).group).toBe('rival-check-${{ github.event.issue.number }}');
-    const jobs = jobsOf(wf);
-    expect(jobs).toHaveLength(1);
-    const [, job] = jobs[0]!;
-    expect(job.permissions).toEqual({ contents: 'read', issues: 'write' });
-    // Identified by the fixed label or the fixed title prefix, never a pull request.
-    expect(job.if).toContain(`contains(github.event.issue.labels.*.name, '${SUBMISSION_LABEL}')`);
-    expect(job.if).toContain(`startsWith(github.event.issue.title, '${SUBMISSION_TITLE_PREFIX}')`);
-    expect(job.if).toContain('github.event.issue.pull_request == null');
-    const steps = stepsOf(job);
-    expect(steps.find((s) => s.uses?.startsWith('actions/checkout@'))!.with).toEqual({ 'persist-credentials': false });
-    expect(steps.map((s) => s.run).filter(Boolean)).toEqual(['npm ci --ignore-scripts', 'npm run --silent rivals:check-issue']);
-    expect(steps.at(-1)!.env).toEqual({ GH_TOKEN: '${{ github.token }}', ISSUE_NUMBER: '${{ github.event.issue.number }}' });
+  it('the check runs only on open issues being opened, reopened or edited in their body, with issues: write and contents: read', () => {
+    expect(checkWorkflowProblems(load('.github/workflows/rival-check.yml'))).toEqual([]);
   });
 
   it('the collection runs only by hand, from the default branch; only the publishing job can write, and only a branch and a pull request', () => {
-    const wf = load('.github/workflows/rival-collect.yml');
-    expect(Object.keys(wf.on as Rec)).toEqual(['workflow_dispatch']);
-    expect((wf.on as Rec).workflow_dispatch).toBeNull();
-    expect((wf.concurrency as Rec)['cancel-in-progress']).toBe(false);
-    const jobs = Object.fromEntries(jobsOf(wf));
-    expect(Object.keys(jobs)).toEqual(['collect', 'publish']);
-    expect(jobs.collect!.permissions).toEqual({ contents: 'read', issues: 'read' });
-    expect(jobs.collect!.if).toBe("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)");
-    expect(jobs.publish!.permissions).toEqual({ contents: 'write', 'pull-requests': 'write' });
-    expect(jobs.publish!.needs).toBe('collect');
-    // The job that installs packages and runs the repository's code keeps no token on disk.
-    expect(stepsOf(jobs.collect!).find((s) => s.uses?.startsWith('actions/checkout@'))!.with).toEqual({ 'persist-credentials': false });
-    // The collection runs the repository's checks before anything is published.
-    const runs = stepsOf(jobs.collect!).map((s) => s.run);
-    for (const c of ['npm run --silent rivals:collect', 'npm run typecheck', 'npm test', 'npm run build']) expect(runs).toContain(c);
-    // The publishing job runs no repository code: no npm, no scripts.
-    const publish = stepsOf(jobs.publish!).map((s) => s.run ?? '').join('\n');
-    expect(publish).not.toMatch(/\bnpm\b|\bnpx\b|\bnode\b|\btsx\b/);
-    // It pushes only the fixed-prefix branch, never the default branch, and merges nothing.
-    expect((jobs.publish!.env as Rec).BRANCH).toBe('rival-contributions/run-${{ github.run_id }}-${{ github.run_attempt }}');
-    expect(publish.match(/git push[^\n]*/g)).toEqual(['git push origin "HEAD:refs/heads/$BRANCH"']);
-    expect(publish).toContain('rival-contributions/run-*) ;;');
-    expect(publish).toMatch(/if \[ "\$BRANCH" = "\$BASE_BRANCH" \]; then .*exit 1; fi/);
-    expect(publish).not.toMatch(/gh pr merge|git merge|--admin|--force|-f\b/);
-    expect(publish).toContain('git add content/rivals-contributed.json');
-    expect(publish).toContain('gh pr create --base "$BASE_BRANCH" --head "$BRANCH"');
-    // When the pull request cannot be opened, the job still succeeds and explains in its summary.
-    expect(publish).toMatch(/else\n\s+cat "\$DIR\/manual-pr-summary\.md" >> "\$GITHUB_STEP_SUMMARY"/);
-    expect(publish).not.toMatch(/set -e[^u]*\n[^\n]*gh pr create/);
+    expect(collectWorkflowProblems(load('.github/workflows/rival-collect.yml'))).toEqual([]);
+  });
+
+  describe('mutations are caught', () => {
+    const checkText = read('.github/workflows/rival-check.yml');
+    const collectText = read('.github/workflows/rival-collect.yml');
+
+    it('the issue title in a run block', () => {
+      const text = checkText.replace('run: npm run --silent rivals:check-issue', 'run: echo "${{ github.event.issue.title }}" && npm run --silent rivals:check-issue');
+      expect(text).not.toBe(checkText);
+      const wf = parse(text) as Rec;
+      expect(generalProblems(wf).length).toBeGreaterThan(0);
+      expect(submissionProblems(wf, text).length).toBeGreaterThan(0);
+      expect(checkWorkflowProblems(wf).length).toBeGreaterThan(0);
+    });
+
+    it('the collect job keeping its token on disk', () => {
+      const wf = parse(collectText) as Rec;
+      const checkout = stepsOf((wf.jobs as Rec).collect as Rec).find((s) => s.uses?.startsWith('actions/checkout@'))!;
+      delete checkout.with;
+      expect(collectWorkflowProblems(wf)).toContain('collect checkout keeps the token');
+    });
+
+    it('more permissions for the publishing job', () => {
+      const wf = parse(collectText) as Rec;
+      ((wf.jobs as Rec).publish as Rec).permissions = { contents: 'write', 'pull-requests': 'write', actions: 'write' };
+      expect(collectWorkflowProblems(wf)).toContain('publish permissions');
+    });
+
+    it('other triggers, a checkout ref, a secret, a lost condition', () => {
+      const a = parse(checkText) as Rec;
+      (a.on as Rec).issue_comment = { types: ['created'] };
+      expect(checkWorkflowProblems(a)).toContain('triggers other than issues');
+      const b = parse(collectText.replace('persist-credentials: false', 'persist-credentials: false\n          ref: ${{ github.event.inputs.ref }}')) as Rec;
+      expect(submissionProblems(b, collectText).length + collectWorkflowProblems(b).length).toBeGreaterThan(0);
+      const c = checkText.replace('GH_TOKEN: ${{ github.token }}', 'GH_TOKEN: ${{ secrets.PAT }}');
+      expect(submissionProblems(parse(c) as Rec, c).length).toBeGreaterThan(0);
+      const d = parse(checkText.replace("github.event.issue.state == 'open' &&", '')) as Rec;
+      expect(checkWorkflowProblems(d)).toContain("condition lacks github.event.issue.state == 'open'");
+    });
   });
 
   it('the npm scripts the workflows call exist', () => {

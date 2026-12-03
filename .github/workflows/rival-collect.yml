@@ -31,7 +31,7 @@ jobs:
       contents: read
       issues: read
     outputs:
-      added: ${{ steps.collect.outputs.added }}
+      changed: ${{ steps.collect.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,26 +50,26 @@ jobs:
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
         run: npm run --silent rivals:collect
       - name: Nothing to add
-        if: steps.collect.outputs.added == '0'
+        if: steps.collect.outputs.changed == '0'
         env:
           OUT_DIR: ${{ runner.temp }}/rival-collect
         run: cat "$OUT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Type check
-        if: steps.collect.outputs.added != '0'
+        if: steps.collect.outputs.changed != '0'
         run: npm run typecheck
       - name: Test
-        if: steps.collect.outputs.added != '0'
+        if: steps.collect.outputs.changed != '0'
         run: npm test
       - name: Build
-        if: steps.collect.outputs.added != '0'
+        if: steps.collect.outputs.changed != '0'
         run: npm run build
       - name: Keep the merged file for the next job
-        if: steps.collect.outputs.added != '0'
+        if: steps.collect.outputs.changed != '0'
         env:
           OUT_DIR: ${{ runner.temp }}/rival-collect
         run: cp content/rivals-contributed.json "$OUT_DIR/rivals-contributed.json"
       - uses: actions/upload-artifact@v4
-        if: steps.collect.outputs.added != '0'
+        if: steps.collect.outputs.changed != '0'
         with:
           name: rival-collection
           path: ${{ runner.temp }}/rival-collect
@@ -78,7 +78,7 @@ jobs:
   publish:
     name: Push the branch and open the pull request
     needs: collect
-    if: needs.collect.outputs.added != '0' && needs.collect.outputs.added != ''
+    if: needs.collect.outputs.changed != '0' && needs.collect.outputs.changed != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

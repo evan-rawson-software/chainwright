@@ -1,43 +1,76 @@
 // How strong a contributed deck is next to the generated pool, for the pull request body, so the
-// owner can spot an outlier before merging. Measured as scripts/generate-rivals.ts measures the
-// candidates for the generated pool (scripts/lib/lethality.ts): the deck, as a rival at its floor's
-// SCORE_HEALTH, fights each generated deck recorded at the same floor and row (the panel, as players
-// at PANEL_HEALTH of 60); its lethality is the average health it takes from them. The generated
-// pool's range is the same measure for each of the panel's own decks against the rest of the panel.
+// owner can spot an outlier before merging. Two figures, both from scripts/lib/lethality.ts: the
+// deck, as a rival at its floor's SCORE_HEALTH, fights each generated deck recorded at the same
+// floor and row (the panel), and the figure is the average health it takes from them.
+//
+// - Lethality: the panel at PANEL_HEALTH (48) of 60, exactly as scripts/generate-rivals.ts chooses
+//   the generated pool. It is capped at 48 (every panel deck killed), so at the deeper floors the
+//   strongest decks all read 48 and cannot be told apart: the range then says "at the cap".
+// - Damage before falling: the panel at DEEP_PANEL_HEALTH (240), so the deck nearly always falls
+//   before the panel does; the figure is how much damage it does before that. It keeps separating
+//   decks that kill the panel at 48, and the verdict (within, above or below the generated decks'
+//   range) is taken on it.
+//
+// Each range is the same measure for each generated deck there against the rest of the panel.
 // Deterministic; no network.
 
 import { generatedRivals, type RivalSnapshot } from '../../src/run';
 import { defaultContent, type Content } from '../../src/sim';
-import { lethalityOf } from '../lib/lethality';
+import { DEEP_PANEL_HEALTH, lethalityOf, PANEL_HEALTH } from '../lib/lethality';
+
+export interface Range {
+  min: number;
+  median: number;
+  max: number;
+  decks: number;
+  /** The range's maximum is the most the measure can give (every panel deck killed): it cannot show a deadlier deck. */
+  atCap: boolean;
+}
 
 export interface Strength {
-  /** The deck's lethality against the panel (health taken from a player at 48, on average). */
+  /** Lethality: health taken from the panel at 48, on average (at most 48). */
   lethality: number;
-  /** The generated decks' lethality at this floor and row (null when the generated pool has fewer than 2 there). */
-  range: { min: number; median: number; max: number; decks: number } | null;
-  /** Where the deck falls: inside the range, above it, below it, or no range to compare with. */
+  /** Damage before falling: health taken from the panel at 240, on average (at most 240). */
+  deep: number;
+  /** The generated decks' lethality here (null when the generated pool has fewer than 2 here). */
+  range: Range | null;
+  /** The generated decks' damage before falling here (null likewise). */
+  deepRange: Range | null;
+  /** Where the deck's damage before falling is against the generated decks': within, above, below, or no range. */
   verdict: 'within' | 'above' | 'below' | 'no range';
 }
 
+const rangeOf = (scores: number[], cap: number): Range | null => {
+  if (!scores.length) return null;
+  const s = [...scores].sort((a, b) => a - b);
+  const max = s[s.length - 1]!;
+  return { min: s[0]!, median: s[Math.floor(s.length / 2)]!, max, decks: s.length, atCap: max >= cap };
+};
+
 /** A measurer with the generated ranges cached per floor and row. */
 export function strengthMeter(generated: readonly RivalSnapshot[] = generatedRivals, content: Content = defaultContent): (s: RivalSnapshot) => Strength {
-  const ranges = new Map<string, { panel: RivalSnapshot[]; range: Strength['range'] }>();
+  const slots = new Map<string, { panel: RivalSnapshot[]; range: Range | null; deepRange: Range | null }>();
+  const deepOf = (s: RivalSnapshot, panel: readonly RivalSnapshot[]) => lethalityOf(s, panel, content, DEEP_PANEL_HEALTH, DEEP_PANEL_HEALTH);
   const slot = (floor: number, row: number) => {
     const key = `${floor}|${row}`;
-    let got = ranges.get(key);
+    let got = slots.get(key);
     if (!got) {
       const panel = generated.filter((g) => g.floor === floor && g.row === row);
-      const scores = panel.length >= 2 ? panel.map((g) => lethalityOf(g, panel, content)).sort((a, b) => a - b) : [];
-      const range = scores.length ? { min: scores[0]!, median: scores[Math.floor(scores.length / 2)]!, max: scores[scores.length - 1]!, decks: scores.length } : null;
-      got = { panel, range };
-      ranges.set(key, got);
+      const ok = panel.length >= 2;
+      got = {
+        panel,
+        range: ok ? rangeOf(panel.map((g) => lethalityOf(g, panel, content)), PANEL_HEALTH) : null,
+        deepRange: ok ? rangeOf(panel.map((g) => deepOf(g, panel)), DEEP_PANEL_HEALTH) : null,
+      };
+      slots.set(key, got);
     }
     return got;
   };
   return (s) => {
-    const { panel, range } = slot(s.floor, s.row);
+    const { panel, range, deepRange } = slot(s.floor, s.row);
     const lethality = lethalityOf(s, panel, content);
-    const verdict: Strength['verdict'] = !range || panel.length === 0 ? 'no range' : lethality > range.max ? 'above' : lethality < range.min ? 'below' : 'within';
-    return { lethality, range, verdict };
+    const deep = deepOf(s, panel);
+    const verdict: Strength['verdict'] = !deepRange || panel.length === 0 ? 'no range' : deep > deepRange.max ? 'above' : deep < deepRange.min ? 'below' : 'within';
+    return { lethality, deep, range, deepRange, verdict };
   };
 }

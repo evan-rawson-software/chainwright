@@ -12,8 +12,11 @@
 // - htmlText: text inside the HTML of a <summary> line.
 // - mdFence:  a whole Markdown text shown as text (the job summary's pull request description to
 //             copy): a fenced block whose fence is longer than any backtick run in it.
-// - commitText: text in a commit message: one line, no control characters, and "@" and "#"
-//             replaced with their full-width forms, so it adds no line, trailer, mention or reference.
+// - commitText: text in a commit message: one line, no control characters, "@" and "#" replaced
+//             with their full-width forms and the hyphen of "GH-1" with a non-breaking one, so it
+//             adds no line, trailer, mention, reference or closing keyword.
+// - prName:   a display name in a pull request body: mdCode with the same replacements as
+//             commitText, since a squash merge can make the body a commit message on main.
 
 /** U+2060 WORD JOINER: invisible, and breaks the patterns GitHub would otherwise link. */
 const WJ = '\u2060';
@@ -86,7 +89,25 @@ export function mdFence(raw: string, info = 'markdown'): string {
   return `${fence}${info.replace(/[^a-z]/g, '')}\n${text.replace(/\n?$/, '')}\n${fence}`;
 }
 
+/**
+ * Text with what GitHub links or acts on in a commit message replaced by look-alikes that it does
+ * not: "@" and "#" by their full-width forms, and the hyphen of "GH-1" by a non-breaking hyphen. Used
+ * for commit messages and for names in a pull request body (which a squash merge can turn into a
+ * commit message, where "Closes #1" would close an issue).
+ */
+export function neutralRefs(text: string): string {
+  return text
+    .replace(/@/g, '\uFF20')
+    .replace(/#/g, '\uFF03')
+    .replace(/\b(gh)-(?=[0-9])/gi, '$1\u2011');
+}
+
 /** Untrusted text inside one line of a commit message (see the file comment). */
 export function commitText(raw: unknown): string {
-  return oneLine(raw).replace(/@/g, '\uFF20').replace(/#/g, '\uFF03');
+  return neutralRefs(oneLine(raw));
+}
+
+/** A display name in a pull request body: mdCode of the name with neutralRefs applied. */
+export function prName(raw: unknown): string {
+  return mdCode(neutralRefs(oneLine(raw)));
 }
