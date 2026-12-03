@@ -189,7 +189,8 @@ forecastPass(['prime', 'tempo-cut']).cards[1].effects;
   events show: per hit for `damage` (with Might, Primed and any `damageBonus`; `hits` events),
   energy in units, and what was actually gained, drained or removed (after caps). The forecast
   player starts hurt, so `heal` shows the full heal. `damageBonus` has no event: its `amount` is the
-  bonus the engine added to each hit. `prime` is 0.
+  damageBonus op's own value, added to each hit's base before Might and Primed (a Primed hit gets
+twice it, along with the rest of the hit). `prime` is 0.
 - `source` is set when the amount reads a value source: `read` is what the source read as the card
   resolved (`cardsBefore`: its slot, an Echo's own; `nextCost`: the next card's effective cost, 0 for
   none or "all"; `reloads`: 0 on pass 1; `thorns`, `block`, … the state then) and `adds` is what it
@@ -277,9 +278,15 @@ resolution order.
 Neither side has priority at one millisecond (DESIGN.md 2.5): every enemy-targeted amount (Poison,
 energy drain, Block removal) of both sides is computed from the state after both sides' self
 effects before any is applied, and every hit from the state after those, so Miasmic Veil reads the
-same Block whether or not the enemy's Shove is listed first. Within a millisecond side `a`'s events
-come before side `b`'s, but the state they reach does not depend on that order: when both sides
-attack, each side's log shows the hits it takes before the Thorns damage it takes. Fighting
+same Block whether or not the enemy's Shove is listed first. Events are listed in the engine's step
+order (pulse, reloads, then the DESIGN.md 2.5 steps: plays, self effects, enemy effects, damage,
+defeats), and within each step side `a`'s plays resolve before side `b`'s. Each event is tagged
+with the side it changes, not the side whose card caused it, so in the enemy-effect and damage steps
+side `a`'s card produces events tagged `b` first. With both sides attacking at t=0 the order is
+`play a, play b, hit (side b, from a), hit (side a, from b), thorns (side b), thorns (side a)`:
+the Thorns of the first-resolved attack waits until the other side's hits are in. The state they
+reach does not depend on that order: each side's log shows the hits it takes before the Thorns
+damage it takes. Fighting
 `(x, y)` and `(y, x)` gives the same fight with the sides swapped (`tests/sim/symmetry.test.ts`).
 
 ## Other exports

@@ -199,6 +199,31 @@ export function forecastNotes(deck: readonly CardDef[], f: PassForecast, content
   });
 }
 
+/**
+ * A deck tile's accessible label: "2 of 6: Echo, skill. Echoes Procession. 1 card before: adds 0
+ * Poison." It names the card's note as the tile's marker does, and adds the flag of a flagged value
+ * reading (ok false) when another line (condition or Echo) is the main one, so a screen reader
+ * hears every flag. An unflagged reading is said only when it is the card's only note. `marks` is
+ * the card's marks label, if any.
+ */
+export function tileAriaLabel(
+  slot: number,
+  count: number,
+  card: { name: string; type: string },
+  n: SlotNote,
+  marks = '',
+): string {
+  const lines: string[] = [];
+  if (n.fizzle) lines.push('Will fizzle');
+  else {
+    if (n.condition) lines.push(n.condition.label);
+    else if (n.echo) lines.push(n.echo);
+    if (n.value && (!n.value.ok || lines.length === 0)) lines.push(n.value.label);
+  }
+  const status = lines.map((l) => ` ${l}.`).join('');
+  return `${slot + 1} of ${count}: ${card.name}, ${card.type}.${status}${marks ? ` ${marks}` : ''}`;
+}
+
 function whyUnmet(deck: readonly CardDef[], slot: number, f: PassForecast): string {
   const card = deck[slot]!;
   const cond = card.conditional!.condition;

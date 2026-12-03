@@ -122,10 +122,11 @@ describe('describeNode', () => {
     const twice: RunState = { ...run, removalsBought: 2 };
     expect(describeNode(twice, shop, WEAK).text).toContain(`card removal for ${s.removalPrice + 2 * s.removalPriceStep} gold`);
     const allUp: RunState = { ...run, deck: [{ cardId: 'strike', upgraded: true }] };
-    expect(describeNode(allUp, shop, WEAK).text).not.toContain('upgrade for');
+    // A card bought here can be upgraded on the same visit, so the upgrade is still offered.
     expect(describeNode(allUp, shop, WEAK).text).toBe(
-      `Five cards for sale and card removal for ${removalPrice(allUp, WEAK)} gold. Every card in your deck is already upgraded. You have 123 gold.`,
+      `Five cards for sale, one card upgrade for ${upgradePrice(WEAK)} gold (every card you hold now is already upgraded, but a card bought here can be), and card removal for ${removalPrice(allUp, WEAK)} gold. You have 123 gold.`,
     );
+    expect(describeNode(allUp, shop, dear).text).toContain(`one card upgrade for ${s.upgradePrice + 7} gold`);
   });
 });
 

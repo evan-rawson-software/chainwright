@@ -16,8 +16,9 @@ export interface ForecastEffect {
   /**
    * What it came to, from its events: per hit for damage (with Might, Primed and any damageBonus),
    * energy in units, what was actually gained, healed, drained or removed (so after caps). For
-   * damageBonus (no event of its own) the bonus the engine added to each hit; for prime, 0. The
-   * forecast player starts hurt, so a heal shows its full amount.
+   * damageBonus (no event of its own) the op's own value, added to each hit's base before Might
+   * and Primed (a Primed hit gets twice it); for prime, 0. The forecast player starts hurt, so a
+   * heal shows its full amount.
    */
   amount: number;
   /** damage only: how many hits (one event each). */
