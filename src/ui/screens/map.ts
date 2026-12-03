@@ -1,7 +1,7 @@
 // The floor map: nodes and connections, the path taken, where the player is, what can be reached
 // now, and a strip that describes the selected node with a button to go there.
 
-import { bossOf, floorCount, getNode, selectableNodes } from '../../run';
+import { bossOf, floorCount, getNode, rivalNodeCounts, selectableNodes } from '../../run';
 import type { App } from '../app';
 import { h } from '../dom';
 import {
@@ -12,6 +12,7 @@ import {
   nodeTypeWord,
   type MapGeometry,
 } from '../mapLayout';
+import { rivalNodesNote } from '../rivalView';
 import { runBar } from '../runBar';
 import { describeNode, mapTitle } from '../runView';
 
@@ -92,14 +93,21 @@ export function renderMap(root: HTMLElement, app: App): () => void {
   const legend = h(
     'ul',
     { class: 'legend', attrs: { 'aria-label': 'Node types' } },
-    ...(['combat', 'elite', 'rest', 'event', 'shop', 'boss'] as const).map((t) =>
+    ...(['combat', 'elite', 'rival', 'rest', 'event', 'shop', 'boss'] as const).map((t) =>
       h('li', { class: 'legend__item' }, h('span', { class: `legend__dot mapnode--${t}`, attrs: { 'aria-hidden': 'true' } }), t === 'rest' ? 'Rest site' : nodeTypeWord(t)),
     ),
   );
+  // How many Rival nodes this floor has (never which rival any of them holds).
+  const rivalsNote = rivalNodesNote(rivalNodeCounts(run));
   const strip = h(
     'section',
     { class: 'panel strip', attrs: { 'aria-label': 'Selected stop' } },
-    legend,
+    h(
+      'div',
+      { class: 'strip__key' },
+      legend,
+      rivalsNote ? h('p', { class: 'strip__rivals' }, h('span', { class: 'legend__dot mapnode--rival', attrs: { 'aria-hidden': 'true' } }), rivalsNote) : null,
+    ),
     h('div', { class: 'strip__info', attrs: { 'aria-live': 'polite' } }, infoTitle, infoText),
     goBtn,
   );

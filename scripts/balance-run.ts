@@ -15,15 +15,43 @@
 // Environment: RUNS (runs per character per bot, default 400), SEED (first seed, default 1),
 // BOTS (comma list, default "sensible,naive"), THREADS (worker threads, default: CPUs, max 8),
 // CARDS (set to 0 to leave out the per-card tables), DUMP (a file to write every fight to, as
-// JSON, for offline enemy tuning).
+// JSON, for offline enemy tuning), RIVALS (default "bundled": runs get the bundled rival pool;
+// "none": no rivals, so every Rival node fights an elite), RULES (a JSON object deep-merged into
+// content/rules.json for this report only, e.g. RULES='{"run":{"rivals":{"minPerFloor":0},
+// "nodeWeights":{"rival":0}}}', to measure a rules change before making it).
 // Deterministic: the same RUNS and SEED give the same report on any machine and thread count.
 
 import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { defaultContent, getCard, type CharacterId } from '../src/sim';
-import { defaultEvents } from '../src/run';
+import cardsJson from '../content/cards.json';
+import charactersJson from '../content/characters.json';
+import enemiesJson from '../content/enemies.json';
+import rulesJson from '../content/rules.json';
+import { defaultContent as bundledContent, getCard, loadContent, type CharacterId, type Content } from '../src/sim';
+import { defaultEvents, defaultRivals, type RivalPools } from '../src/run';
 import { ALL_BOTS, BOTS, CHARACTERS, cardIdOf, playBotRun, runSeed, type BotName, type FightSummary, type RunSummary } from './lib/bots';
+
+/** A plain-object deep merge (arrays and scalars in `over` replace those in `base`). */
+function deepMerge(base: unknown, over: unknown): unknown {
+  if (typeof base !== 'object' || base === null || Array.isArray(base) || typeof over !== 'object' || over === null || Array.isArray(over)) return over;
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(over)) out[k] = k in out ? deepMerge(out[k], v) : v;
+  return out;
+}
+
+/** The content the runs use: the bundled content, with RULES merged into its rules when set. */
+const defaultContent: Content = process.env.RULES
+  ? loadContent({ cards: cardsJson, characters: charactersJson, enemies: enemiesJson, rules: deepMerge(rulesJson, JSON.parse(process.env.RULES)) } as Parameters<typeof loadContent>[0])
+  : bundledContent;
+
+/** The rivals each run is given (RIVALS: "bundled", the default, or "none"). */
+function rivalPools(): RivalPools {
+  const v = process.env.RIVALS ?? 'bundled';
+  if (v === 'none') return {};
+  if (v === 'bundled') return { bundled: defaultRivals };
+  throw new Error(`RIVALS must be "bundled" or "none" (got "${v}")`);
+}
 
 interface Job {
   bot: BotName;
@@ -53,7 +81,7 @@ async function main(): Promise<void> {
   }
   let results: RunSummary[];
   if (threads === 1) {
-    results = perWorker[0]!.flatMap((j) => j.indices.map((i) => playBotRun(runSeed(firstSeed, i), j.character, j.bot)));
+    results = perWorker[0]!.flatMap((j) => j.indices.map((i) => playBotRun(runSeed(firstSeed, i), j.character, j.bot, defaultContent, rivalPools())));
   } else {
     const parts = await Promise.all(
       perWorker.map(
@@ -79,7 +107,10 @@ async function main(): Promise<void> {
 
   const secs = ((performance.now() - started) / 1000).toFixed(1);
   const floors = defaultContent.rules.run.floors;
-  console.log(`Chainwright whole-run balance: ${runs} runs per character per bot, seeds from ${firstSeed} (${results.length} runs, ${floors} floors, ${threads} threads, ${secs}s)`);
+  console.log(
+    `Chainwright whole-run balance: ${runs} runs per character per bot, seeds from ${firstSeed} (${results.length} runs, ${floors} floors, ${threads} threads, ${secs}s); rivals: ${process.env.RIVALS ?? 'bundled'}`,
+  );
+  if (process.env.RULES) console.log(`Rules changed for this report: ${process.env.RULES}`);
   console.log('Targets (DESIGN.md 5.2 Part B, sensible bot): win the whole run ~15% (12-18%), reach floor 2 ~60% and floor 3 ~35%;');
   console.log('whole-run win rates within ~5 points of each other, floor-1 clear rates within ~8; on every floor a normal fight is');
   console.log('nearly always won at a modest cost, an elite costs noticeably more, and the boss is the largest single cause of death;');
@@ -122,8 +153,8 @@ function R(s: string | number, n: number): string {
 }
 
 type Tagged = FightSummary & { character: CharacterId };
-const KINDS = ['combat', 'elite', 'boss'] as const;
-const kindLabel = { combat: 'normal', elite: 'elite', boss: 'boss' } as const;
+const KINDS = ['combat', 'elite', 'rival', 'boss'] as const;
+const kindLabel = { combat: 'normal', elite: 'elite', rival: 'rival', boss: 'boss' } as const;
 
 /** Floors cleared by a run (3 for a win). */
 const progress = (r: RunSummary): number => r.floors.filter((f) => f.cleared).length;
@@ -171,7 +202,7 @@ function report(bot: BotName, rs: RunSummary[]): void {
   const deathOf = (r: RunSummary): FightSummary | null => (r.victory ? null : r.fights[r.fights.length - 1]!);
   const deaths = rs.map(deathOf).filter((f): f is FightSummary => f !== null);
   console.log(`\nDeaths by floor and node type (${deaths.length} deaths; % of all runs; event fights counted separately)`);
-  console.log(`  ${L('', 8)}${R('normal', 9)}${R('elite', 9)}${R('boss', 9)}${R('event', 9)}${R('total', 9)}   largest single cause`);
+  console.log(`  ${L('', 8)}${R('normal', 9)}${R('elite', 9)}${R('rival', 9)}${R('boss', 9)}${R('event', 9)}${R('total', 9)}   largest single cause`);
   for (const f of floorList) {
     const here = deaths.filter((d) => d.floor === f);
     const n = (k: (typeof KINDS)[number]) => here.filter((d) => d.nodeType === k && d.eventId === null).length;
@@ -181,7 +212,7 @@ function report(bot: BotName, rs: RunSummary[]): void {
     const top = [...byEnemy.entries()].sort((a, b) => b[1] - a[1])[0];
     const kindTop = [...KINDS.map((k) => [kindLabel[k], n(k)] as const), ['event', ev] as const].sort((a, b) => b[1] - a[1])[0]!;
     console.log(
-      `  ${L(`floor ${f}`, 8)}${R(pct(n('combat'), rs.length), 9)}${R(pct(n('elite'), rs.length), 9)}${R(pct(n('boss'), rs.length), 9)}${R(pct(ev, rs.length), 9)}${R(pct(here.length, rs.length), 9)}` +
+      `  ${L(`floor ${f}`, 8)}${R(pct(n('combat'), rs.length), 9)}${R(pct(n('elite'), rs.length), 9)}${R(pct(n('rival'), rs.length), 9)}${R(pct(n('boss'), rs.length), 9)}${R(pct(ev, rs.length), 9)}${R(pct(here.length, rs.length), 9)}` +
         `   ${kindTop[0]} (${kindTop[1]}); enemy ${top ? `${defaultContent.enemyById.get(top[0])?.name ?? top[0]} (${top[1]})` : '-'}`,
     );
   }
@@ -253,6 +284,40 @@ function report(bot: BotName, rs: RunSummary[]): void {
       });
     const all = tagged.filter((x) => x.floor === f && x.nodeType === 'boss');
     console.log(`    floor ${f}: ${cells.join('; ')} (all: ${pct(all.filter((x) => x.won).length, all.length)})`);
+  }
+  // Rival nodes (DESIGN.md 6.1: a Rival node should cost about what an elite on its floor costs).
+  console.log('\nRival nodes against elite nodes (fight nodes only, not event fights): fights, bot win rate / health lost in wins;');
+  console.log("fight length median (p10-p90); share of the opponent's deck played (slots played / deck size, median and p10-p90)");
+  const cell = (fs: Tagged[]) =>
+    `${R(fs.length, 5)} ${R(pct(fs.filter((x) => x.won).length, fs.length), 6)} / ${L(avg(fs.filter((x) => x.won).map((x) => x.healthBefore - x.healthAfter)), 5)}`;
+  const lenCell = (fs: Tagged[]) => {
+    const ls = fs.map((x) => x.endMs / 1000);
+    return `${R(quantile(ls, 0.5), 5)}s (${quantile(ls, 0.1)}-${quantile(ls, 0.9)})`;
+  };
+  const shareCell = (fs: Tagged[]) => {
+    const sh = fs.map((x) => (x.oppDeckSize ? (100 * x.oppSlotsPlayed) / x.oppDeckSize : 0));
+    return `${R(quantile(sh, 0.5), 5)}% (${quantile(sh, 0.1)}-${quantile(sh, 0.9)})`;
+  };
+  const rivalRows = Array.from({ length: rules.run.rivals.rows.to - rules.run.rivals.rows.from + 1 }, (_, i) => rules.run.rivals.rows.from + i);
+  for (const f of floorList) {
+    const riv = tagged.filter((x) => x.floor === f && x.nodeType === 'rival');
+    const eli = tagged.filter((x) => x.floor === f && x.nodeType === 'elite' && x.eventId === null);
+    console.log(`  floor ${f}  rival ${cell(riv)}  length ${lenCell(riv)}  deck played ${shareCell(riv)}`);
+    console.log(`           elite ${cell(eli)}  length ${lenCell(eli)}  deck played ${shareCell(eli)}`);
+    console.log(`    rival, by player:       ${CHARACTERS.map((c) => `${c} ${cell(riv.filter((x) => x.character === c))}`).join(';  ')}`);
+    console.log(`    elite, by player:       ${CHARACTERS.map((c) => `${c} ${cell(eli.filter((x) => x.character === c))}`).join(';  ')}`);
+    console.log(`    rival, by rival's char: ${CHARACTERS.map((c) => `${c} ${cell(riv.filter((x) => x.rival?.characterId === c))}`).join(';  ')}`);
+    console.log(`    rival, by row:          ${rivalRows.map((row) => `r${row} ${cell(riv.filter((x) => x.row === row)).trim()}`).join(';  ')}`);
+  }
+
+  // Routes: which node types the runs entered, against what the maps offered.
+  console.log('\nRoutes by floor (runs that reached the floor): nodes entered per floor by type (in brackets: on the map)');
+  const types = ['combat', 'elite', 'rival', 'event', 'shop', 'rest'] as const;
+  console.log(`  ${L('', 8)}${types.map((t) => R(t, 16)).join('')}`);
+  for (const f of floorList) {
+    const fl = rs.map((r) => r.floors[f - 1]).filter((x): x is NonNullable<typeof x> => x !== undefined);
+    const cells = types.map((t) => R(`${avg(fl.map((x) => x.path.filter((p) => p === t).length))} (${avg(fl.map((x) => x.mapCounts[t] ?? 0))})`, 16));
+    console.log(`  ${L(`floor ${f}`, 8)}${cells.join('')}`);
   }
 
   // Decks, rest sites, gold and shops by floor.
@@ -355,7 +420,7 @@ function report(bot: BotName, rs: RunSummary[]): void {
 if (!isMainThread) {
   const jobs = workerData as Job[];
   const out: RunSummary[] = [];
-  for (const j of jobs) for (const i of j.indices) out.push(playBotRun(runSeed(j.firstSeed, i), j.character, j.bot));
+  for (const j of jobs) for (const i of j.indices) out.push(playBotRun(runSeed(j.firstSeed, i), j.character, j.bot, defaultContent, rivalPools()));
   parentPort!.postMessage(out);
 } else {
   await main();

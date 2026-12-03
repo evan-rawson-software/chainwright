@@ -514,6 +514,23 @@ describe('validation', () => {
     expect(() => loadContent({ ...oneFloor, enemies: oneFloor.enemies.map((e: object) => ({ ...e, floor: 1 })) })).not.toThrow();
   });
 
+  it('rejects bad Stage 4 rival rules (DESIGN.md 6.1)', () => {
+    reject((c) => delete c.rules.run.nodeWeights.rival, /nodeWeights/);
+    reject((c) => delete c.rules.run.rivals, /rules.run.rivals: expected an object/);
+    reject((c) => (c.rules.run.rivals.rows = { from: 1, to: 8 }), /rivals.rows: must be within rows 2..rows-1/);
+    reject((c) => (c.rules.run.rivals.rows = { from: 4, to: 9 }), /rivals.rows/);
+    reject((c) => (c.rules.run.rivals.minPerFloor = -1), /minPerFloor/);
+    reject((c) => (c.rules.run.rivals.deckSize = { min: 0, max: 40 }), /deckSize/);
+    reject((c) => (c.rules.run.rivals.deckSize = { min: 1, max: 300 }), /deckSize/);
+    reject((c) => (c.rules.run.rivals.maxCopies = 0), /maxCopies/);
+    reject((c) => (c.rules.run.rivals.maxCopies = 2.5), /maxCopies/);
+    reject((c) => delete (c.rules.run.rivals as { maxCopies?: number }).maxCopies, /maxCopies/);
+    reject((c) => c.rules.run.rivals.health.pop(), /rivals.health: expected one list of health values per floor/);
+    reject((c) => c.rules.run.rivals.health[1].pop(), /rivals.health\[1\]: expected 5 health value/);
+    reject((c) => (c.rules.run.rivals.health[0][0] = 0), /rivals.health\[0\]/);
+    reject((c) => (c.rules.run.rivals.extra = 1), /unknown field "extra"/);
+  });
+
   it('validateDeck: non-empty, known ids, and owned by the character or neutral', () => {
     expect(validateDeck(['quick-jab', 'strike'], 'kessa').ok).toBe(true);
     expect(validateDeck([]).ok).toBe(false);

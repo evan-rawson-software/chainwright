@@ -7,6 +7,10 @@ import {
   createRun,
   currentBattle,
   currentDraftOffer,
+  currentFight,
+  currentRival,
+  defaultRivals,
+  getNode,
   currentEvent,
   pendingCardChoice,
   shopView,
@@ -22,9 +26,10 @@ import {
   serializeRun,
   type RunAction,
   type RunPhase,
+  type RivalSnapshot,
   type RunState,
 } from '../../src/run';
-import { advanceTo, nextAction, playRun, restFirst, STRONG, WEAK } from './helpers';
+import { advanceTo, nextAction, playRun, restFirst, STRONG, towardRival, WEAK } from './helpers';
 
 const roundTrip = (s: RunState, content = defaultContent): RunState => {
   const r = deserializeRun(serializeRun(s), content);
@@ -83,7 +88,7 @@ function randomAction(s: RunState, rng: Rng): RunAction | null {
   }
 }
 
-type Save = { format: unknown; version: unknown; seed: unknown; characterId: unknown; actions: any[]; check: unknown } & Record<string, unknown>;
+type Save = { format: unknown; version: unknown; seed: unknown; characterId: unknown; rivals: unknown; actions: any[]; check: unknown } & Record<string, unknown>;
 
 describe('serializeRun / deserializeRun', () => {
   it('writes versioned plain JSON: format, version, seed, character, actions and a state check', () => {
@@ -95,10 +100,14 @@ describe('serializeRun / deserializeRun', () => {
       version: RUN_SAVE_VERSION,
       seed: 3,
       characterId: 'kessa',
+      rivals: s.rivals,
       actions: [{ type: 'draftPick', index: 2 }],
       check: expect.stringMatching(/^[0-9a-f]{8}$/),
     });
-    expect(RUN_SAVE_VERSION).toBe(4);
+    expect(RUN_SAVE_VERSION).toBe(5);
+    // Without rivals every Rival node holds an elite: one slot per Rival node, none with a snapshot.
+    expect(json.rivals.length).toBeGreaterThanOrEqual(3);
+    expect(json.rivals.every((r: { snapshot: unknown }) => r.snapshot === null)).toBe(true);
   });
 
   it('round-trips a state at every step of a whole run, in every phase, and play continues identically', () => {
@@ -185,11 +194,11 @@ describe('serializeRun / deserializeRun', () => {
       expect(deserializeRun('{')).toMatchObject({ error: /not valid JSON/ });
       expect(deserializeRun(undefined as unknown as string)).toMatchObject({ ok: false });
       corrupt(fight, (x) => (x.format = 'other-game'), /Not a Chainwright run save/);
-      corrupt(fight, (x) => (x.version = 2), /version 2; this game reads version 4/);
+      corrupt(fight, (x) => (x.version = 2), /version 2; this game reads version 5/);
       corrupt(fight, (x) => delete (x as Partial<Save>).version, /version undefined/);
       // A version-1 save (the whole state) is rejected as an old version.
       const v1 = JSON.stringify({ format: RUN_SAVE_FORMAT, version: 1, run: { ...fight, actions: undefined } });
-      expect(deserializeRun(v1, WEAK)).toMatchObject({ ok: false, error: /version 1; this game reads version 4/ });
+      expect(deserializeRun(v1, WEAK)).toMatchObject({ ok: false, error: /version 1; this game reads version 5/ });
     });
 
     it('bad top-level fields', () => {
@@ -279,5 +288,87 @@ describe('serializeRun / deserializeRun', () => {
         expect(() => deserializeRun(JSON.stringify(copy), WEAK)).not.toThrow();
       }
     });
+  });
+});
+
+describe('saving a run with rivals (DESIGN.md 6.1; save version 5)', () => {
+  const pools = { collected: [] as RivalSnapshot[], bundled: defaultRivals };
+  /** A collected snapshot for floor 1 (preferred over the bundled pool). */
+  const friend: RivalSnapshot = { characterId: 'orrin', floor: 1, row: 6, deck: ['shield-wall', 'strike', 'guard'], bonus: { thorns: 2 }, reloadMs: 2500, name: 'Friend' };
+
+  it('round-trips before, during and after a rival fight; the rivals travel with the save', () => {
+    const content = WEAK;
+    let s = createRun(21, 'kessa', { collected: [friend], bundled: defaultRivals }, content);
+    expect(s.rivals.some((r) => r.source === 'collected')).toBe(true);
+    const seen = new Set<string>();
+    for (let guard = 0; s.phase !== 'over' && guard < 3000; guard++) {
+      const atRival = s.path.length > 0 && getNode(s, s.path[s.path.length - 1]!).type === 'rival';
+      if (atRival) seen.add(`${s.phase}:${currentFight(s)?.nodeType ?? '-'}`);
+      const loaded = roundTrip(s, content);
+      expect(loaded).toEqual(s);
+      if (atRival && (s.phase === 'fight' || s.phase === 'reward')) {
+        expect(currentRival(loaded, content)).toEqual(currentRival(s, content));
+        expect(currentBattle(loaded, content)).toEqual(currentBattle(s, content));
+      }
+      s = applyAction(s, nextAction(s, { path: towardRival }, content), content);
+    }
+    expect(roundTrip(s, content)).toEqual(s);
+    // Before (encounter), during (fight) and after (reward) a rival fight.
+    expect([...seen]).toEqual(expect.arrayContaining(['encounter:-', 'fight:rival', 'reward:rival']));
+    // The save carries the chosen snapshots, not the lists: changing the lists later changes nothing.
+    const save = JSON.parse(serializeRun(s)) as Save;
+    expect(save.rivals).toEqual(s.rivals);
+  });
+
+  it('a save of a run with no rivals and one with the bundled pool load to their own runs', () => {
+    const plain = advanceTo(createRun(30, 'nettle'), 'map');
+    const pooled = advanceTo(createRun(30, 'nettle', pools), 'map');
+    expect(roundTrip(plain)).toEqual(plain);
+    expect(roundTrip(pooled)).toEqual(pooled);
+    expect(plain.rivals.map((r) => r.nodeId)).toEqual(pooled.rivals.map((r) => r.nodeId));
+  });
+
+  it('rejects edited or impossible rivals with a clear message', () => {
+    const s = advanceTo(createRun(21, 'kessa', { collected: [friend], bundled: defaultRivals }, WEAK), 'map', WEAK);
+    const bad = (mutate: (save: Save) => void, msg: RegExp): void => {
+      const save = JSON.parse(serializeRun(s)) as Save;
+      mutate(save);
+      const r = deserializeRun(JSON.stringify(save), WEAK);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(msg);
+    };
+    type Slot = { floor: number; nodeId: string; snapshot: Record<string, unknown> | null; source: unknown };
+    const slots = (x: Save) => x.rivals as Slot[];
+    const withDeck = (x: Save) => slots(x).find((r) => r.snapshot)!;
+    bad((x) => delete x.rivals, /invalid rivals/);
+    bad((x) => (x.rivals = 'none'), /invalid rivals/);
+    bad((x) => slots(x).pop(), /one entry per Rival node/);
+    bad((x) => slots(x).push(slots(x)[0]!), /one entry per Rival node/);
+    bad((x) => (slots(x)[0]!.nodeId = 'r1l0'), /is not floor/);
+    bad((x) => (withDeck(x).snapshot!.deck = ['quick-jab', 'shield-wall', 'fester']), /is not one of .* cards or a neutral card/);
+    bad((x) => (withDeck(x).snapshot!.bonus = { block: 50 }), /Block 50/);
+    bad((x) => (withDeck(x).snapshot!.reloadMs = 500), /its reload is not between/);
+    bad((x) => (withDeck(x).snapshot!.name = ' padded '), /not sanitised/);
+    bad((x) => (withDeck(x).snapshot!.extra = 1), /unknown field "extra"/);
+    bad((x) => (withDeck(x).source = 'stolen'), /invalid source/);
+    bad((x) => (withDeck(x).source = null), /invalid source/);
+    bad((x) => (withDeck(x).snapshot = null), /source but no snapshot/);
+    // Relabelling where a snapshot came from is caught by the state check.
+    bad((x) => (withDeck(x).source = withDeck(x).source === 'bundled' ? 'collected' : 'bundled'), /content changed/);
+    bad((x) => (withDeck(x).snapshot!.floor = 3), /another floor|invalid rivals/);
+    bad((x) => {
+      const ds = slots(x).filter((r) => r.snapshot && r.floor === 1);
+      if (ds.length >= 2) ds[1]!.snapshot = ds[0]!.snapshot;
+      else withDeck(x).snapshot!.row = 99;
+    }, /used twice|row/);
+    // A JSON "__proto__" key is an own, unknown field, not a prototype.
+    const text = serializeRun(s).replace('"rivals":[{', '"rivals":[{"__proto__":{"x":1},');
+    const r = deserializeRun(text, WEAK);
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/unknown field "__proto__"/) });
+    // Changing which snapshot a node holds (both legal) is caught by the state check.
+    bad((x) => {
+      const d = withDeck(x).snapshot!;
+      d.deck = [...(d.deck as unknown[]), 'strike'];
+    }, /content changed|1 to 40|invalid rivals/);
   });
 });

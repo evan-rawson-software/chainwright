@@ -223,6 +223,28 @@ export interface NodeWeights {
   elite: number;
   rest: number;
   shop: number;
+  /** Rival nodes (DESIGN.md 6.1). */
+  rival: number;
+}
+
+/** Rival nodes and recorded decks (DESIGN.md 6.1). Validated with the rest of rules.run. */
+export interface RivalRules {
+  /**
+   * The rows Rival nodes appear in, and the rows whose fights give a run's shareable snapshots
+   * (a snapshot's row must be in this range).
+   */
+  rows: RowRange;
+  /** Rival nodes per floor, at least. */
+  minPerFloor: number;
+  /** A legal snapshot's deck size (DESIGN.md 6.1: 1 to 40 cards). */
+  deckSize: IntRange;
+  /** The most copies of any one card a legal snapshot holds, counted by card id (upgrades and duration changes alike). */
+  maxCopies: number;
+  /**
+   * The rival's health by the Rival node's floor and row: health[floor - 1][row - rows.from].
+   * One list per floor of the run, each with one entry per row of `rows`.
+   */
+  health: number[][];
 }
 
 /** Shop tuning (DESIGN.md 5.2, "Shops"). */
@@ -271,6 +293,7 @@ export interface RunRules {
   /** Gold a won fight pays, by kind; the amount is fixed by the seed and the node. */
   gold: { combat: IntRange; elite: IntRange; boss: IntRange };
   shop: ShopRules;
+  rivals: RivalRules;
 }
 
 /** Every tunable constant lives here (loaded from content/rules.json). */

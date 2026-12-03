@@ -152,3 +152,18 @@ export function deepFreeze<T>(v: T): T {
   }
   return v;
 }
+
+/** Head for a Rival node: the rival itself when it is selectable, else a node from which one can be reached. */
+export const towardRival: PathChooser = (s, options) => {
+  const leads = (n: MapNode): boolean => n.type === 'rival' || n.next.some((id) => leads(getNode(s, id)));
+  return options.find((n) => n.type === 'rival') ?? options.find(leads) ?? options[0]!;
+};
+
+/** Advance a run to the "encounter" phase at a Rival node (taking rewards, healing, first event choices). */
+export function toRivalEncounter(s: RunState, content: Content = defaultContent): RunState {
+  for (let guard = 0; ; guard++) {
+    if (guard > 2000 || s.phase === 'over') throw new Error('never reached a Rival node');
+    if (s.phase === 'encounter' && getNode(s, s.path[s.path.length - 1]!).type === 'rival') return s;
+    s = applyAction(s, nextAction(s, { path: towardRival }, content), content);
+  }
+}

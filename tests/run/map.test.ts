@@ -1,4 +1,5 @@
-// DESIGN.md 5.1 "Map" (shape) and 5.2 "Map" (node types): every rule asserted on thousands of seeds.
+// DESIGN.md 5.1 "Map" (shape), 5.2 "Map" (node types) and 6.1 "Rival nodes": every rule asserted on
+// thousands of seeds, on every floor.
 import { describe, expect, it } from 'vitest';
 import { defaultContent, loadContent } from '../../src/sim';
 import { BOSS_NODE_ID, createRun, generateMap, type MapNode, type RunMap } from '../../src/run';
@@ -6,7 +7,7 @@ import { BOSS_NODE_ID, createRun, generateMap, type MapNode, type RunMap } from 
 const SEEDS = 5000;
 const R = defaultContent.rules.run;
 
-/** Every rule of 5.1's map section (shape) and 5.2's (types); returns the problems found. */
+/** Every rule of 5.1's map section (shape), 5.2's (types) and 6.1's (Rival nodes); returns the problems found. */
 function mapProblems(map: RunMap, floor = 1): string[] {
   const p: string[] = [];
   const byId = new Map(map.nodes.map((n) => [n.id, n]));
@@ -60,33 +61,52 @@ function mapProblems(map: RunMap, floor = 1): string[] {
   const typed = (t: MapNode['type']) => map.nodes.filter((n) => n.type === t);
   if (map.nodes.some((n) => n.row === 1 && n.type !== 'combat')) p.push('row 1 not all combat');
   if (map.nodes.some((n) => n.row === 9 && n.type !== 'rest')) p.push('row 9 not all rest');
-  const allowed = ['combat', 'elite', 'rest', 'event', 'shop', 'boss'];
+  const allowed = ['combat', 'elite', 'rival', 'rest', 'event', 'shop', 'boss'];
   if (map.nodes.some((n) => !allowed.includes(n.type))) p.push('unknown node type');
   if (typed('elite').some((n) => n.row < 4 || n.row > 8)) p.push('elite outside rows 4-8');
   if (typed('rest').some((n) => !((n.row >= 3 && n.row <= 7) || n.row === 9))) p.push('rest outside rows 3-7 and 9');
   if (typed('shop').some((n) => n.row < 3 || n.row > 8)) p.push('shop outside rows 3-8');
   if (typed('event').some((n) => n.row < 2 || n.row > 8)) p.push('event outside rows 2-8');
+  if (typed('rival').some((n) => n.row < 4 || n.row > 8)) p.push('rival outside rows 4-8');
   for (const n of map.nodes) {
     for (const id of n.next) {
       const m = byId.get(id)!;
-      for (const t of ['elite', 'rest', 'shop'] as const) if (n.type === t && m.type === t) p.push(`${t}s ${n.id}-${m.id} connected`);
+      for (const t of ['elite', 'rest', 'shop', 'rival'] as const) if (n.type === t && m.type === t) p.push(`${t}s ${n.id}-${m.id} connected`);
     }
   }
-  if (typed('elite').length < 2) p.push('fewer than 2 elites');
+  if (typed('elite').length < R.minElites) p.push(`fewer than ${R.minElites} elites`);
   if (typed('rest').filter((n) => n.row < 9).length < 2) p.push('fewer than 2 rest sites below row 9');
   if (typed('event').length < 2) p.push('fewer than 2 events');
   if (typed('shop').length < 1) p.push('no shop');
+  if (typed('rival').length < 1) p.push('no rival');
   return p;
 }
 
 describe('map generation (DESIGN.md 5.1, 5.2)', () => {
-  it(`satisfies every map rule on ${SEEDS} seeds`, () => {
+  it(`satisfies every map rule on ${SEEDS} seeds, on every floor`, () => {
     const bad: string[] = [];
     for (let seed = 0; seed < SEEDS; seed++) {
-      const problems = mapProblems(generateMap(seed));
-      if (problems.length) bad.push(`seed ${seed}: ${problems.slice(0, 3).join('; ')}`);
+      for (let floor = 1; floor <= R.floors; floor++) {
+        const problems = mapProblems(generateMap(seed, defaultContent, floor), floor);
+        if (problems.length) bad.push(`seed ${seed} floor ${floor}: ${problems.slice(0, 3).join('; ')}`);
+      }
     }
     expect(bad.slice(0, 5)).toEqual([]);
+  }, 60_000);
+
+  it('the checker catches Rival-node rule breaks (sanity check of the test itself)', () => {
+    const m = generateMap(3);
+    const low: RunMap = JSON.parse(JSON.stringify(m));
+    low.nodes.find((n) => n.row === 3)!.type = 'rival';
+    expect(mapProblems(low)).toContain('rival outside rows 4-8');
+    const none: RunMap = JSON.parse(JSON.stringify(m));
+    none.nodes.filter((n) => n.type === 'rival').forEach((n) => (n.type = 'combat'));
+    expect(mapProblems(none)).toContain('no rival');
+    const pair: RunMap = JSON.parse(JSON.stringify(m));
+    const a = pair.nodes.find((n) => n.row === 5)!;
+    a.type = 'rival';
+    pair.nodes.find((n) => n.id === a.next[0])!.type = 'rival';
+    expect(mapProblems(pair).join()).toMatch(/rivals .* connected/);
   });
 
   it('also holds for large and odd seeds', () => {
@@ -112,8 +132,8 @@ describe('map generation (DESIGN.md 5.1, 5.2)', () => {
   });
 
   it('uses the weights: types are spread over the allowed rows, combat the most common, then events', () => {
-    const counts = { combat: 0, elite: 0, rest: 0, event: 0, shop: 0 };
-    const rowsWith = { elite: new Set<number>(), rest: new Set<number>(), event: new Set<number>(), shop: new Set<number>() };
+    const counts = { combat: 0, elite: 0, rest: 0, event: 0, shop: 0, rival: 0 };
+    const rowsWith = { elite: new Set<number>(), rest: new Set<number>(), event: new Set<number>(), shop: new Set<number>(), rival: new Set<number>() };
     for (let seed = 0; seed < 1000; seed++) {
       for (const n of generateMap(seed).nodes) {
         if (n.row < 2 || n.row > 8 || n.type === 'boss') continue;
@@ -125,15 +145,24 @@ describe('map generation (DESIGN.md 5.1, 5.2)', () => {
     expect([...rowsWith.rest].sort()).toEqual([3, 4, 5, 6, 7]);
     expect([...rowsWith.shop].sort()).toEqual([3, 4, 5, 6, 7, 8]);
     expect([...rowsWith.event].sort()).toEqual([2, 3, 4, 5, 6, 7, 8]);
+    expect([...rowsWith.rival].sort()).toEqual([4, 5, 6, 7, 8]);
     expect(counts.combat).toBeGreaterThan(counts.event * 1.5);
     expect(counts.event).toBeGreaterThan(counts.elite);
     expect(counts.event).toBeGreaterThan(counts.rest);
     expect(counts.rest).toBeGreaterThan(counts.shop);
     // Averages per map (rows 2-8), at or a little above the minimums.
-    expect(counts.elite / 1000).toBeGreaterThanOrEqual(2);
+    expect(counts.elite / 1000).toBeGreaterThanOrEqual(R.minElites);
     expect(counts.rest / 1000).toBeGreaterThanOrEqual(2);
     expect(counts.event / 1000).toBeGreaterThan(3);
     expect(counts.shop / 1000).toBeGreaterThanOrEqual(1);
+    // Rivals (weight 8, rows 4-8, at least 1) and elites (weight 6, at least 1) together: the
+    // elite-cost fights a floor offers, about one and a half of each per map.
+    expect(counts.rival / 1000).toBeGreaterThanOrEqual(1);
+    expect(counts.elite / 1000).toBeGreaterThanOrEqual(1);
+    expect((counts.rival + counts.elite) / 1000).toBeGreaterThan(2.5);
+    expect((counts.rival + counts.elite) / 1000).toBeLessThan(3.5);
+    expect(R.nodeWeights).toEqual({ combat: 44, event: 22, elite: 6, rest: 12, shop: 8, rival: 8 });
+    expect(R.minElites).toBe(1);
   });
 
   it('each floor has its own map from its own stream, satisfying every rule', () => {
@@ -171,6 +200,7 @@ describe('map generation (DESIGN.md 5.1, 5.2)', () => {
           shopRows: { from: 3, to: 5 },
           eventRows: { from: 2, to: 5 },
           tierRows: { early: { from: 1, to: 2 }, middle: { from: 3, to: 4 }, late: { from: 5, to: 5 } },
+          rivals: { ...R.rivals, rows: { from: 3, to: 5 }, health: [[40, 45, 50], [60, 65, 70], [80, 85, 90]] },
         },
       },
     });
@@ -181,6 +211,8 @@ describe('map generation (DESIGN.md 5.1, 5.2)', () => {
       expect(m.nodes.every((n) => n.lane === null || (n.lane >= 0 && n.lane <= 4))).toBe(true);
       expect(m.nodes.filter((n) => n.row === 6).every((n) => n.type === 'rest')).toBe(true);
       expect(m.nodes.filter((n) => n.type === 'elite').every((n) => n.row >= 3 && n.row <= 5)).toBe(true);
+      expect(m.nodes.filter((n) => n.type === 'rival').every((n) => n.row >= 3 && n.row <= 5)).toBe(true);
+      expect(m.nodes.some((n) => n.type === 'rival')).toBe(true);
     }
   });
 });

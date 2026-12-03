@@ -3,6 +3,7 @@
 import type { App } from '../app';
 import { h } from '../dom';
 import { runBrief } from '../runView';
+import { rivalsPanel } from './rivalsPanel';
 
 export function renderTitle(root: HTMLElement, app: App): void {
   const run = app.run!;
@@ -61,6 +62,7 @@ export function renderTitle(root: HTMLElement, app: App): void {
           }),
         ),
       ),
+      rivalsPanel(app, 'panel title__rivals'),
     ),
   );
 }

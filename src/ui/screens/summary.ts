@@ -7,6 +7,7 @@ import { h } from '../dom';
 import { seedHref } from '../seed';
 import { runSummary, type FloorStat } from '../runView';
 import { deckSoFar } from './draft';
+import { sharePanel } from './share';
 
 function floorItem(f: FloorStat, endedHere: boolean): HTMLElement {
   const state = f.cleared ? 'Boss beaten' : endedHere ? 'The run ended here' : f.reached ? 'Reached' : 'Not reached';
@@ -20,7 +21,7 @@ function floorItem(f: FloorStat, endedHere: boolean): HTMLElement {
   );
 }
 
-export function renderSummary(root: HTMLElement, app: App): void {
+export function renderSummary(root: HTMLElement, app: App): () => void {
   const run = app.run!;
   const s = runSummary(run, app.content);
   root.classList.add('screen--summary');
@@ -32,7 +33,10 @@ export function renderSummary(root: HTMLElement, app: App): void {
       : `${s.character} beat the boss and cleared the floor.`
     : s.draw
       ? `${s.character}'s run ended in a draw with ${s.endedBy}, which counts as a loss.`
-      : `${s.character}'s run was ended by ${s.endedBy ?? 'an enemy'}.`;
+      : s.endedByRival
+        ? `${s.character}'s run was ended by ${s.endedBy}, ${s.endedByRival}.`
+        : `${s.character}'s run was ended by ${s.endedBy ?? 'an enemy'}.`;
+  const share = sharePanel(app);
 
   root.append(
     app.header('Run summary'),
@@ -47,7 +51,9 @@ export function renderSummary(root: HTMLElement, app: App): void {
         { class: 'summary result__stats' },
         ...stat('Reached', s.reached),
         ...stat('Fights won', `${s.fightsWon} of ${s.fightsFought}`),
-        ...(s.endedBy ? stat('Ended by', s.endedAt ? `${s.endedBy} (${s.endedAt})` : s.endedBy) : []),
+        ...(s.endedBy
+          ? stat('Ended by', `${s.endedBy}${s.endedByRival ? `, ${s.endedByRival}` : ''}${s.endedAt ? ` (${s.endedAt})` : ''}`)
+          : []),
         ...stat('Health at the end', s.health),
         ...stat('Gold', String(s.gold)),
         ...stat('Seed', String(s.seed)),
@@ -77,7 +83,10 @@ export function renderSummary(root: HTMLElement, app: App): void {
           on: { click: () => app.showSelect() },
         }),
         h('a', { class: 'btn btn--big btn--link', text: 'Play this seed again', attrs: { href: seedHref(s.seed) } }),
+        share.focus ? h('button', { class: 'btn btn--big', text: 'Share as rivals', attrs: { type: 'button' }, on: { click: () => share.focus?.() } }) : null,
       ),
     ),
+    share.el,
   );
+  return share.cleanup;
 }

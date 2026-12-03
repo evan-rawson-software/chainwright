@@ -4,6 +4,7 @@ import type { CharacterDef, CharacterId } from '../../sim';
 import type { App } from '../app';
 import { fullCard } from '../cards';
 import { h } from '../dom';
+import { rivalsButton } from './rivalsPanel';
 
 export function renderSelect(root: HTMLElement, app: App): void {
   root.classList.add('screen--select');
@@ -95,7 +96,7 @@ export function renderSelect(root: HTMLElement, app: App): void {
     : null;
 
   root.append(
-    app.header('Choose a character', null, back),
+    app.header('Choose a character', null, h('div', { class: 'topbar__buttons' }, rivalsButton(app), back)),
     h(
       'p',
       { class: 'lede' },

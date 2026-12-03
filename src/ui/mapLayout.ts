@@ -197,6 +197,8 @@ export function nodeTypeWord(type: MapNode['type']): string {
       return 'Fight';
     case 'elite':
       return 'Elite';
+    case 'rival':
+      return 'Rival';
     case 'rest':
       return 'Rest';
     case 'event':
@@ -215,6 +217,8 @@ export function nodeTypeName(type: MapNode['type']): string {
       return 'fight';
     case 'elite':
       return 'elite fight';
+    case 'rival':
+      return 'rival fight';
     case 'rest':
       return 'rest site';
     case 'event':

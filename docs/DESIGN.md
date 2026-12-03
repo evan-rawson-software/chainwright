@@ -212,7 +212,7 @@ Fast cards and Links. Builds Chain and Might, then cashes them in. Burns energy 
 | Parry | Common | Guard | 1 | 0.5 | Gain 10 Block. |
 | Flourish | Common | Skill | 1 | 0.6 | Gain 1 Might. Link (after Attack): gain 2 Might instead. |
 | Flurry | Uncommon | Attack | 2 | 1.0 | Deal 5 damage three times. |
-| War Cry | Uncommon | Skill | 1 | 1.0 | Gain 3 Might. |
+| War Cry | Uncommon | Skill | 1 | 1.0 | Gain 2 Might. |
 | Crescendo | Uncommon | Attack | 2 | 1.2 | Deal 8 damage, plus 3 for each Chain. |
 | Thousand Cuts | Rare | Attack | 2 | 1.5 | Deal 2 damage six times. |
 | Bladesong | Rare | Skill | 1 | 1.0 | Gain 1 Might for each Chain. |
@@ -240,7 +240,7 @@ Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.
 | Brace | Common | Guard | 0 | 0.5 | Gain 3 Block. |
 | Shield Wall | Common | Guard | 1 | 1.2 | Gain 8 Block. |
 | Shield Bash | Common | Attack | 1 | 1.0 | Deal damage equal to half your Block. Link (after Guard): deal damage equal to all of your Block instead. |
-| Hammer Swing | Common | Attack | 2 | 2.0 | Deal 12 damage and gain 5 Block. |
+| Hammer Swing | Common | Attack | 2 | 2.0 | Deal 14 damage and gain 6 Block. |
 | Spiked Plate | Common | Skill | 1 | 1.5 | Gain 2 Thorns. |
 | Fortify | Uncommon | Guard | 2 | 2.0 | Gain 16 Block. |
 | Counterweight | Uncommon | Attack | 1 | 1.5 | Deal 8 damage. If you have Block: deal 14 instead. |
@@ -252,7 +252,7 @@ Block as a weapon. Slow, heavy cards, Thorns, and attacks that scale with Block.
 | Hold Ground | Common | Guard | 1 | 1.5 | Gain 8 Block, plus 2 for each Reload. |
 | Set Feet | Common | Guard | 0 | 0.6 | Gain Block equal to five times the next card's cost. |
 | Thornhide | Common | Skill | 1 | 1.0 | Gain 1 Thorns. Opener: gain 3 Thorns instead. |
-| Shoulder Check | Common | Attack | 1 | 1.0 | Deal 6 damage. If you have Block: gain 4 Block. |
+| Shoulder Check | Common | Attack | 1 | 1.0 | Deal 7 damage. If you have Block: gain 4 Block. |
 | Spined Bulwark | Uncommon | Skill | 0 | 1.0 | Gain 1 Thorns for each 5 Block you have. |
 | Long Siege | Uncommon | Attack | 2 | 2.0 | Deal 10 damage, plus 4 for each Reload. |
 | Rampart | Uncommon | Guard | 2 | 1.8 | Gain 12 Block. Closer: gain 20 Block instead. |
@@ -268,21 +268,21 @@ Poison. Stacks it, then cashes it in or lets it work while she hides behind smok
 
 | Card | Rarity | Type | Cost | Duration | Effect |
 |---|---|---|---|---|---|
-| Toxic Dart | Common | Attack | 1 | 0.5 | Deal 3 damage and apply 2 Poison. |
+| Toxic Dart | Common | Attack | 1 | 0.5 | Deal 4 damage and apply 2 Poison. |
 | Envenom | Common | Skill | 1 | 1.0 | Apply 2 Poison. |
-| Fester | Common | Skill | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 3 Poison instead. |
+| Fester | Common | Skill | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 4 Poison instead. |
 | Smoke Veil | Common | Guard | 1 | 1.0 | Gain 6 Block and apply 1 Poison. |
 | Lancet | Common | Attack | 1 | 0.8 | Deal 4 damage. If the enemy is Poisoned: deal 7 instead. |
 | Catalyst | Uncommon | Attack | 1 | 1.0 | Deal damage equal to four times the enemy's Poison. |
 | Miasma | Uncommon | Skill | 2 | 3.0 | Apply 4 Poison. |
 | Leech Vial | Uncommon | Skill | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 4 instead. |
-| Plague Bloom | Rare | Skill | 1 | 1.0 | Double the enemy's Poison. |
+| Plague Bloom | Rare | Skill | 2 | 1.0 | Double the enemy's Poison. |
 | Black Draught | Rare | Skill | 0 | 1.0 | Lose 2 health. Gain 4 energy. |
 | Needle Spray | Common | Attack | 1 | 0.6 | Deal 1 damage three times and apply 2 Poison. |
 | Tincture | Common | Skill | 1 | 1.0 | Apply 1 Poison, plus the next card's cost. |
 | Slow Brew | Common | Skill | 1 | 1.5 | Apply 2 Poison, plus 1 for each Reload. |
 | Bitter Smoke | Common | Guard | 1 | 1.2 | Gain 6 Block. If the enemy is Poisoned: gain 9 Block instead. |
-| Thornapple Dart | Common | Attack | 0 | 0.5 | Deal 2 damage. If the enemy is Poisoned: apply 1 Poison. |
+| Thornapple Dart | Common | Attack | 0 | 0.5 | Deal 3 damage. If the enemy is Poisoned: apply 1 Poison. |
 | Distill | Common | Skill | 0 | 0.8 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
 | Seeping Wound | Uncommon | Attack | 1 | 1.0 | Deal 5 damage. Link (after Skill): apply 2 Poison. |
 | Concentrate | Uncommon | Skill | 1 | 1.2 | Apply 2 Poison, plus half the enemy's Poison. |
@@ -360,14 +360,14 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Brace+ | 0 | 0.5 | Gain 4 Block. |
 | Shield Wall+ | 1 | 1.2 | Gain 11 Block. |
 | Shield Bash+ | 1 | 1.0 | Deal damage equal to half your Block. Link (after Guard): deal damage equal to all of your Block plus 5 instead. |
-| Hammer Swing+ | 2 | 2.0 | Deal 15 damage and gain 7 Block. |
+| Hammer Swing+ | 2 | 2.0 | Deal 17 damage and gain 8 Block. |
 | Spiked Plate+ | 1 | 1.5 | Gain 3 Thorns. |
 | Fortify+ | 2 | 2.0 | Gain 22 Block. |
 | Counterweight+ | 1 | 1.5 | Deal 8 damage. If you have Block: deal 18 instead. |
 | Stand Fast+ | 1 | 1.0 | Gain 7 Block. Closer: gain 16 Block instead. |
 | Avalanche+ | 2 | 3.0 | Deal 22 damage. |
 | Bulwark+ | 2 | 1.0 | Double your Block. |
-| Toxic Dart+ | 1 | 0.5 | Deal 3 damage and apply 3 Poison. |
+| Toxic Dart+ | 1 | 0.5 | Deal 4 damage and apply 3 Poison. |
 | Envenom+ | 1 | 1.0 | Apply 3 Poison. |
 | Fester+ | 1 | 1.0 | Apply 2 Poison. Link (after Skill): apply 5 Poison instead. |
 | Smoke Veil+ | 1 | 1.0 | Gain 8 Block and apply 2 Poison. |
@@ -375,7 +375,7 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Catalyst+ | 1 | 1.0 | Deal damage equal to five times the enemy's Poison. |
 | Miasma+ | 2 | 2.0 | Apply 4 Poison. |
 | Leech Vial+ | 1 | 1.0 | Heal 3. If the enemy is Poisoned: heal 6 instead. |
-| Plague Bloom+ | 1 | 0.5 | Double the enemy's Poison. |
+| Plague Bloom+ | 2 | 0.5 | Double the enemy's Poison. |
 | Black Draught+ | 0 | 1.0 | Lose 2 health. Gain 5 energy. |
 | Jab+ | 0 | 1.0 | Deal 4 damage. |
 | Strike+ | 1 | 1.0 | Deal 8 damage. |
@@ -433,7 +433,7 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Tincture+ | 1 | 1.0 | Apply 2 Poison, plus the next card's cost. |
 | Slow Brew+ | 1 | 1.5 | Apply 3 Poison, plus 1 for each Reload. |
 | Bitter Smoke+ | 1 | 1.2 | Gain 7 Block. If the enemy is Poisoned: gain 11 Block instead. |
-| Thornapple Dart+ | 0 | 0.5 | Deal 3 damage. If the enemy is Poisoned: apply 1 Poison. |
+| Thornapple Dart+ | 0 | 0.5 | Deal 4 damage. If the enemy is Poisoned: apply 1 Poison. |
 | Distill+ | 0 | 0.5 | Gain 1 energy. Link (after Skill): gain 2 energy instead. |
 | Seeping Wound+ | 1 | 1.0 | Deal 6 damage. Link (after Skill): apply 3 Poison. |
 | Concentrate+ | 1 | 1.2 | Apply 3 Poison, plus half the enemy's Poison. |
@@ -565,6 +565,8 @@ from 5.1, this section wins. All numbers are *tuning*.
 - Never directly connected: two elites, two rest sites, or two shops.
 - Other nodes are drawn with weights 45 normal combat, 22 event, 12 elite, 12 rest site, 9 shop.
   Each floor has at least 2 elites, 2 rest sites below row 9, 2 events and 1 shop.
+- From Stage 4 the map also has Rival nodes; section 6.1 gives their placement and the weights that
+  replace these.
 
 **Shops**
 
@@ -630,6 +632,78 @@ from 5.1, this section wins. All numbers are *tuning*.
   - Later, a "submit my run" button opens a prefilled GitHub issue; an automated check validates it
     and adds it to the bundled pool.
   - There is no anti-cheat beyond checking that a stored deck is legal.
+
+### 6.1 Rivals in detail (Stage 4)
+
+Stage 4 is released in two parts. Part A adds Rival nodes, the bundled pool and run links. Part B
+adds submissions through GitHub. All numbers are *tuning*.
+
+**A recorded deck**
+
+- A rival is one snapshot of a player's deck: the character, the floor and row it was recorded at,
+  the deck in play order (card instances, so upgrades and duration changes are kept), the player's
+  permanent starting bonuses and reload at that moment, and a display name.
+- Every run records a snapshot at each fight it starts. The snapshots from rows 4 to 8 of each
+  floor are the ones a run can share.
+- A snapshot is legal if every card belongs to that character's pool or the neutral pool, the deck
+  has between 1 and 40 cards, every instance is valid, and everything else about it is something a
+  run could have had by the floor and row it was recorded at:
+  - its starting bonuses, reload and duration changes can all be explained together by event
+    choices that character could have met by then, counting each node the run could have visited
+    once and each event no more often than a run can meet it;
+  - it has no more cards, and no more upgraded cards, than the nodes before that point could
+    have supplied;
+  - it has no more than 6 copies of any one card.
+  Nothing else about it is checked. This keeps out decks no run could have built; it does not stop
+  a player sharing the strongest deck a run could build.
+- The display name is chosen by the player who shares the run. It is shown as plain text, limited
+  to 20 characters, and falls back to "A rival".
+
+**Rival nodes**
+
+- Rival is a node type on the map, in rows 4 to 8. Two rivals are never directly connected. Each
+  floor has at least 1.
+- Node weights with rivals: 44 normal combat, 22 event, 6 elite, 12 rest site, 8 shop, 8 rival.
+  A floor now needs at least 1 elite, not 2: a Rival node is an elite-strength fight, so there are
+  fewer scripted elites to keep the number of such fights on a route the same.
+- When a run starts, each Rival node on each floor is given its opponent from the rivals available
+  to that run: a snapshot recorded on the same floor, at the nearest row. Rivals the player has
+  collected from run links are preferred over the bundled pool, and no snapshot is used twice in a
+  run. The choice is fixed by the seed, and the chosen snapshots are stored with the run, so
+  collecting more rivals later never changes a run in progress.
+- A Rival node with no snapshot for its floor uses one of that floor's scripted elites instead.
+  The map and the pre-fight step do not say which Rival nodes those are.
+- As with every fight, the player sees nothing about the opponent until the fight starts. The fight
+  then shows the rival's name and character, and their deck is listed afterwards.
+- The rival fights with the recorded deck, bonuses and reload. Its health is set by the floor and
+  row of the node from a table in the rules, not by the recorded player's health.
+- The reward is an elite's: elite gold and a card offer with elite rarity odds.
+- Difficulty target: a Rival node costs about what an elite on its floor costs, and the whole-run
+  targets in section 5.2 still hold.
+
+**The bundled pool**
+
+- The game ships with a pool of snapshots covering every floor, rows 4 to 8, for all three
+  characters. Until players contribute, it is generated by automated players' runs and stored as a
+  content file.
+
+**Run links** (Part A)
+
+- When a run ends, win or lose, the summary offers a link that carries the run's shareable
+  snapshots and the player's chosen display name. Everything is inside the link itself; nothing is
+  uploaded.
+- Opening such a link shows who it is from and how many decks it carries, lets the player look at
+  the decks, and asks before adding them to the rivals collected in that browser. A link that is damaged or carries an illegal
+  snapshot is refused with a reason.
+- Collected rivals are stored in the browser, separate from the saved run, and can be reviewed and
+  cleared from the title screen.
+
+**Submissions through GitHub** (Part B)
+
+- A "submit my run" button opens a prefilled GitHub issue carrying the same data as a run link.
+- An automated check validates the submission and reports the result on the issue. Valid
+  submissions are added to the bundled pool through a pull request that the project owner merges,
+  so nothing reaches the game without the owner's approval.
 - **Shared draft pool:** leagues where players draft from one finite pool, so that picks push
   players into different archetypes, wait for the Steam version, where live shared storage exists.
   On the web every run drafts from an unlimited pool.
@@ -648,8 +722,8 @@ Each stage is a playable release on the GitHub Pages site.
 3. **Stage 3 — the full run.** Released in two parts. Part A: gold, shops, events and card
    upgrades on the one-floor run, and Poison that drops by 1 each second instead of halving.
    Part B: floors 2 and 3, a much larger card pool, and more enemy decks. Details in section 5.2.
-4. **Stage 4 — rivals.** Rival nodes, the bundled rival pool, run links, and submissions through
-   GitHub.
+4. **Stage 4 — rivals.** Released in two parts. Part A: Rival nodes, the bundled rival pool and
+   run links. Part B: submissions through GitHub. Details in section 6.1.
 5. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
    between runs.
 
@@ -697,3 +771,13 @@ Added in Stage 3:
   are shown with the reason. After choosing, the outcome is shown before returning to the map.
 - **Rest site:** heal, or upgrade a card, showing the card before and after.
 - **Between floors** (Part B): the floor cleared, health restored, and the next floor's boss.
+
+Added in Stage 4:
+
+- **Map:** Rival nodes, with a written label and their own styling, described as another player's
+  deck from this depth with an elite's reward.
+- **Rival fight:** once the fight starts, the rival's name and character; afterwards their deck.
+- **Run summary:** a share panel with a field for a display name and a link to copy.
+- **Opening a run link:** who it is from, how many decks it carries, and a choice to add them or
+  not; a clear message when a link is refused.
+- **Title:** how many rivals have been collected, with a way to review and clear them.

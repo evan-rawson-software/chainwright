@@ -124,7 +124,7 @@ describe('moving on the map', () => {
   });
 
   it('a rest node leads to the rest phase, a shop to the shop, an event to the event; fight nodes to an encounter', () => {
-    const want = { rest: 'rest', shop: 'shop', event: 'event', combat: 'encounter', elite: 'encounter', boss: 'encounter' } as const;
+    const want = { rest: 'rest', shop: 'shop', event: 'event', combat: 'encounter', elite: 'encounter', rival: 'encounter', boss: 'encounter' } as const;
     const { state } = playRun(11, 'orrin', WEAK, {
       path: restFirst,
       onState: (st, a) => {
@@ -268,13 +268,14 @@ describe('enemy selection', () => {
     for (let seed = 0; seed < 200; seed++) {
       const run = createRun(seed, 'kessa');
       for (const n of nodesOf(seed)) {
-        if (n.type !== 'combat' && n.type !== 'elite' && n.type !== 'boss') {
+        if (n.type !== 'combat' && n.type !== 'elite' && n.type !== 'rival' && n.type !== 'boss') {
           expect(() => chooseEnemy(seed, n, run.bossId, null)).toThrow(RunError);
           continue;
         }
         const e = chooseEnemy(seed, n, run.bossId, null);
         if (n.type === 'boss') expect(e.id).toBe(run.bossId);
-        else if (n.type === 'elite') expect(e.kind).toBe('elite');
+        // A Rival node draws an elite (used only when it has no snapshot: DESIGN.md 6.1).
+        else if (n.type === 'elite' || n.type === 'rival') expect(e.kind).toBe('elite');
         else expect([e.kind, e.tier]).toEqual(['normal', tierForRow(n.row)]);
       }
     }
@@ -528,7 +529,7 @@ describe('victory and full runs', () => {
       const { state } = playRun(seed, (['kessa', 'orrin', 'nettle'] as const)[seed % 3]!, defaultContent, { path: restFirst });
       expect(state.phase).toBe('over');
       expect(state.history.filter((f) => f.eventId === null).map((f) => f.nodeId)).toEqual(
-        state.path.filter((id) => ['combat', 'elite', 'boss'].includes(getNode(state, id).type)),
+        state.path.filter((id) => ['combat', 'elite', 'rival', 'boss'].includes(getNode(state, id).type)),
       );
       for (const f of state.history.filter((x) => x.eventId !== null)) expect(getNode(state, f.nodeId).type).toBe('event');
       expect(state.history.slice(0, -1).every((f) => f.winner === 'a')).toBe(true);

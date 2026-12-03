@@ -35,7 +35,10 @@
 //   * Path: looks ahead over every route to the boss with rough health estimates (combat -10,
 //     elite -18, rest +18, event -3) and projected gold (about 20 a fight, 40 an elite), and picks
 //     the route with the most card rewards, upgrades, events and shops it can buy in while
-//     arriving at the boss healthy. It only enters an elite at 70% health or more.
+//     arriving at the boss healthy. It only enters an elite at 70% health or more. A Rival node
+//     (DESIGN.md 6.1) is treated exactly like an elite (same estimate, gain and health threshold).
+//
+// Runs are given the bundled rival pool (defaultRivals) as their rivals unless told otherwise.
 // - "naive": takes the first offered card every time (and every reward), keeps the deck in pick
 //   order, chooses a random reachable node, always heals at rest sites, never buys anything in a
 //   shop, takes the first available event choice and the first eligible card of every event step.
@@ -59,6 +62,13 @@ import {
   upgradeableSlots,
   createRun,
   addBonus,
+  defaultRivals,
+  shareableSnapshots,
+  battleOf,
+  type FightNodeType,
+  type NodeType,
+  type RivalPools,
+  type RivalSnapshot,
   drawCard,
   eligibleSlots,
   type CardOp,
@@ -264,6 +274,7 @@ function routeValue(state: RunState, node: MapNode, h: number, g: number, memo: 
         gain = 1;
         break;
       case 'elite':
+      case 'rival': // a Rival node is planned like an elite
         after = h - EST.elite;
         gold += 40;
         gain = h >= max * ELITE_MIN ? 2.5 : -100;
@@ -620,7 +631,9 @@ export interface PickRecord {
 export interface FightSummary {
   floor: number;
   row: number;
-  nodeType: 'combat' | 'elite' | 'boss';
+  nodeType: FightNodeType;
+  /** For a rival fight: the rival's character and display name; else null. */
+  rival: { characterId: CharacterId; name: string } | null;
   /** The event that started the fight, or null for a fight node. */
   eventId: string | null;
   enemyId: string;
@@ -633,6 +646,9 @@ export interface FightSummary {
   maxHealth: number;
   bonus: StartingBonus;
   reloadMs: number;
+  /** The opponent's deck size, and how many of its deck slots it played (each slot counted once). */
+  oppDeckSize: number;
+  oppSlotsPlayed: number;
 }
 
 /** One floor of a run, as the bot played it. */
@@ -654,6 +670,10 @@ export interface FloorSummary {
   upgrades: number;
   spent: number;
   rests: { healed: number; upgraded: number };
+  /** The types of the nodes entered on this floor, in order (the boss included when reached). */
+  path: NodeType[];
+  /** How many nodes of each type the floor's map has. */
+  mapCounts: Partial<Record<NodeType, number>>;
 }
 
 export interface RunSummary {
@@ -682,6 +702,8 @@ export interface RunSummary {
   reloadMs: number;
   /** Each floor the run reached, in order. */
   floors: FloorSummary[];
+  /** The run's shareable rival snapshots (DESIGN.md 6.1), with an empty name (shown as "A rival"). */
+  snapshots: RivalSnapshot[];
 }
 
 const BOT_STREAM = 9_000_000;
@@ -786,7 +808,10 @@ function floorRec(rec: Rec, state: RunState): FloorSummary {
       upgrades: 0,
       spent: 0,
       rests: { healed: 0, upgraded: 0 },
+      path: [],
+      mapCounts: {},
     };
+    for (const n of state.map.nodes) f.mapCounts[n.type] = (f.mapCounts[n.type] ?? 0) + 1;
     rec.floors[state.floor - 1] = f;
   }
   return f;
@@ -821,6 +846,7 @@ function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
       floorRec(rec, state); // starts the floor's record with its starting gold
       const options = selectableNodes(state);
       const nodeId = sensible ? chooseNodeSensible(state) : options[nextInt(ctx.rng, options.length)]!;
+      floorRec(rec, state).path.push(getNode(state, nodeId).type);
       if (getNode(state, nodeId).type === 'shop') {
         rec.shops.visits++;
         floorRec(rec, state).shopVisits++;
@@ -970,8 +996,17 @@ function decide(ctx: Ctx, state: RunState, rec: Rec): RunAction[] {
   }
 }
 
-/** Play one whole run with a bot through the real run module. */
-export function playBotRun(seed: number, character: CharacterId, bot: BotName, content: Content = defaultContent): RunSummary {
+/**
+ * Play one whole run with a bot through the real run module. `rivals` are the run's rivals
+ * (default: the bundled pool; `{}` for none, when every Rival node fights an elite).
+ */
+export function playBotRun(
+  seed: number,
+  character: CharacterId,
+  bot: BotName,
+  content: Content = defaultContent,
+  rivals: RivalPools = { bundled: defaultRivals },
+): RunSummary {
   const ctx: Ctx = { content, rng: createRng(seed, BOT_STREAM + { naive: 1, sensible: 2, ordered: 3 }[bot]), bot, extras: {}, cache: null };
   const rec = {
     picks: [] as PickRecord[],
@@ -983,7 +1018,7 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
     rewardsSkipped: 0,
     floors: [] as FloorSummary[],
   };
-  let state = createRun(seed, character, content);
+  let state = createRun(seed, character, rivals, content);
   for (let guard = 0; state.phase !== 'over'; guard++) {
     if (guard > 6000) throw new Error(`run ${seed}/${character}/${bot} did not end`);
     for (const action of decide(ctx, state, rec)) state = applyAction(state, action, content);
@@ -1001,6 +1036,7 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
       floor: f.floor,
       row: f.row,
       nodeType: f.nodeType,
+      rival: f.rival ? { characterId: f.rival.snapshot.characterId, name: f.rival.snapshot.name } : null,
       eventId: f.eventId,
       enemyId: f.enemyId,
       healthBefore: f.healthBefore,
@@ -1011,6 +1047,7 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
       maxHealth: f.maxHealth,
       bonus: { ...f.bonus },
       reloadMs: f.reloadMs,
+      ...oppPlay(f, content),
     })),
     picks: rec.picks,
     finalDeck: [...state.deck],
@@ -1024,7 +1061,21 @@ export function playBotRun(seed: number, character: CharacterId, bot: BotName, c
     bonus: { ...state.bonus },
     reloadMs: state.reloadMs,
     floors: rec.floors,
+    snapshots: shareableSnapshots(state, '', content),
   };
+}
+
+/** How much of the opponent's deck a recorded fight played (re-simulated from the record). */
+function oppPlay(record: RunState['history'][number], content: Content): { oppDeckSize: number; oppSlotsPlayed: number } {
+  const r = battleOf(record, content);
+  const slots = new Set<number>();
+  for (const e of r.events) if (e.kind === 'play' && e.side === 'b') slots.add(e.slot);
+  const size = record.rival ? record.rival.snapshot.deck.length : getEnemyDeckSize(record.enemyId, content);
+  return { oppDeckSize: size, oppSlotsPlayed: slots.size };
+}
+
+function getEnemyDeckSize(id: string, content: Content): number {
+  return content.enemyById.get(id)?.deck.length ?? 0;
 }
 
 /** The seed of run `i` (0-based) in a balance batch starting at `firstSeed`. */

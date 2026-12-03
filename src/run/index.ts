@@ -1,8 +1,8 @@
-// Public API of the Chainwright run (DESIGN.md 5.1, 5.2). Pure, deterministic, no DOM, no storage.
+// Public API of the Chainwright run (DESIGN.md 5.1, 5.2, 6.1). Pure, deterministic, no DOM, no storage.
 // See src/run/README.md.
 
 export type * from './types';
-export { BOSS_NODE_ID, findNode, generateMap, nodeId } from './map';
+export { BOSS_NODE_ID, NODE_TYPE_INFO, findNode, generateMap, nodeId, type NodeTypeInfo } from './map';
 export {
   REORDER_PHASES,
   RunError,
@@ -16,6 +16,8 @@ export {
   currentEnemy,
   currentFight,
   currentNode,
+  currentOpponent,
+  currentRival,
   currentRow,
   deckFizzles,
   fightsWon,
@@ -25,6 +27,7 @@ export {
   moveCard,
   nextFloorInfo,
   restHealAmount,
+  rivalNodeCounts,
   selectableNodes,
   tryApplyAction,
   upgradePreview,
@@ -42,13 +45,63 @@ export {
   enemiesOnFloor,
   fightGoldFor,
   fightKindOf,
+  rewardKindOf,
   rewardOfferFor,
   rewardOfferForKind,
   shopStockFor,
   tierForRow,
   type CardDrawSpec,
 } from './seeded';
-export { addBonus, battleOf, isEmptyBonus, playerExtras } from './fights';
+export {
+  RIVAL_ENEMY_PREFIX,
+  addBonus,
+  battleOf,
+  fightOpponent,
+  isEmptyBonus,
+  playerExtras,
+  rivalOfFight,
+  type FightOpponent,
+  type RivalView,
+} from './fights';
+export { depthBudget, depthLimits, depthProblem, type DepthBudget, type DepthLimits } from './legality';
+export {
+  MAX_COLLECTED_RIVALS,
+  MAX_MARKS_PER_CHARACTER,
+  MAX_RIVAL_NAME_BYTES,
+  MAX_RAW_RIVAL_NAME_LENGTH,
+  MAX_RIVAL_NAME_LENGTH,
+  RIVAL_CHARACTERS,
+  RIVAL_NAME_FALLBACK,
+  defaultRivals,
+  isLegalRivalSnapshot,
+  loadRivalPool,
+  mergeCollectedRivals,
+  planRivals,
+  rivalBounds,
+  rivalHealthFor,
+  rivalKey,
+  rivalNodesOf,
+  rivalSnapshotProblems,
+  sanitizeRivalName,
+  shareableSnapshots,
+  validateRivalList,
+  validateRivalPool,
+  validateRivalSnapshot,
+  type MergeResult,
+  type RivalBounds,
+  type RivalListResult,
+} from './rivals';
+export {
+  MAX_LINK_LENGTH,
+  MAX_LINK_NAME_BYTES,
+  MAX_LINK_SNAPSHOTS,
+  RUN_LINK_PREFIX,
+  RUN_LINK_VERSION,
+  decodeRunLink,
+  encodeRunLink,
+  runLinkPayload,
+  type RunLinkResult,
+} from './runLink';
 export { removalPrice, shopView, upgradePrice, type ShopItemView, type ShopView } from './shop';
 export {
   CARD_OPS,

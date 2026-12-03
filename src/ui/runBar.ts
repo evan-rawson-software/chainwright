@@ -1,7 +1,7 @@
-// The run's status bar (map, before a fight, reward, rest): character, health, gold, floor and row, deck, fizzles,
+// The run's status bar (map, before a fight, reward, rest): character, health, gold, floor and row, the floor's Rival nodes, deck, fizzles,
 // and the Open deck button. Rendering only; the words come from runView.
 
-import { deckFizzles, playerExtras, REORDER_PHASES } from '../run';
+import { deckFizzles, playerExtras, REORDER_PHASES, rivalNodeCounts } from '../run';
 import { getCharacter } from '../sim';
 import type { App } from './app';
 import { h } from './dom';
@@ -15,6 +15,8 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
   const canOpen = (opts.openDeck ?? true) && REORDER_PHASES.includes(run.phase);
   const extras = extrasSummary(run, app.content);
   const place = placeBar(run, app.content);
+  // How many Rival nodes this floor has (never which rival any holds).
+  const rivalNodes = run.phase === 'draft' ? 0 : rivalNodeCounts(run).nodes;
   return h(
     'section',
     { class: 'panel runbar', attrs: { 'aria-label': 'Your run' } },
@@ -47,6 +49,15 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
       h('span', { class: 'runbar__k', text: place.label }),
       h('span', { class: 'runbar__num', text: place.value }),
     ),
+    rivalNodes > 0
+      ? h(
+          'div',
+          { class: 'runbar__row runbar__rivals', attrs: { title: `${rivalNodes} Rival node${rivalNodes === 1 ? '' : 's'} on this floor` } },
+          h('span', { class: 'runbar__k', text: 'Rival nodes' }),
+          h('span', { class: 'runbar__num', text: String(rivalNodes) }),
+          h('span', { class: 'visually-hidden', text: ' on this floor' }),
+        )
+      : null,
     extras.bonus || extras.reload
       ? h(
           'div',

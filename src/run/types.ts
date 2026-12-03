@@ -11,9 +11,13 @@ import type {
   Winner,
 } from '../sim';
 
-/** combat = normal combat. */
-export type NodeType = 'combat' | 'elite' | 'rest' | 'event' | 'shop' | 'boss';
-export type FightNodeType = 'combat' | 'elite' | 'boss';
+/** combat = normal combat; rival = a Rival node (DESIGN.md 6.1). */
+export type NodeType = 'combat' | 'elite' | 'rival' | 'rest' | 'event' | 'shop' | 'boss';
+/**
+ * The kind of a fight: "rival" is a fight against a recorded deck. A Rival node with no snapshot
+ * fights one of its floor's elites instead, and that fight is an "elite" one.
+ */
+export type FightNodeType = 'combat' | 'elite' | 'rival' | 'boss';
 
 export interface MapNode {
   /** Stable id within a floor: "r{row}l{lane}" (e.g. "r3l2"), or "boss". */
@@ -67,6 +71,61 @@ export type RunPhase =
 
 export type RunOutcome = 'victory' | 'defeat';
 
+// ---------------------------------------------------------------------------
+// Rivals (DESIGN.md 6.1)
+// ---------------------------------------------------------------------------
+
+/**
+ * One recorded deck: what a player was fighting with at one fight of their run. Plain JSON; a
+ * snapshot from anywhere outside the run module is validated with validateRivalSnapshot.
+ */
+export interface RivalSnapshot {
+  characterId: CharacterId;
+  /** The floor (1-based) and row (in rules.run.rivals.rows) of the fight it was recorded at. */
+  floor: number;
+  row: number;
+  /** The deck in play order, in the sim's canonical form (plain ids, or instances). */
+  deck: DeckEntry[];
+  /** The player's permanent starting bonus then (only positive fields; {} = none). */
+  bonus: StartingBonus;
+  /** The player's reload then, in ms. */
+  reloadMs: number;
+  /** The display name chosen by the player who shared it: plain text, at most 20 characters (sanitizeRivalName). */
+  name: string;
+}
+
+/** Where a run's rival came from: a run link the player collected, or the bundled pool. */
+export type RivalSource = 'collected' | 'bundled';
+
+/** The rivals available to a new run (DESIGN.md 6.1). Either list may be empty or absent. */
+export interface RivalPools {
+  /** Rivals collected from run links (preferred). */
+  collected?: readonly RivalSnapshot[];
+  /** The bundled pool (defaultRivals). */
+  bundled?: readonly RivalSnapshot[];
+}
+
+/**
+ * One Rival node's opponent, chosen when the run starts and stored with it. `snapshot` null: the
+ * node fights one of its floor's elites instead. Screens must not read this before the fight
+ * starts (use currentRival / fightOpponent once it has).
+ */
+export interface RivalSlot {
+  floor: number;
+  nodeId: string;
+  snapshot: RivalSnapshot | null;
+  /** Where the snapshot came from; null when there is none. */
+  source: RivalSource | null;
+}
+
+/** A rival as fought: the snapshot and the health the rules gave it at the node. */
+export interface RivalFight {
+  snapshot: RivalSnapshot;
+  source: RivalSource;
+  /** From rules.run.rivals.health by the node's floor and row. */
+  health: number;
+}
+
 /** One fight, recorded the moment it starts (its result is fixed then). */
 export interface FightRecord {
   floor: number;
@@ -76,7 +135,10 @@ export interface FightRecord {
   nodeType: FightNodeType;
   /** The event that started this fight, or null for a fight node. */
   eventId: string | null;
+  /** The scripted enemy's id; for a rival fight, "rival:" and the rival's character (never a content id). */
   enemyId: string;
+  /** The rival fought (nodeType "rival"), else null. */
+  rival: RivalFight | null;
   /** The extra starting bonus an event gave the enemy, on top of its own (null when none). */
   enemyBonus: StartingBonus | null;
   /** The player's deck, in order, for this fight (for Rival nodes in Stage 4). */
@@ -324,6 +386,11 @@ export interface RunState {
   removalsBought: number;
   /** Set in the "over" phase only. */
   outcome: RunOutcome | null;
+  /**
+   * Every Rival node of every floor with its opponent, fixed when the run started (floor, then row,
+   * then lane). Never shown before the node's fight starts.
+   */
+  rivals: RivalSlot[];
   /**
    * Every action applied since createRun, in order (applyAction appends a copy; consecutive
    * reorderDeck actions are collapsed into the last one). The save is this list: loading replays it.

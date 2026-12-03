@@ -31,8 +31,9 @@ import {
   takeEventCard,
 } from './eventEngine';
 import { eventsOf } from './events';
-import { battleOf, playerExtras, recordFight } from './fights';
+import { battleOf, fightOpponent, playerExtras, recordFight, rivalOfFight, type FightOpponent, type RivalView } from './fights';
 import { findNode, generateMap } from './map';
+import { checkRivalSlots, planRivals, rivalHealthFor } from './rivals';
 import {
   chooseBoss,
   chooseEnemy,
@@ -43,7 +44,7 @@ import {
   shopStockFor,
 } from './seeded';
 import { buyCard, buyRemoval, buyUpgrade, leaveShop } from './shop';
-import type { FightRecord, MapNode, RunAction, RunPhase, RunState } from './types';
+import type { FightRecord, MapNode, RivalFight, RivalPools, RivalSlot, RunAction, RunPhase, RunState } from './types';
 
 export { RunError };
 
@@ -51,12 +52,46 @@ export { RunError };
 // Starting a run
 // ---------------------------------------------------------------------------
 
-/** A new run in the "draft" phase, at full health with an empty deck, on floor 1. */
-export function createRun(seed: number, characterId: CharacterId, content: Content = defaultContent): RunState {
+/**
+ * A new run in the "draft" phase, at full health with an empty deck, on floor 1.
+ *
+ * `rivals` are the rivals available to the run (DESIGN.md 6.1): the collected list (from run links)
+ * and the bundled pool (defaultRivals). Each Rival node of every floor is given its opponent now
+ * (planRivals) and the chosen snapshots are stored in the run (`rivals`), so later changes to
+ * either list never affect it. Without rivals (or with empty lists) every Rival node fights one of
+ * its floor's elites. Illegal snapshots in the lists are ignored.
+ *
+ *   createRun(seed, 'kessa')                                   // no rivals
+ *   createRun(seed, 'kessa', { collected, bundled: defaultRivals })
+ *   createRun(seed, 'kessa', content) / createRun(seed, 'kessa', pools, content)
+ */
+export function createRun(seed: number, characterId: CharacterId, content?: Content): RunState;
+export function createRun(seed: number, characterId: CharacterId, rivals: RivalPools, content?: Content): RunState;
+export function createRun(seed: number, characterId: CharacterId, a?: RivalPools | Content, b?: Content): RunState {
+  const isContent = a !== undefined && 'cardById' in a;
+  const content = (isContent ? (a as Content) : b) ?? defaultContent;
+  const pools = isContent ? {} : ((a as RivalPools | undefined) ?? {});
+  checkStart(seed, characterId, content);
+  return startRun(seed, characterId, planRivals(seed, pools, content), content);
+}
+
+function checkStart(seed: number, characterId: CharacterId, content: Content): void {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
     throw new RunError('createRun', 'seed must be an unsigned 32-bit integer');
   }
   if (!content.characterById.has(characterId)) throw new RunError('createRun', `unknown character "${characterId}"`);
+}
+
+/**
+ * A new run with its Rival slots already chosen (a save's; checked with checkRivalSlots). For
+ * loading saves; use createRun to start a run.
+ */
+export function createRunWithSlots(seed: number, characterId: CharacterId, slots: unknown, content: Content = defaultContent): RunState {
+  checkStart(seed, characterId, content);
+  return startRun(seed, characterId, checkRivalSlots(seed, slots, content), content);
+}
+
+function startRun(seed: number, characterId: CharacterId, rivals: RivalSlot[], content: Content): RunState {
   eventsOf(content); // the events must be valid for this content
   const character = getCharacter(characterId, content);
   const floors = content.rules.run.floors;
@@ -84,6 +119,7 @@ export function createRun(seed: number, characterId: CharacterId, content: Conte
     seenEvents: [],
     removalsBought: 0,
     outcome: null,
+    rivals,
     actions: [],
   };
 }
@@ -157,9 +193,32 @@ export function currentFight(state: RunState): FightRecord | null {
   return last;
 }
 
+/** The scripted enemy of currentFight; null for no fight or a rival fight (see currentRival, currentOpponent). */
 export function currentEnemy(state: RunState, content: Content = defaultContent): EnemyDef | null {
   const f = currentFight(state);
-  return f ? getEnemy(f.enemyId, content) : null;
+  return f && !f.rival ? getEnemy(f.enemyId, content) : null;
+}
+
+/**
+ * The rival of currentFight (DESIGN.md 6.1): its name, character and deck, once the fight has
+ * started (during "fight" and "reward", and in "over" after losing to it). null otherwise: nothing
+ * about a Rival node's opponent is exposed before its fight starts.
+ */
+export function currentRival(state: RunState, content: Content = defaultContent): RivalView | null {
+  const f = currentFight(state);
+  return f ? rivalOfFight(f, content) : null;
+}
+
+/** The opponent of currentFight, enemy or rival, in one shape (fightOpponent); null when there is no fight. */
+export function currentOpponent(state: RunState, content: Content = defaultContent): FightOpponent | null {
+  const f = currentFight(state);
+  return f ? fightOpponent(f, content) : null;
+}
+
+/** How many Rival nodes the current floor's map has, and how many of them hold a recorded deck (the rest hold elites). */
+export function rivalNodeCounts(state: RunState): { nodes: number; withDeck: number } {
+  const here = state.rivals.filter((s) => s.floor === state.floor);
+  return { nodes: here.length, withDeck: here.filter((s) => s.snapshot !== null).length };
 }
 
 /** The BattleResult of currentFight, or null. */
@@ -293,6 +352,35 @@ function copyAction(a: RunAction, next: RunState): RunAction {
 function startFight(state: RunState, action: RunAction, content: Content): RunState {
   const node = currentNode(state)!;
   const prev = state.history[state.history.length - 1]?.enemyId ?? null;
+  if (state.phase === 'encounter' && node.type === 'rival') {
+    const slot = state.rivals.find((s) => s.floor === state.floor && s.nodeId === node.id);
+    if (slot?.snapshot && slot.source) {
+      const rival: RivalFight = { snapshot: slot.snapshot, source: slot.source, health: rivalHealthFor(node.floor, node.row, content) };
+      const record = recordFight(
+        state,
+        node,
+        { kind: 'rival', enemy: null, rival, enemyBonus: null, eventId: null, gold: fightGoldFor(state.seed, node, 'rival', content), cardReward: true },
+        content,
+      );
+      return { ...state, history: [...state.history, record], phase: 'fight' };
+    }
+    // No snapshot for this floor: one of the floor's elites, exactly as an elite node.
+    const record = recordFight(
+      state,
+      node,
+      {
+        kind: 'elite',
+        enemy: chooseEnemy(state.seed, node, state.bossId, prev, content),
+        rival: null,
+        enemyBonus: null,
+        eventId: null,
+        gold: fightGoldFor(state.seed, node, 'elite', content),
+        cardReward: true,
+      },
+      content,
+    );
+    return { ...state, history: [...state.history, record], phase: 'fight' };
+  }
   if (state.phase === 'encounter') {
     const kind = fightKindOf(node)!;
     const record = recordFight(
@@ -301,6 +389,7 @@ function startFight(state: RunState, action: RunAction, content: Content): RunSt
       {
         kind,
         enemy: chooseEnemy(state.seed, node, state.bossId, prev, content),
+        rival: null,
         enemyBonus: null,
         eventId: null,
         gold: fightGoldFor(state.seed, node, kind, content),
@@ -320,6 +409,7 @@ function startFight(state: RunState, action: RunAction, content: Content): RunSt
       {
         kind,
         enemy: chooseEventEnemy(state.seed, node, f.kind, prev, content),
+        rival: null,
         enemyBonus: f.enemyBonus ?? null,
         eventId: ev.eventId,
         gold: f.standardRewards ? fightGoldFor(state.seed, node, kind, content) : 0,

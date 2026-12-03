@@ -7,6 +7,7 @@ import type { App } from '../app';
 import { h } from '../dom';
 import { nodeTypeName } from '../mapLayout';
 import { runBar } from '../runBar';
+import { RIVAL_NODE_DESCRIPTION } from '../rivalView';
 import { fizzleFlag } from '../runView';
 import { deckSoFar } from './draft';
 
@@ -20,14 +21,16 @@ export function renderEncounter(root: HTMLElement, app: App): void {
   const lastFloor = run.floor >= floors;
   const heading = isBoss
     ? `${floors > 1 && lastFloor ? 'The last boss' : 'The boss'}: ${boss.name}`
-    : `${node.type === 'elite' ? 'Elite fight' : 'Fight'}, row ${node.row} of ${run.map.rows}`;
+    : `${node.type === 'elite' ? 'Elite fight' : node.type === 'rival' ? 'Rival fight' : 'Fight'}, row ${node.row} of ${run.map.rows}`;
   const lead = isBoss
     ? `${boss.name} waits at the top of ${floors > 1 ? (lastFloor ? 'the last floor' : `floor ${run.floor} of ${floors}`) : 'the floor'}. ${
         lastFloor ? 'Beat it to win the run.' : `Beat it to clear the floor and climb to floor ${run.floor + 1}, with your health restored to full.`
       }`
     : node.type === 'elite'
       ? 'A tougher enemy waits here, and it may start with a bonus. You find out who when the fight starts.'
-      : 'An enemy waits here. You find out who when the fight starts.';
+      : node.type === 'rival'
+        ? RIVAL_NODE_DESCRIPTION
+        : 'An enemy waits here. You find out who when the fight starts.';
   const fizzles = deckFizzles(run, app.content);
   const flag = fizzleFlag(fizzles.length);
 
@@ -41,6 +44,7 @@ export function renderEncounter(root: HTMLElement, app: App): void {
     h(
       'section',
       { class: 'panel encounter' },
+      node.type === 'rival' ? h('p', { class: 'rivaltag', text: 'Rival node' }) : null,
       h('h2', { class: 'section-title', text: heading, attrs: { 'data-autofocus': '', tabindex: '-1' } }),
       h('p', { class: 'encounter__lead', text: lead }),
       h(
