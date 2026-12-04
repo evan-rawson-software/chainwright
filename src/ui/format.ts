@@ -78,6 +78,8 @@ export function conditionName(c: Condition): string {
       return 'Poison bonus';
     case 'energyAtLeast':
       return `${c.amount}+ energy bonus`;
+    case 'bloodied':
+      return 'Bloodied';
   }
 }
 
@@ -96,6 +98,8 @@ export function conditionOffLabel(c: Condition): string {
       return 'No Poison';
     case 'energyAtLeast':
       return `Under ${c.amount} energy`;
+    case 'bloodied':
+      return 'Not Bloodied';
   }
 }
 
@@ -114,17 +118,19 @@ export function conditionOnLabel(c: Condition): string {
       return 'Poisoned';
     case 'energyAtLeast':
       return `${c.amount}+ energy`;
+    case 'bloodied':
+      return 'Bloodied';
   }
 }
 
 export interface TextPart {
   text: string;
-  /** A keyword at the start of the part to show in bold (Link, Opener, Closer). */
+  /** A keyword at the start of the part to show in bold (Link, Opener, Closer, Bloodied). */
   keyword?: string;
 }
 
-const CONDITIONAL_START = /\s(?=(?:Link \(|Opener:|Closer:|If ))/;
-const KEYWORD = /^(Link|Opener|Closer)\b/;
+const CONDITIONAL_START = /\s(?=(?:Link \(|Opener:|Closer:|Bloodied:|If ))/;
+const KEYWORD = /^(Link|Opener|Closer|Bloodied)\b/;
 
 /**
  * Split a card's text into its base line and its conditional line (if any), marking the keyword so

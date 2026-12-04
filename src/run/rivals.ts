@@ -181,7 +181,12 @@ export function sanitizeRivalName(raw: unknown): string {
 
 const BONUS_KEYS = ['block', 'might', 'thorns', 'energy'] as const;
 const BONUS_WORD = { block: 'Block', might: 'Might', thorns: 'Thorns', energy: 'extra energy' } as const;
-export const RIVAL_CHARACTERS: readonly CharacterId[] = ['kessa', 'orrin', 'nettle'];
+/**
+ * The characters a recorded deck may belong to, in the fixed order run links encode them by
+ * (runLink.ts: the index is the byte). New characters are only ever appended (DESIGN.md 4.9), so
+ * every existing link and collected or contributed rival reads the same.
+ */
+export const RIVAL_CHARACTERS: readonly CharacterId[] = ['kessa', 'orrin', 'nettle', 'vex', 'brakka', 'odalys'];
 
 /**
  * The limits that do not depend on depth: floors 1..rules.run.floors, rows in

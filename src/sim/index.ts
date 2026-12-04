@@ -3,6 +3,7 @@
 
 export type * from './types';
 export {
+  CHARACTER_IDS,
   ContentError,
   MAX_FLOORS,
   bonusErrors,
@@ -34,7 +35,7 @@ export {
   validateDeck,
 } from './deck';
 export { enemyCombatant, simulateBattle, stateAt, type BattleView, type SideView, type SidePosition } from './battle';
-export { forecastPass, type ForecastCard, type ForecastEffect, type EnergyPoint, type PassForecast } from './forecast';
+export { forecastPass, type ForecastCard, type ForecastEffect, type ForecastExtras, type EnergyPoint, type PassForecast } from './forecast';
 export { draftOffers, generateOffer, generateOfferWith, pickEnemy, RNG_STREAM } from './draft';
 export { createRng, nextInt, nextU32, pickWeighted, shuffled, type Rng } from './rng';
 export { opsFor } from './engine';

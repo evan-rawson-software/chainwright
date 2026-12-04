@@ -27,7 +27,7 @@ interface DesignRow {
   text: string;
 }
 
-/** Parse the four card tables of DESIGN.md section 4. */
+/** Parse the card tables of DESIGN.md section 4 (4.1 to 4.4, and 4.6 to 4.8). */
 function designRows(): DesignRow[] {
   const rows: DesignRow[] = [];
   let owner: string | null = null;
@@ -74,15 +74,18 @@ const durationToMs = (s: string): number => {
 describe('cards.json matches DESIGN.md section 4', () => {
   const rows = designRows();
 
-  it('the design has 108 card rows and the content has 108 cards', () => {
-    expect(rows).toHaveLength(108);
-    expect(defaultContent.cards).toHaveLength(108);
+  it('the design has 180 card rows and the content has 180 cards', () => {
+    expect(rows).toHaveLength(180);
+    expect(defaultContent.cards).toHaveLength(180);
   });
 
-  it('cards are grouped by owner: the original 54, then the 54 added in Stage 3 Part B', () => {
+  it('cards are grouped by owner: the original 54, the 54 added in Stage 3 Part B, then the 72 of Stage 6 in table order', () => {
     const owners = (cards: CardDef[]) => cards.map((c) => c.owner).filter((o, i, a) => i === 0 || a[i - 1] !== o);
     expect(owners(defaultContent.cards.slice(0, 54))).toEqual(['kessa', 'orrin', 'nettle', 'neutral']);
-    expect(owners(defaultContent.cards.slice(54))).toEqual(['kessa', 'orrin', 'nettle', 'neutral']);
+    expect(owners(defaultContent.cards.slice(54, 108))).toEqual(['kessa', 'orrin', 'nettle', 'neutral']);
+    expect(owners(defaultContent.cards.slice(108))).toEqual(['vex', 'brakka', 'odalys']);
+    // DESIGN.md 4.9: after the existing content, in the order the tables give.
+    expect(defaultContent.cards.slice(108).map((c) => c.name)).toEqual(rows.filter((r) => ['vex', 'brakka', 'odalys'].includes(r.owner)).map((r) => r.name));
   });
 
   it('every design row matches its card exactly (name, owner, rarity, type, cost, duration, text)', () => {
@@ -116,14 +119,15 @@ describe('cards.json matches DESIGN.md section 4', () => {
   it('counts per owner and rarity match the design totals', () => {
     const count = (owner: string, rarity?: string): number =>
       defaultContent.cards.filter((c) => c.owner === owner && (!rarity || c.rarity === rarity)).length;
-    for (const ch of ['kessa', 'orrin', 'nettle']) {
+    for (const ch of ['kessa', 'orrin', 'nettle', 'vex', 'brakka', 'odalys']) {
       expect([count(ch), count(ch, 'common'), count(ch, 'uncommon'), count(ch, 'rare')]).toEqual([24, 11, 8, 5]);
     }
     expect([count('neutral'), count('neutral', 'common'), count('neutral', 'uncommon'), count('neutral', 'rare')]).toEqual([
       36, 17, 12, 7,
     ]);
     // The totals line of section 4 says the same.
-    expect(design).toContain('Totals: 108 cards — 72 character cards (24 each: 11 common, 8 uncommon, 5 rare) and 36 neutral');
+    expect(design).toContain('Totals before Stage 6: 108 cards — 72 character cards (24 each: 11 common, 8 uncommon, 5 rare) and');
+    expect(design).toContain('Stage 6 adds 72 more character cards (sections 4.6 to\n4.8), for 180.');
   });
 
   // Every number in the text (digits, and "twice"/"three times"/"six times"/"half") must appear in
@@ -174,6 +178,7 @@ describe('cards.json matches DESIGN.md section 4', () => {
       expect(kind === 'hasBlock', c.id).toBe(/If you have Block/.test(text));
       expect(kind === 'enemyPoisoned', c.id).toBe(/If the enemy is Poisoned/.test(text));
       expect(kind === 'energyAtLeast', c.id).toBe(/or more energy/.test(text));
+      expect(kind === 'bloodied', c.id).toBe(/Bloodied:/.test(text));
       if (c.conditional) expect(c.conditional.mode === 'instead', c.id).toBe(/instead\.$/.test(text));
       const link = c.conditional?.condition;
       if (link?.kind === 'link') expect(text).toContain(`Link (after ${link.after[0]!.toUpperCase()}${link.after.slice(1)})`);
@@ -198,6 +203,7 @@ describe('value sources (DESIGN.md 3.4) are named in the text', () => {
     chain: /for each Chain/,
     enemyPoison: /the enemy's Poison/,
     energySpent: /for each energy spent/,
+    missingHealth: /health you are missing/,
   };
   const all = [...defaultContent.cards, ...defaultContent.cards.map((c) => resolveCard({ cardId: c.id, upgraded: true }))];
 
@@ -212,14 +218,23 @@ describe('value sources (DESIGN.md 3.4) are named in the text', () => {
   });
 
   it('the design describes each new value source in section 3.4', () => {
-    for (const s of ['**Reload:**', '**Cards before:**', "**Next card's cost:**", '**Your Thorns:**']) expect(design).toContain(s);
+    for (const s of ['**Reload:**', '**Cards before:**', "**Next card's cost:**", '**Your Thorns:**', '**Missing health:**']) expect(design).toContain(s);
+  });
+
+  it('missing health and Bloodied (Stage 6) are used by Brakka’s cards only, and each by several', () => {
+    const bloodied = defaultContent.cards.filter((c) => c.conditional?.condition.kind === 'bloodied');
+    const missing = defaultContent.cards.filter((c) => refsOf(c).has('missingHealth'));
+    expect(bloodied.length).toBeGreaterThanOrEqual(5);
+    expect(missing.length).toBeGreaterThanOrEqual(5);
+    for (const c of [...bloodied, ...missing]) expect(c.owner, c.id).toBe('brakka');
+    expect(design).toContain('| **Bloodied** | Your health is at or below half your maximum. |');
   });
 });
 
 describe('cards.json upgrades match DESIGN.md section 4.5', () => {
   const rows = upgradeRows();
 
-  it('the design has 108 upgrade rows, one per card, in content order', () => {
+  it('the design has 180 upgrade rows, one per card, in content order', () => {
     expect(rows.map((r) => r.name)).toEqual(defaultContent.cards.map((c) => `${c.name}+`));
   });
 
@@ -323,12 +338,18 @@ describe('cards.json upgrades match DESIGN.md section 4.5', () => {
 });
 
 describe('characters and enemies', () => {
-  it('has the three characters with starting health 60', () => {
+  it('has the six characters in their fixed order, with the starting health the design gives', () => {
     expect(defaultContent.characters.map((c) => [c.id, c.name, c.title, c.startingHealth])).toEqual([
       ['kessa', 'Kessa', 'the Duelist', 60],
       ['orrin', 'Orrin', 'the Warden', 60],
       ['nettle', 'Nettle', 'the Apothecary', 60],
+      ['vex', 'Vex', 'the Conduit', 60],
+      ['brakka', 'Brakka', 'the Reaver', 70],
+      ['odalys', 'Odalys', 'the Tactician', 60],
     ]);
+    // Sections 4.6 to 4.8 give each new character's identity and starting health together.
+    const flat = design.replace(/\s+/g, ' ');
+    for (const c of defaultContent.characters.slice(3)) expect(flat).toContain(`${c.identity} Starting health ${c.startingHealth}.`);
     for (const c of defaultContent.characters) expect(design).toContain(c.identity);
   });
 

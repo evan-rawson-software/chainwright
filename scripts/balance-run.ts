@@ -13,7 +13,7 @@
 //   ordered   (diagnostic, only with BOTS=...) the naive bot with its deck ordered by forecastPass.
 //
 // Environment: RUNS (runs per character per bot, default 400), SEED (first seed, default 1),
-// BOTS (comma list, default "sensible,naive"), THREADS (worker threads, default: CPUs, max 8),
+// BOTS (comma list, default "sensible,naive"), CHARS (comma list of characters, default all), THREADS (worker threads, default: CPUs, max 8),
 // CARDS (set to 0 to leave out the per-card tables), DUMP (a file to write every fight to, as
 // JSON, for offline enemy tuning), RIVALS (default "bundled": runs get the bundled rival pool;
 // "none": no rivals, so every Rival node fights an elite), RULES (a JSON object deep-merged into
@@ -30,7 +30,11 @@ import enemiesJson from '../content/enemies.json';
 import rulesJson from '../content/rules.json';
 import { defaultContent as bundledContent, getCard, loadContent, type CharacterId, type Content } from '../src/sim';
 import { defaultEvents, defaultRivals, type RivalPools } from '../src/run';
-import { ALL_BOTS, BOTS, CHARACTERS, cardIdOf, playBotRun, runSeed, type BotName, type FightSummary, type RunSummary } from './lib/bots';
+import { ALL_BOTS, BOTS, CHARACTERS as ALL_CHARACTERS, cardIdOf, playBotRun, runSeed, type BotName, type FightSummary, type RunSummary } from './lib/bots';
+
+/** The characters to play (CHARS: a comma list, default all six). */
+const CHARACTERS: CharacterId[] = process.env.CHARS ? (process.env.CHARS.split(',').map((c) => c.trim()) as CharacterId[]) : ALL_CHARACTERS;
+for (const c of CHARACTERS) if (!ALL_CHARACTERS.includes(c)) throw new Error(`unknown character "${c}" (known: ${ALL_CHARACTERS.join(', ')})`);
 
 /** A plain-object deep merge (arrays and scalars in `over` replace those in `base`). */
 function deepMerge(base: unknown, over: unknown): unknown {

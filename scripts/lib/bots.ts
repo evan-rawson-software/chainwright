@@ -105,7 +105,7 @@ export type BotName = 'sensible' | 'naive' | 'ordered';
 /** The bots balance:run plays by default ("ordered" is a diagnostic: BOTS=sensible,naive,ordered). */
 export const BOTS: BotName[] = ['sensible', 'naive'];
 export const ALL_BOTS: BotName[] = ['sensible', 'naive', 'ordered'];
-export const CHARACTERS: CharacterId[] = ['kessa', 'orrin', 'nettle'];
+export const CHARACTERS: CharacterId[] = ['kessa', 'orrin', 'nettle', 'vex', 'brakka', 'odalys'];
 
 // ---------------------------------------------------------------------------
 // Ordering by forecast (shared with scripts/balance.ts)
@@ -157,17 +157,50 @@ export function finalHealth(r: BattleResult): { a: number; b: number } {
 const PRACTICE_SEED = 7;
 const PRACTICE_HEALTH = 60;
 
-/** How well a deck order does against a panel of opponents at full health (higher is better). */
+/**
+ * Whether a deck holds a card that reads the player's health (Bloodied, or health you are missing:
+ * DESIGN.md 3.3, 3.4). Only Brakka's cards do, so this is never true for the first three characters.
+ */
+const healthReaders = new WeakMap<Content, Set<string>>();
+function readsHealth(deck: readonly DeckEntry[], content: Content): boolean {
+  let ids = healthReaders.get(content);
+  if (!ids) {
+    ids = new Set(
+      content.cards
+        .filter((c) => {
+          const all = [c, ...(c.upgrade ? [{ ...c, ...c.upgrade }] : [])];
+          return all.some((x) => x.conditional?.condition.kind === 'bloodied' || JSON.stringify([x.effect, x.conditional ?? null]).includes('"missingHealth"'));
+        })
+        .map((c) => c.id),
+    );
+    healthReaders.set(content, ids);
+  }
+  return deck.some((e) => ids.has(instanceCardId(e)));
+}
+
+/** One practice fight's score at a given health. */
+function practiceFight(deck: readonly DeckEntry[], enemy: EnemyDef, content: Content, extras: CombatantExtras, health: number): number {
+  const r = simulateBattle(
+    { seed: PRACTICE_SEED, a: { deck: [...deck], health, maxHealth: PRACTICE_HEALTH, ...extras }, b: enemyCombatant(enemy) },
+    content,
+  );
+  const h = finalHealth(r);
+  const enemyLeft = Math.max(0, h.b) / enemy.health;
+  return r.winner === 'a' ? 40 + Math.max(0, h.a) : -60 * enemyLeft + Math.max(0, h.a) * 0.25;
+}
+
+/**
+ * How well a deck order does against a panel of opponents at full health (higher is better). A
+ * deck whose cards read the player's health (Brakka's) is also practised hurt, at half health, and
+ * scores the average: a run spends much of its time hurt, which is when those cards are strong, and
+ * a full-health practice alone would never see Bloodied trigger early in a fight.
+ */
 function practiceScore(deck: readonly DeckEntry[], panel: readonly EnemyDef[], content: Content, extras: CombatantExtras = {}): number {
+  const hurt = readsHealth(deck, content);
   let s = 0;
   for (const enemy of panel) {
-    const r = simulateBattle(
-      { seed: PRACTICE_SEED, a: { deck: [...deck], health: PRACTICE_HEALTH, maxHealth: PRACTICE_HEALTH, ...extras }, b: enemyCombatant(enemy) },
-      content,
-    );
-    const h = finalHealth(r);
-    const enemyLeft = Math.max(0, h.b) / enemy.health;
-    s += r.winner === 'a' ? 40 + Math.max(0, h.a) : -60 * enemyLeft + Math.max(0, h.a) * 0.25;
+    s += practiceFight(deck, enemy, content, extras, PRACTICE_HEALTH);
+    if (hurt) s = s - practiceFight(deck, enemy, content, extras, PRACTICE_HEALTH) / 2 + practiceFight(deck, enemy, content, extras, PRACTICE_HEALTH / 2) / 2;
   }
   return s / panel.length;
 }

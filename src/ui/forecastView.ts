@@ -245,6 +245,8 @@ function whyUnmet(deck: readonly CardDef[], slot: number, f: PassForecast): stri
       return 'The enemy will not be Poisoned by your earlier cards when it starts.';
     case 'energyAtLeast':
       return `You will have under ${cond.amount} energy after paying for it.`;
+    case 'bloodied':
+      return 'You will be above half your maximum health when it starts.';
   }
 }
 

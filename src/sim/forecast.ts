@@ -6,6 +6,18 @@ import { capped, runEngine } from './engine';
 import type { BattleEvent, CardRef, CombatantExtras, Content, DeckEntry, EchoInfo, OpName, ValueRef } from './types';
 
 /**
+ * What forecastPass takes besides the deck: a combatant's extras (starting bonus, reload) and,
+ * optionally, the player's health now. With `health` and `maxHealth` (always together) the forecast
+ * reads "health you are missing" and Bloodied from them (DESIGN.md 3.4: the arrange screen uses the
+ * health the player has now); without them the player is at full health. Either way nothing dies
+ * in a forecast: a card that costs more health than is left still shows what it would do.
+ */
+export interface ForecastExtras extends CombatantExtras {
+  health?: number;
+  maxHealth?: number;
+}
+
+/**
  * One effect of a forecast card, as the engine resolved it on the first pass (in resolution order:
  * self effects, then enemy effects, then damage). Taken from the forecast fight's own events and
  * the engine's record of the op, never re-derived.
@@ -17,8 +29,8 @@ export interface ForecastEffect {
    * What it came to, from its events: per hit for damage (with Might, Primed and any damageBonus),
    * energy in units, what was actually gained, healed, drained or removed (so after caps). For
    * damageBonus (no event of its own) the op's own value, added to each hit's base before Might
-   * and Primed (a Primed hit gets twice it); for prime, 0. The forecast player starts hurt, so a
-   * heal shows its full amount.
+   * and Primed (a Primed hit gets twice it); for prime, 0. A heal shows its full amount (what it
+   * heals when there is that much to heal), whatever the forecast player's health.
    */
   amount: number;
   /** damage only: how many hits (one event each). */
@@ -28,6 +40,7 @@ export interface ForecastEffect {
    * (cardsBefore: the slot; nextCost: the next card's effective cost; reloads: 0 on pass 1; …) and
    * what it contributed, floor(read * mul / div), before the card's fixed part, Might and Primed
    * (energy ops: in units). `adds: 0` means the source adds nothing where the card stands.
+   * missingHealth reads the forecast player's health (ForecastExtras), after this card's own costs.
    */
   source: { ref: ValueRef; read: number; adds: number } | null;
 }
@@ -70,11 +83,19 @@ export interface PassForecast {
   fizzleCount: number;
 }
 
-/**
- * Huge health so nothing dies during a forecast. The player starts at half of its maximum so a
- * heal shows what it would heal when hurt.
- */
+/** The inert opponent's health, and the player's when no health is given: a player at full health. */
 const FORECAST_HEALTH = 1_000_000_000;
+
+/** Problems with a forecast's health fields; empty when valid. */
+function healthErrors(extras: ForecastExtras): string[] {
+  const { health, maxHealth } = extras;
+  if (health === undefined && maxHealth === undefined) return [];
+  if (health === undefined || maxHealth === undefined) return ['extras: health and maxHealth go together'];
+  const errors: string[] = [];
+  if (!Number.isSafeInteger(maxHealth) || maxHealth <= 0) errors.push('extras.maxHealth: must be a positive integer');
+  if (!Number.isSafeInteger(health) || health <= 0 || health > maxHealth) errors.push('extras.health: must be an integer in 1..maxHealth');
+  return errors;
+}
 
 /**
  * Forecast the first pass of a deck on its own: per card, the energy it starts with, whether it
@@ -82,33 +103,37 @@ const FORECAST_HEALTH = 1_000_000_000;
  * Own Block, Poison on the (inert) enemy, pulses and energy gains are all simulated; nothing from
  * an enemy is. Deck entries may be plain ids or instances. Pass the player's extras (starting
  * bonus, reloadMs: the same fields as a Combatant) so the forecast matches what simulateBattle
- * would do for them. Throws on an invalid deck or extras.
+ * would do for them, and the player's health now (health and maxHealth) so that cards reading
+ * missing health or Bloodied read what they would; without it the player is at full health.
+ * Throws on an invalid deck or extras.
  *
- *   forecastPass(deck)                                   // no bonus, rules reload
+ *   forecastPass(deck)                                   // no bonus, rules reload, full health
  *   forecastPass(deck, { bonus: { energy: 1 }, reloadMs: 2500 })
+ *   forecastPass(deck, { health: 31, maxHealth: 70 })    // a hurt player: Bloodied cards trigger
  *   forecastPass(deck, content)                          // the old form, still valid
  */
 export function forecastPass(deck: readonly DeckEntry[], content?: Content): PassForecast;
-export function forecastPass(deck: readonly DeckEntry[], extras: CombatantExtras, content?: Content): PassForecast;
+export function forecastPass(deck: readonly DeckEntry[], extras: ForecastExtras, content?: Content): PassForecast;
 export function forecastPass(
   deck: readonly DeckEntry[],
-  extrasOrContent?: CombatantExtras | Content,
+  extrasOrContent?: ForecastExtras | Content,
   maybeContent?: Content,
 ): PassForecast {
-  const { extras, content } = splitExtrasArgs(extrasOrContent, maybeContent);
+  const { extras: combatExtras, content } = splitExtrasArgs(extrasOrContent, maybeContent);
+  const extras = combatExtras as ForecastExtras;
   const v = validateDeck(deck, undefined, content);
   if (!v.ok) throw new Error(`Invalid deck:\n  ${v.errors.join('\n  ')}`);
-  const extraErrors = extrasErrors(extras, 'extras', content);
+  const extraErrors = [...extrasErrors(extras, 'extras', content), ...healthErrors(extras)];
   if (extraErrors.length) throw new ContentError(extraErrors);
   const cards = v.value;
   const reloadMs = reloadMsOf(extras, content);
   const reloadStartMs = cards.reduce((s, c) => s + c.durationMs, 0);
   const passLengthMs = reloadStartMs + reloadMs;
   const out = runEngine(
-    { cards, reloadMs, health: FORECAST_HEALTH, maxHealth: 2 * FORECAST_HEALTH, bonus: extras.bonus },
+    { cards, reloadMs, health: extras.health ?? FORECAST_HEALTH, maxHealth: extras.maxHealth ?? FORECAST_HEALTH, bonus: extras.bonus },
     { cards: [], reloadMs: content.rules.reloadMs, health: FORECAST_HEALTH, maxHealth: FORECAST_HEALTH },
     content,
-    { stopMs: passLengthMs - 1, safetyStop: false, trace: true },
+    { stopMs: passLengthMs - 1, safetyStop: false, trace: true, deaths: false },
   );
 
   // Each play's effects, from the engine's record of its ops and the events they produced.
@@ -121,6 +146,8 @@ export function forecastPass(
         const base = { op: tr.op, source: tr.source };
         if (tr.op === 'damage') return { ...base, amount: evs.length ? amountOf(evs[0]!) : 0, hits: evs.length };
         if (tr.op === 'damageBonus') return { ...base, amount: tr.value };
+        // A heal shows what it would heal when hurt that much, even at full health.
+        if (tr.op === 'heal') return { ...base, amount: tr.value };
         return { ...base, amount: evs.reduce((n, ev) => n + amountOf(ev), 0) };
       });
 

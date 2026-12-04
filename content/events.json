@@ -14,7 +14,7 @@
       "meaning": "Optional `filter` object on card-targeting effects and on deckHasCards. A card is eligible only if it matches every field given.",
       "params": {
         "type": "attack | guard | skill",
-        "owner": "a character id (kessa, orrin, nettle) or neutral",
+        "owner": "a character id (kessa, orrin, nettle, vex, brakka, odalys) or neutral",
         "rarity": "common | uncommon | rare",
         "minDurationMs": "the card's current duration is at least this",
         "maxDurationMs": "the card's current duration is at most this",

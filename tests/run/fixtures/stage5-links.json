@@ -1,0 +1,1003 @@
+{
+ "about": "Run links made by the Stage 5 game (before Vex, Brakka and Odalys were added) and the decks they decoded to then. Generated once; never regenerate.",
+ "links": [
+  {
+   "characterId": "kessa",
+   "seed": 2654435838,
+   "payload": "cw1.DUtlc3NhIEZpeHR1cmUJDWJhdHRsZS10cmFuY2UGcGFycnkrBmZsdXJyeQhmbG91cmlzaAlxdWljay1qYWIHZmxpY2tlcg5iYXR0bGUtdHJhbmNlKw10aG91c2FuZC1jdXRzDnRob3VzYW5kLWN1dHMrBQABBx4ABgABAgMEBQACBB4ABwECBAMGBQcAAgUeAAcBAgQDBgUHAAIGHgAHAQIEAwYFBwACCB4ACAECBAMGAgUIcVjgJA",
+   "name": "Kessa Fixture",
+   "snapshots": [
+    {
+     "characterId": "kessa",
+     "floor": 1,
+     "row": 7,
+     "deck": [
+      "battle-trance",
+      {
+       "cardId": "parry",
+       "upgraded": true
+      },
+      "flurry",
+      "flourish",
+      "quick-jab",
+      "flicker"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Kessa Fixture"
+    },
+    {
+     "characterId": "kessa",
+     "floor": 2,
+     "row": 4,
+     "deck": [
+      {
+       "cardId": "parry",
+       "upgraded": true
+      },
+      "flurry",
+      "quick-jab",
+      "flourish",
+      {
+       "cardId": "battle-trance",
+       "upgraded": true
+      },
+      "flicker",
+      "thousand-cuts"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Kessa Fixture"
+    },
+    {
+     "characterId": "kessa",
+     "floor": 2,
+     "row": 5,
+     "deck": [
+      {
+       "cardId": "parry",
+       "upgraded": true
+      },
+      "flurry",
+      "quick-jab",
+      "flourish",
+      {
+       "cardId": "battle-trance",
+       "upgraded": true
+      },
+      "flicker",
+      "thousand-cuts"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Kessa Fixture"
+    },
+    {
+     "characterId": "kessa",
+     "floor": 2,
+     "row": 6,
+     "deck": [
+      {
+       "cardId": "parry",
+       "upgraded": true
+      },
+      "flurry",
+      "quick-jab",
+      "flourish",
+      {
+       "cardId": "battle-trance",
+       "upgraded": true
+      },
+      "flicker",
+      "thousand-cuts"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Kessa Fixture"
+    },
+    {
+     "characterId": "kessa",
+     "floor": 2,
+     "row": 8,
+     "deck": [
+      {
+       "cardId": "parry",
+       "upgraded": true
+      },
+      "flurry",
+      "quick-jab",
+      "flourish",
+      {
+       "cardId": "battle-trance",
+       "upgraded": true
+      },
+      "flurry",
+      "flicker",
+      {
+       "cardId": "thousand-cuts",
+       "upgraded": true
+      }
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Kessa Fixture"
+    }
+   ]
+  },
+  {
+   "characterId": "kessa",
+   "seed": 2027808529,
+   "payload": "cw1.DUtlc3NhIEZpeHR1cmUODWNvaWxlZC1zdGFuY2UNdGhvdXNhbmQtY3V0cwd3YXItY3J5DG1lYXN1cmVkLWN1dAtsb25nLXRocnVzdAhvdmVybG9hZAlsYXN0LXdvcmQIZmxvdXJpc2gJZGlzZW5nYWdlDXNob3J0LWNpcmN1aXQId2FyLWNyeSsKZGlzZW5nYWdlKxJjb2lsZWQtc3RhbmNlfi0zMDANbWVhc3VyZWQtc3RlcAUAAQQeAAcAAQIDBAUGAAEFHgAIAAIDBAcBBQYAAgUeAAwAAgMIBAEBBQgHBgkAAwceAA0KAwsIDAQJAQ0BBQcGAAMIHgANCgMLCAwECQENAQUHBoV6A94",
+   "name": "Kessa Fixture",
+   "snapshots": [
+    {
+     "characterId": "kessa",
+     "floor": 1,
+     "row": 4,
+     "deck": [
+      "coiled-stance",
+      "thousand-cuts",
+      "war-cry",
+      "measured-cut",
+      "long-thrust",
+      "overload",
+      "last-word"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Kessa Fixture"
+    },
+    {
+     "characterId": "kessa",
+     "floor": 1,
+     "row": 5,
+     "deck": [
+      "coiled-stance",
+      "war-cry",
+      "measured-cut",
+      "long-thrust",
+      "flourish",
+      "thousand-cuts",
+      "overload",
+      "last-word"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Kessa Fixture"
+    },
+    {
+     "characterId": "kessa",
+     "floor": 2,
+     "row": 5,
+     "deck": [
+      "coiled-stance",
+      "war-cry",
+      "measured-cut",
+      "disengage",
+      "long-thrust",
+      "thousand-cuts",
+      "thousand-cuts",
+      "overload",
+      "disengage",
+      "flourish",
+      "last-word",
+      "short-circuit"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Kessa Fixture"
+    },
+    {
+     "characterId": "kessa",
+     "floor": 3,
+     "row": 7,
+     "deck": [
+      {
+       "cardId": "war-cry",
+       "upgraded": true
+      },
+      "measured-cut",
+      {
+       "cardId": "disengage",
+       "upgraded": true
+      },
+      "disengage",
+      {
+       "cardId": "coiled-stance",
+       "durationDeltaMs": -300
+      },
+      "long-thrust",
+      "short-circuit",
+      "thousand-cuts",
+      "measured-step",
+      "thousand-cuts",
+      "overload",
+      "flourish",
+      "last-word"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Kessa Fixture"
+    },
+    {
+     "characterId": "kessa",
+     "floor": 3,
+     "row": 8,
+     "deck": [
+      {
+       "cardId": "war-cry",
+       "upgraded": true
+      },
+      "measured-cut",
+      {
+       "cardId": "disengage",
+       "upgraded": true
+      },
+      "disengage",
+      {
+       "cardId": "coiled-stance",
+       "durationDeltaMs": -300
+      },
+      "long-thrust",
+      "short-circuit",
+      "thousand-cuts",
+      "measured-step",
+      "thousand-cuts",
+      "overload",
+      "flourish",
+      "last-word"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Kessa Fixture"
+    }
+   ]
+  },
+  {
+   "characterId": "orrin",
+   "seed": 77,
+   "payload": "cw1.DU9ycmluIEZpeHR1cmUOCHNldC1mZWV0DGhhbW1lci1zd2luZwhvdmVybG9hZAVicmFjZQtob2xkLWdyb3VuZAlhdmFsYW5jaGUHcmFtcGFydApicmFjZX4tMzAwDXNwaWtlZC1wbGF0ZSsMbGFzdC1iYXN0aW9uBGVjaG8NaGFtbWVyLXN3aW5nKw1jb3VudGVyd2VpZ2h0DWJhcmJlZC1yZXRvcnQIAQEFHgAHAAECAwQABQEBBh4ACAABAgMEAAUGAQEHHgAIAAECAwQABQYBAgceCAEJBwABAggEAAUGAQIIHggBCgcAAQIIBAAFCQYBAwUeCAEPAwcABggEAAUKCQsMCQINAQMGHggBDwMHAAYIBAAFCgsJDAIJDQEDBx4IAQ8DBwAGCAQABQoLCQwCCQ31SfKj",
+   "name": "Orrin Fixture",
+   "snapshots": [
+    {
+     "characterId": "orrin",
+     "floor": 1,
+     "row": 5,
+     "deck": [
+      "set-feet",
+      "hammer-swing",
+      "overload",
+      "brace",
+      "hold-ground",
+      "set-feet",
+      "avalanche"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 1,
+     "row": 6,
+     "deck": [
+      "set-feet",
+      "hammer-swing",
+      "overload",
+      "brace",
+      "hold-ground",
+      "set-feet",
+      "avalanche",
+      "rampart"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 1,
+     "row": 7,
+     "deck": [
+      "set-feet",
+      "hammer-swing",
+      "overload",
+      "brace",
+      "hold-ground",
+      "set-feet",
+      "avalanche",
+      "rampart"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 2,
+     "row": 7,
+     "deck": [
+      {
+       "cardId": "brace",
+       "durationDeltaMs": -300
+      },
+      "set-feet",
+      "hammer-swing",
+      "overload",
+      {
+       "cardId": "spiked-plate",
+       "upgraded": true
+      },
+      "hold-ground",
+      "set-feet",
+      "avalanche",
+      "rampart"
+     ],
+     "bonus": {
+      "energy": 1
+     },
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 2,
+     "row": 8,
+     "deck": [
+      {
+       "cardId": "brace",
+       "durationDeltaMs": -300
+      },
+      "set-feet",
+      "hammer-swing",
+      "overload",
+      {
+       "cardId": "spiked-plate",
+       "upgraded": true
+      },
+      "hold-ground",
+      "set-feet",
+      "avalanche",
+      "last-bastion",
+      "rampart"
+     ],
+     "bonus": {
+      "energy": 1
+     },
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 3,
+     "row": 5,
+     "deck": [
+      "brace",
+      {
+       "cardId": "brace",
+       "durationDeltaMs": -300
+      },
+      "set-feet",
+      "rampart",
+      {
+       "cardId": "spiked-plate",
+       "upgraded": true
+      },
+      "hold-ground",
+      "set-feet",
+      "avalanche",
+      "echo",
+      "last-bastion",
+      {
+       "cardId": "hammer-swing",
+       "upgraded": true
+      },
+      "counterweight",
+      "last-bastion",
+      "overload",
+      "barbed-retort"
+     ],
+     "bonus": {
+      "energy": 1
+     },
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 3,
+     "row": 6,
+     "deck": [
+      "brace",
+      {
+       "cardId": "brace",
+       "durationDeltaMs": -300
+      },
+      "set-feet",
+      "rampart",
+      {
+       "cardId": "spiked-plate",
+       "upgraded": true
+      },
+      "hold-ground",
+      "set-feet",
+      "avalanche",
+      "echo",
+      {
+       "cardId": "hammer-swing",
+       "upgraded": true
+      },
+      "last-bastion",
+      "counterweight",
+      "overload",
+      "last-bastion",
+      "barbed-retort"
+     ],
+     "bonus": {
+      "energy": 1
+     },
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 3,
+     "row": 7,
+     "deck": [
+      "brace",
+      {
+       "cardId": "brace",
+       "durationDeltaMs": -300
+      },
+      "set-feet",
+      "rampart",
+      {
+       "cardId": "spiked-plate",
+       "upgraded": true
+      },
+      "hold-ground",
+      "set-feet",
+      "avalanche",
+      "echo",
+      {
+       "cardId": "hammer-swing",
+       "upgraded": true
+      },
+      "last-bastion",
+      "counterweight",
+      "overload",
+      "last-bastion",
+      "barbed-retort"
+     ],
+     "bonus": {
+      "energy": 1
+     },
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    }
+   ]
+  },
+  {
+   "characterId": "orrin",
+   "seed": 3006791546,
+   "payload": "cw1.DU9ycmluIEZpeHR1cmULCXRob3JuaGlkZQticmlhci1jcm93bgVwcmltZQdidWx3YXJrCHNldC1mZWV0C2JyaWFyLW1hdWwrCWF2YWxhbmNoZQ5maWVsZC1kcmVzc2luZwhyYW1wYXJ0Kw1zZXQtZmVldCt-NTAwBmh1bmtlcggBAQUeAAgAAQIDBAUEBgEBCB4ACgABAgQFBQQGAwcBAgQeAAsAAQQFBQQGAwIHCAECBx4ACwABCQUFBAYDAgcIAQIIHgALAAEJBQUEBgMCBwgBAwQeAAwAAQkFBwUKBAYDAggBAwYeAAwAAQkFBwUKBAYDAggBAwgeAAwAAQkFBwUKBAYDAggp9wed",
+   "name": "Orrin Fixture",
+   "snapshots": [
+    {
+     "characterId": "orrin",
+     "floor": 1,
+     "row": 5,
+     "deck": [
+      "thornhide",
+      "briar-crown",
+      "prime",
+      "bulwark",
+      "set-feet",
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "set-feet",
+      "avalanche"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 1,
+     "row": 8,
+     "deck": [
+      "thornhide",
+      "briar-crown",
+      "prime",
+      "set-feet",
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "set-feet",
+      "avalanche",
+      "bulwark",
+      "field-dressing"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 2,
+     "row": 4,
+     "deck": [
+      "thornhide",
+      "briar-crown",
+      "set-feet",
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "set-feet",
+      "avalanche",
+      "bulwark",
+      "prime",
+      "field-dressing",
+      {
+       "cardId": "rampart",
+       "upgraded": true
+      }
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 2,
+     "row": 7,
+     "deck": [
+      "thornhide",
+      "briar-crown",
+      {
+       "cardId": "set-feet",
+       "upgraded": true,
+       "durationDeltaMs": 500
+      },
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "set-feet",
+      "avalanche",
+      "bulwark",
+      "prime",
+      "field-dressing",
+      {
+       "cardId": "rampart",
+       "upgraded": true
+      }
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 2,
+     "row": 8,
+     "deck": [
+      "thornhide",
+      "briar-crown",
+      {
+       "cardId": "set-feet",
+       "upgraded": true,
+       "durationDeltaMs": 500
+      },
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "set-feet",
+      "avalanche",
+      "bulwark",
+      "prime",
+      "field-dressing",
+      {
+       "cardId": "rampart",
+       "upgraded": true
+      }
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 3,
+     "row": 4,
+     "deck": [
+      "thornhide",
+      "briar-crown",
+      {
+       "cardId": "set-feet",
+       "upgraded": true,
+       "durationDeltaMs": 500
+      },
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "field-dressing",
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "hunker",
+      "set-feet",
+      "avalanche",
+      "bulwark",
+      "prime",
+      {
+       "cardId": "rampart",
+       "upgraded": true
+      }
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 3,
+     "row": 6,
+     "deck": [
+      "thornhide",
+      "briar-crown",
+      {
+       "cardId": "set-feet",
+       "upgraded": true,
+       "durationDeltaMs": 500
+      },
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "field-dressing",
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "hunker",
+      "set-feet",
+      "avalanche",
+      "bulwark",
+      "prime",
+      {
+       "cardId": "rampart",
+       "upgraded": true
+      }
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    },
+    {
+     "characterId": "orrin",
+     "floor": 3,
+     "row": 8,
+     "deck": [
+      "thornhide",
+      "briar-crown",
+      {
+       "cardId": "set-feet",
+       "upgraded": true,
+       "durationDeltaMs": 500
+      },
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "field-dressing",
+      {
+       "cardId": "briar-maul",
+       "upgraded": true
+      },
+      "hunker",
+      "set-feet",
+      "avalanche",
+      "bulwark",
+      "prime",
+      {
+       "cardId": "rampart",
+       "upgraded": true
+      }
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Orrin Fixture"
+    }
+   ]
+  },
+  {
+   "characterId": "nettle",
+   "seed": 2654435838,
+   "payload": "cw1.Dk5ldHRsZSBGaXh0dXJlCgxtaWFzbWljLXZlaWwFcHJpbWUGZmVzdGVyB2VudmVub20Kc21va2UtdmVpbAZzdHJpa2UKdG94aWMtZGFydAlzbG93LWJyZXcGbGFuY2V0DW1pYXNtaWMtdmVpbCsFAgEHHgAJAAECAwQFBgcIAgIEHgAKCQYBAgMHBAgFBwICBR4ACwkGAQICBQMHCAQHAgIGHgALCQYBAgIFAwcIBAcCAggeAAsDCQYBAgIFBwgEB3x7UEM",
+   "name": "Nettle Fixture",
+   "snapshots": [
+    {
+     "characterId": "nettle",
+     "floor": 1,
+     "row": 7,
+     "deck": [
+      "miasmic-veil",
+      "prime",
+      "fester",
+      "envenom",
+      "smoke-veil",
+      "strike",
+      "toxic-dart",
+      "slow-brew",
+      "lancet"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Nettle Fixture"
+    },
+    {
+     "characterId": "nettle",
+     "floor": 2,
+     "row": 4,
+     "deck": [
+      {
+       "cardId": "miasmic-veil",
+       "upgraded": true
+      },
+      "toxic-dart",
+      "prime",
+      "fester",
+      "envenom",
+      "slow-brew",
+      "smoke-veil",
+      "lancet",
+      "strike",
+      "slow-brew"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Nettle Fixture"
+    },
+    {
+     "characterId": "nettle",
+     "floor": 2,
+     "row": 5,
+     "deck": [
+      {
+       "cardId": "miasmic-veil",
+       "upgraded": true
+      },
+      "toxic-dart",
+      "prime",
+      "fester",
+      "fester",
+      "strike",
+      "envenom",
+      "slow-brew",
+      "lancet",
+      "smoke-veil",
+      "slow-brew"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Nettle Fixture"
+    },
+    {
+     "characterId": "nettle",
+     "floor": 2,
+     "row": 6,
+     "deck": [
+      {
+       "cardId": "miasmic-veil",
+       "upgraded": true
+      },
+      "toxic-dart",
+      "prime",
+      "fester",
+      "fester",
+      "strike",
+      "envenom",
+      "slow-brew",
+      "lancet",
+      "smoke-veil",
+      "slow-brew"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Nettle Fixture"
+    },
+    {
+     "characterId": "nettle",
+     "floor": 2,
+     "row": 8,
+     "deck": [
+      "envenom",
+      {
+       "cardId": "miasmic-veil",
+       "upgraded": true
+      },
+      "toxic-dart",
+      "prime",
+      "fester",
+      "fester",
+      "strike",
+      "slow-brew",
+      "lancet",
+      "smoke-veil",
+      "slow-brew"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Nettle Fixture"
+    }
+   ]
+  },
+  {
+   "characterId": "nettle",
+   "seed": 1013904303,
+   "payload": "cw1.Dk5ldHRsZSBGaXh0dXJlDBFuZWVkbGUtc3ByYXl-LTMwMAxjcmVlcGluZy1yb3QEc2xhbQ9jdW11bGF0aXZlLWRvc2UEZWNobwVndWFyZAdlbnZlbm9tCXRpbmN0dXJlKwxwYXJ0aW5nLXNob3QFZm9jdXMEYmlkZQpzbW9rZS12ZWlsBQIBCB4ACAABAQIDBAUGAgIEHgALBwABAQIDBAUGCAkCAgUeAAwKBwABAQIDBAYIBQkCAgYeAA0LBQoHAAEBAgMEBggJAgIHHgANCwUKBwABAQIDBAYICcr61Kg",
+   "name": "Nettle Fixture",
+   "snapshots": [
+    {
+     "characterId": "nettle",
+     "floor": 1,
+     "row": 8,
+     "deck": [
+      {
+       "cardId": "needle-spray",
+       "durationDeltaMs": -300
+      },
+      "creeping-rot",
+      "creeping-rot",
+      "slam",
+      "cumulative-dose",
+      "echo",
+      "guard",
+      "envenom"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Nettle Fixture"
+    },
+    {
+     "characterId": "nettle",
+     "floor": 2,
+     "row": 4,
+     "deck": [
+      {
+       "cardId": "tincture",
+       "upgraded": true
+      },
+      {
+       "cardId": "needle-spray",
+       "durationDeltaMs": -300
+      },
+      "creeping-rot",
+      "creeping-rot",
+      "slam",
+      "cumulative-dose",
+      "echo",
+      "guard",
+      "envenom",
+      "parting-shot",
+      "focus"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Nettle Fixture"
+    },
+    {
+     "characterId": "nettle",
+     "floor": 2,
+     "row": 5,
+     "deck": [
+      "bide",
+      {
+       "cardId": "tincture",
+       "upgraded": true
+      },
+      {
+       "cardId": "needle-spray",
+       "durationDeltaMs": -300
+      },
+      "creeping-rot",
+      "creeping-rot",
+      "slam",
+      "cumulative-dose",
+      "echo",
+      "envenom",
+      "parting-shot",
+      "guard",
+      "focus"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Nettle Fixture"
+    },
+    {
+     "characterId": "nettle",
+     "floor": 2,
+     "row": 6,
+     "deck": [
+      "smoke-veil",
+      "guard",
+      "bide",
+      {
+       "cardId": "tincture",
+       "upgraded": true
+      },
+      {
+       "cardId": "needle-spray",
+       "durationDeltaMs": -300
+      },
+      "creeping-rot",
+      "creeping-rot",
+      "slam",
+      "cumulative-dose",
+      "echo",
+      "envenom",
+      "parting-shot",
+      "focus"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Nettle Fixture"
+    },
+    {
+     "characterId": "nettle",
+     "floor": 2,
+     "row": 7,
+     "deck": [
+      "smoke-veil",
+      "guard",
+      "bide",
+      {
+       "cardId": "tincture",
+       "upgraded": true
+      },
+      {
+       "cardId": "needle-spray",
+       "durationDeltaMs": -300
+      },
+      "creeping-rot",
+      "creeping-rot",
+      "slam",
+      "cumulative-dose",
+      "echo",
+      "envenom",
+      "parting-shot",
+      "focus"
+     ],
+     "bonus": {},
+     "reloadMs": 3000,
+     "name": "Nettle Fixture"
+    }
+   ]
+  }
+ ]
+}

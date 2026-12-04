@@ -8,7 +8,7 @@
 //   u8 dictionarySize (1..255), then each entry: u8 length (1..64), ASCII instance key
 //       (instanceKey: "strike", "slam+", "prime~-200", "slam+~500")
 //   u8 snapshotCount (1..MAX_LINK_SNAPSHOTS), then each snapshot:
-//       u8 character (0 kessa, 1 orrin, 2 nettle), u8 floor, u8 row,
+//       u8 character (0 kessa, 1 orrin, 2 nettle, 3 vex, 4 brakka, 5 odalys: RIVAL_CHARACTERS), u8 floor, u8 row,
 //       u8 reload in 100ms steps (reloadMs / 100),
 //       u8 bonus mask (bit 0 block, 1 might, 2 thorns, 3 energy), then a varint per set bit, in that order,
 //       u8 deck size, then one u8 dictionary index per card, in play order
