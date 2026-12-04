@@ -7,6 +7,8 @@ import { floorsContent, labContent, longFightsContent, withOpeningPicks } from '
 import { createRivalStore } from '../src/ui/rivalStore';
 import { browserStorage, createRunStore } from '../src/ui/storage';
 import { mountLinks, prepareHarness, rivalsContent } from './rivalLab';
+import { createLearnStore } from '../src/ui/learnStore';
+import { mountTipGallery, prepareLearning } from './learnLab';
 
 /** The bundled content with every enemy replaced (cards, characters and rules unchanged). */
 function withEnemies(map: (e: EnemyDef) => EnemyDef): Content {
@@ -54,20 +56,29 @@ if (root && fight) {
   mountFight(root, fight);
 } else if (root && params.get('links')) {
   mountLinks(root, content);
+} else if (root && params.get('tipgallery')) {
+  mountTipGallery(root, content);
 } else if (root) {
   const store = createRunStore(browserStorage, content, saveKey);
   // Collected rivals and the share name under the harness's own keys (the real game's are untouched).
   const rivals = createRivalStore(browserStorage, content, `${saveKey}.rivals`, `${saveKey}.shareName`);
   const note = prepareHarness(params, content, store, rivals);
+  // Training progress, tips and the played flag under the harness's own keys (learnLab.ts: &tips=reset|off,
+  // &training=reset|done, &newplayer=1, &lesson=1..4[&stage=intro|before|task|main|done][&step=N]).
+  const learnKeys = { training: `${saveKey}.training`, tips: `${saveKey}.tips`, played: `${saveKey}.played`, playedBefore: [saveKey] };
+  const learn = createLearnStore(browserStorage, learnKeys);
+  const openLesson = prepareLearning(params, learn, learnKeys, store);
   // &submitLimit=N: a lower limit for the share panel's prefilled GitHub address, to show the paste case.
   const submitLimit = Number(params.get('submitLimit'));
   const app = createApp(root, {
     content,
     store,
     rivals,
+    learn,
     search: location.search,
     ...(Number.isInteger(submitLimit) && submitLimit > 0 ? { submitUrlLimit: submitLimit } : {}),
   });
   app.start();
   if (note) app.notify(note);
+  openLesson?.(app);
 }

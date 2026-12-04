@@ -118,6 +118,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
       null,
       h('button', { class: 'btn', text: 'Abandon run', attrs: { type: 'button' }, on: { click: () => void app.abandon() } }),
     ),
+    app.tip('map') ?? '',
     runBar(app),
     mapWrap,
     strip,

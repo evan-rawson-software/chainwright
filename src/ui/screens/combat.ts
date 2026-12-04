@@ -1,4 +1,6 @@
 // Combat: run the battle once, then replay it with a requestAnimationFrame clock and stateAt.
+// renderCombat shows the run's fight; renderFight is the screen itself, given a fight through a
+// small interface (FightSource), so Training (DESIGN.md 9.1) can show its own fights on it.
 
 import { battleOf, fightOpponent } from '../../run';
 import {
@@ -13,6 +15,7 @@ import {
   type SideId,
   type SideView,
 } from '../../sim';
+import type { ResolvedTarget } from '../../tutorial';
 import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { cardView, type CardView } from '../cardView';
@@ -45,6 +48,7 @@ type Pick = { side: SideId; slot: number };
 interface Lane {
   root: HTMLElement;
   anchor: FxLaneAnchor;
+  reloadEl: HTMLElement;
   update(v: SideView): void;
   layout(pxPerMs: number): void;
   addFloats(labels: FloatLabel[], v: SideView): void;
@@ -119,6 +123,7 @@ function makeLane(
 
   const lane: Lane = {
     root,
+    reloadEl,
     anchor: {
       root,
       scroller,
@@ -302,15 +307,94 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
 export function renderCombat(root: HTMLElement, app: App, opts: { review: boolean }): () => void {
   const run = app.run!;
   const content = app.content;
-  root.classList.add('screen--combat');
   const character = getCharacter(run.characterId, content);
   // The live fight is the run's current one; a replay may also be an event's fight the run has
   // already moved on from (shownFight).
   const record = shownFight(run)!;
   const enemy = fightOpponent(record, content);
-  const result = battleOf(record, content);
+  const finish = (): void => {
+    if (opts.review) app.showAfterFight();
+    else if (app.act({ type: 'finishFight' })) app.showAfterFight();
+  };
+  return renderFight(root, app, {
+    result: battleOf(record, content),
+    title: `${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}${enemy.rival ? ' (rival)' : ''}`,
+    opponent: { name: enemy.name, role: opponentRole(enemy), kind: enemy.rival ? 'Rival' : 'Enemy' },
+    finishLabel: opts.review ? 'Back' : 'See result',
+    finishShown: opts.review,
+    onFinish: finish,
+    // DESIGN.md 9.2: the fight's tip, or a Rival node's fight's.
+    pre: [app.tip(enemy.rival ? 'rivalFight' : 'fight') ?? null],
+  });
+}
+
+/** A fight to show on the combat screen, from a run or from elsewhere (a Training lesson). */
+export interface FightSource {
+  /** The battle to replay (the player is side a). */
+  result: BattleResult;
+  /** The top bar's title. */
+  title: string;
+  /** The opponent's name; `role` for its status line ("Elite", "Boss", …); `kind` names it to screen readers ("Enemy", "Rival"). */
+  opponent: { name: string; role: string; kind: string };
+  /**
+   * When the shown fight stops, if before the fight's end (DESIGN.md 9.1: a lesson's fight stops
+   * at a set time or at its end, whichever comes first). Absent: the fight's end.
+   */
+  stopMs?: number;
+  /** The button shown once the fight is over. */
+  finishLabel: string;
+  /** Show that button from the start (watching a fight again). */
+  finishShown: boolean;
+  onFinish(): void;
+  /** Shown under the top bar (a tip, the Training bar). Nulls are skipped. */
+  pre?: readonly (Node | null)[];
+  /** Pause at chosen moments (Training's coach steps). */
+  coach?: FightCoach;
+  /** Start playback here instead of at 0 (holds before it are dropped). Used to open a lesson at a step. */
+  startMs?: number;
+}
+
+/**
+ * Moments where playback holds (DESIGN.md 9.1, "coach step"). At holds[i] (ms, ascending) the clock
+ * stops exactly there, the screen shows that instant, and onHold is called; nothing moves until
+ * control.resume(). A hold is separate from the Pause button: a player who paused stays paused
+ * after resume(). Skip drops every hold not yet reached (onSkip).
+ */
+export interface FightCoach {
+  holds: readonly number[];
+  onHold(index: number, control: FightControl): void;
+  /** Skip was used: no more holds will come (and a hold showing now has been released). */
+  onSkip(): void;
+}
+
+export interface FightControl {
+  /** Leave the hold and play on (unless the player has paused). */
+  resume(): void;
+  /** Skip to the end of the shown fight, dropping the remaining holds. */
+  skip(): void;
+  /** The element a coach step points at, or null. */
+  target(t: ResolvedTarget): HTMLElement | null;
+}
+
+/**
+ * The first hold in holds[from..] reached when the clock moves to `to`, or null. Pure, so the
+ * stop-exactly-at-the-moment rule can be tested without a page.
+ */
+export function holdReached(holds: readonly number[], from: number, to: number): number | null {
+  return from < holds.length && holds[from]! <= to ? holds[from]! : null;
+}
+
+/** The combat screen for any fight. Returns its cleanup. */
+export function renderFight(root: HTMLElement, app: { content: Content; header: App['header'] }, src: FightSource): () => void {
+  const content = app.content;
+  root.classList.add('screen--combat');
+  const result = src.result;
+  const opp = src.opponent;
   const events = result.events;
-  const names = { a: 'You', b: enemy.name } as const;
+  /** Where the shown fight ends: its stop time, or the fight's end. */
+  const endAt = Math.min(result.endMs, src.stopMs ?? result.endMs);
+  const stopsEarly = endAt < result.endMs;
+  const names = { a: 'You', b: opp.name } as const;
   const log: LogEntry[] = buildLog(events, {
     names,
     plays: { a: result.schedule.a.plays, b: result.schedule.b.plays },
@@ -324,15 +408,21 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
 
   // ----- playback state -----
   /** The fight's clock (what stateAt shows), always min(ft, endMs). */
-  let t = 0;
+  let t = Math.max(0, Math.min(src.startMs ?? 0, endAt));
   /** The effects clock: the fight's clock, then on through the finale after the end (combatFx.ts). */
-  let ft = 0;
+  let ft = t;
   let speed = 1;
   let paused = false;
   let last: number | null = null;
   let raf = 0;
   let lastEventCount = -1;
   let ended = false;
+  /** Holding at a coach moment (FightCoach); separate from the player's own pause. */
+  let held = false;
+  const holds = src.coach?.holds ?? [];
+  /** The next hold not yet reached. */
+  let nextHold = Math.max(0, holds.findIndex((x) => x >= t));
+  if (holds.length && holds[holds.length - 1]! < t) nextHold = holds.length;
 
   // ----- controls -----
   const clock = h('div', { class: 'clock', attrs: { 'aria-hidden': 'true' } });
@@ -345,12 +435,8 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   const speed1 = h('button', { class: 'btn btn--toggle', text: '1×', attrs: { type: 'button', 'aria-label': 'Normal speed', 'aria-pressed': 'true' }, on: { click: () => setSpeed(1) } });
   const speed2 = h('button', { class: 'btn btn--toggle', text: '2×', attrs: { type: 'button', 'aria-label': 'Double speed', 'aria-pressed': 'false' }, on: { click: () => setSpeed(2) } });
   const skipBtn = h('button', { class: 'btn', text: 'Skip', attrs: { type: 'button', 'aria-label': 'Skip to the end of the fight' }, on: { click: () => skip() } });
-  const finish = (): void => {
-    if (opts.review) app.showAfterFight();
-    else if (app.act({ type: 'finishFight' })) app.showAfterFight();
-  };
-  const resultBtn = h('button', { class: 'btn btn--primary', text: opts.review ? 'Back' : 'See result', attrs: { type: 'button' }, on: { click: finish } });
-  resultBtn.hidden = !opts.review;
+  const resultBtn = h('button', { class: 'btn btn--primary', text: src.finishLabel, attrs: { type: 'button' }, on: { click: () => src.onFinish() } });
+  resultBtn.hidden = !src.finishShown;
   // Effects: full / reduced / off, defaulting from the system's reduced-motion setting (fxSetting.ts).
   const fxNames: Record<FxMode, string> = { full: 'Full', reduced: 'Reduced', off: 'Off' };
   const fxSelect = h(
@@ -376,7 +462,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     renderDetail(stateAt(result, t, content));
   };
 
-  const laneB = makeLane('b', result, `${enemy.name}'s deck`, onPoint, content);
+  const laneB = makeLane('b', result, `${opp.name}'s deck`, onPoint, content);
   const laneA = makeLane('a', result, 'Your deck', onPoint, content);
   const lanes = { a: laneA, b: laneB };
   const passMs = (s: SideId): number => result.schedule[s].passLengthMs;
@@ -388,8 +474,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     if (reload !== content.rules.reloadMs) parts.push(`reload ${formatSeconds(reload)}`);
     return parts.length ? parts.join(' · ') : null;
   };
-  const role = opponentRole(enemy);
-  const statusB = makeStatus('b', enemy.name, (v) => `${role} · pass ${v.position.pass}`, startLine('b'), enemy.rival ? 'Rival' : 'Enemy');
+  const statusB = makeStatus('b', opp.name, (v) => `${opp.role} · pass ${v.position.pass}`, startLine('b'), opp.kind);
   const statusA = makeStatus(
     'a',
     'You',
@@ -408,8 +493,12 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     h('p', { class: 'muted small detail__hint', text: 'Point at, focus or tap any card in either row to read it here.' }),
   );
 
+  const pre = (src.pre ?? []).filter((n): n is Node => n !== null);
+  // Below the top bar, in its own row of the grid (only when there is something to show).
+  root.classList.toggle('has-pre', pre.length > 0);
   root.append(
-    app.header(`${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}${enemy.rival ? ' (rival)' : ''}`, h('div', { class: 'clockwrap' }, clock, otBadge, resultPill), controls),
+    app.header(src.title, h('div', { class: 'clockwrap' }, clock, otBadge, resultPill), controls),
+    ...(pre.length ? [h('div', { class: 'screen__pre' }, ...pre)] : []),
     statusB.root,
     laneB.root,
     logPanel,
@@ -424,6 +513,11 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   // error switches it off for the rest of this fight (the plain screen, as Off shows it), is
   // reported once, and the fight plays on.
   const fxMode0: FxMode = loadFxMode(reduced);
+  // A fight shown only up to its stop time: the effects are planned for that much of it, so every
+  // effect has finished by the stop (none is left frozen half-way), and no finish is planned.
+  const fxResult: BattleResult = stopsEarly
+    ? { ...result, endMs: endAt, endReason: 'safetyStop', winner: 'draw', events: events.filter((e) => e.t <= endAt) }
+    : result;
   fxSelect.value = fxMode0;
   const anchors = { a: { lane: laneA.anchor, ...statusA.anchor }, b: { lane: laneB.anchor, ...statusB.anchor } };
   let stage: FxStage | null = null;
@@ -481,27 +575,27 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     }
   };
   try {
-    stage = createFxStage({ root, anchors, plan: planEffects(result, { content, mode: fxMode0 }), mode: fxMode0, endMs: result.endMs });
+    stage = createFxStage({ root, anchors, plan: planEffects(fxResult, { content, mode: fxMode0 }), mode: fxMode0, endMs: fxResult.endMs });
   } catch (err) {
     fxFail(err);
   }
   const fxMode = (): FxMode => stage?.mode ?? 'off';
-  /** Where the effects clock stops: after the finale (or at the end, with effects off). */
-  const stopAt = (): number => (stage && stage.mode !== 'off' ? stage.plan.finaleEnd : result.endMs);
+  /** Where the effects clock stops: after the finale (or at the end, with effects off; or at a lesson's stop time). */
+  const stopAt = (): number => (stopsEarly ? endAt : stage && stage.mode !== 'off' ? stage.plan.finaleEnd : result.endMs);
   let lastView: ReturnType<typeof stateAt> | null = null;
   const setFx = (mode: FxMode): void => {
     if (!stage) return;
     saveFxMode(mode);
-    fx((s) => s.setMode(mode, planEffects(result, { content, mode })));
+    fx((s) => s.setMode(mode, planEffects(fxResult, { content, mode })));
     // After the fight, a new setting shows the final state rather than replaying the finale.
     if (ended) ft = stopAt();
     render(true);
   };
   /** Advance the effects clock; the plain clock when the effects are off (or fail). */
   const advance = (dt: number): number => {
-    const plain = Math.min(result.endMs, ft + dt * speed);
+    const plain = Math.min(endAt, ft + dt * speed);
     if (!stage || stage.mode === 'off') return plain;
-    return fx((s) => advanceClock(s.plan, result.endMs, ft, dt, speed, s.mode)) ?? plain;
+    return Math.min(stopAt(), fx((s) => advanceClock(s.plan, fxResult.endMs, ft, dt, speed, s.mode)) ?? plain);
   };
 
   // ----- rendering -----
@@ -520,7 +614,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     const sv = v[p.side];
     const pass = sv.position.pass;
     const play = lanes[p.side].playAt(pass, p.slot);
-    const whose = p.side === 'a' ? 'Your card' : `${enemy.name}'s card`;
+    const whose = p.side === 'a' ? 'Your card' : `${opp.name}'s card`;
     const where = `${whose}, position ${p.slot + 1}`;
     if (!play || play.index >= sv.playsTriggered) {
       // A card that reads its place or the passes so far: say what it will read this pass.
@@ -592,6 +686,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     renderDetail(v);
     renderOvertime(v.eventCount);
     if (v.winner && !ended) end(v.winner);
+    else if (stopsEarly && !ended && t >= endAt) endStopped();
     lastView = v;
     fx((s) => s.render(ft, v, ended));
     settle();
@@ -621,7 +716,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     ended = true;
     skipBtn.hidden = true;
     resultBtn.hidden = false;
-    const text = winner === 'a' ? 'You win.' : winner === 'b' ? `${enemy.name} wins.` : 'Draw.';
+    const text = winner === 'a' ? 'You win.' : winner === 'b' ? `${opp.name} wins.` : 'Draw.';
     announce.textContent = `Fight over. ${text}`;
     root.classList.add('is-ended');
     resultPill.textContent = winner === 'a' ? 'Victory' : winner === 'b' ? 'Defeat' : 'Draw';
@@ -629,6 +724,57 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     resultPill.hidden = false;
     const active = document.activeElement;
     if (!active || active === document.body || active === skipBtn || active === pauseBtn) resultBtn.focus();
+  };
+  /** A lesson's fight reaching its stop time before anyone is down. */
+  const endStopped = (): void => {
+    ended = true;
+    skipBtn.hidden = true;
+    resultBtn.hidden = false;
+    announce.textContent = `The fight stops here, at ${formatSeconds(endAt)}.`;
+    root.classList.add('is-ended');
+    resultPill.textContent = 'Stopped';
+    resultPill.dataset.tone = 'draw';
+    resultPill.hidden = false;
+    const active = document.activeElement;
+    if (!active || active === document.body || active === skipBtn || active === pauseBtn) resultBtn.focus();
+  };
+
+  // ----- holds (coach moments) -----
+  const control: FightControl = {
+    resume() {
+      if (!held) return;
+      held = false;
+      nextHold++;
+      root.classList.remove('is-held');
+      fx((s) => s.setPaused(paused));
+    },
+    skip: () => skip(),
+    target: (tg) => targetEl(tg),
+  };
+  /** Stop at holds[nextHold]: the clock is already there and the screen shows that instant. */
+  const startHold = (): void => {
+    held = true;
+    root.classList.add('is-held');
+    fx((s) => s.setPaused(true));
+    src.coach?.onHold(nextHold, control);
+  };
+  const targetEl = (tg: ResolvedTarget): HTMLElement | null => {
+    switch (tg.kind) {
+      case 'card':
+        return lanes[tg.side].anchor.tiles[tg.slot] ?? null;
+      case 'energy':
+        return anchors[tg.side].energy.parentElement;
+      case 'block':
+        return anchors[tg.side].block.parentElement;
+      case 'health':
+        return anchors[tg.side].hbar.parentElement;
+      case 'reload':
+        return lanes[tg.side].reloadEl;
+      case 'controls':
+        return controls;
+      case 'log':
+        return logPanel;
+    }
   };
 
   const frame = (now: number): void => {
@@ -638,10 +784,18 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     last = now;
     // Read layout for the effects first, before this frame writes anything.
     fx((s) => s.measure());
-    if (dt > 0 && !paused && ft < stopAt()) {
-      ft = advance(dt);
-      t = Math.min(ft, result.endMs);
+    if (dt > 0 && !paused && !held && ft < stopAt()) {
+      let next = advance(dt);
+      // A coach moment between this frame and the last: stop exactly on it, not on this frame.
+      const hold = holdReached(holds, nextHold, next);
+      if (hold !== null) next = Math.max(ft, hold);
+      ft = next;
+      t = Math.min(ft, endAt);
       render();
+      if (hold !== null) startHold();
+    } else if (!held && holdReached(holds, nextHold, ft) !== null) {
+      // A moment at the current time (the start of the fight, or two moments at one millisecond).
+      startHold();
     } else if (lastView) {
       // Paused or finished: keep what is on screen lined up (rows can still be scrolled).
       const v = lastView;
@@ -654,7 +808,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     paused = p;
     pauseBtn.textContent = p ? 'Resume' : 'Pause';
     root.classList.toggle('is-paused', p);
-    fx((s) => s.setPaused(p));
+    fx((s) => s.setPaused(p || held));
   };
   const setSpeed = (s: number): void => {
     speed = s;
@@ -663,16 +817,25 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     speed2.setAttribute('aria-pressed', String(s === 2));
   };
   const skip = (): void => {
+    // Skip drops every coach moment not yet shown (DESIGN.md 9.1), and releases one showing now.
+    const hadHolds = nextHold < holds.length;
+    nextHold = holds.length;
+    if (held) {
+      held = false;
+      root.classList.remove('is-held');
+      fx((s) => s.setPaused(paused));
+    }
+    if (hadHolds) src.coach?.onSkip();
     // Straight to the final state: every effect still in flight is retired.
     ft = stopAt();
-    t = result.endMs;
+    t = endAt;
     render();
   };
 
   const ro = new ResizeObserver(() => relayout());
   ro.observe(laneA.root);
   relayout();
-  announce.textContent = `Fight started against ${enemy.name}.`;
+  announce.textContent = `Fight started against ${opp.name}.`;
   raf = requestAnimationFrame(frame);
 
   return () => {

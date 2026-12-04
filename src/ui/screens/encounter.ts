@@ -39,6 +39,7 @@ export function renderEncounter(root: HTMLElement, app: App): void {
 
   root.append(
     app.header(`${floors > 1 ? `Floor ${run.floor} of ${floors} · ` : ''}${nodeTypeName(node.type).replace(/^./, (c) => c.toUpperCase())}`),
+    app.tip('encounter') ?? '',
     runBar(app, { openDeck: false }),
     h(
       'section',

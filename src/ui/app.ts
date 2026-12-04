@@ -4,6 +4,9 @@
 // since it last read or wrote it (sync.ts), and it catches up when storage changes elsewhere.
 // Collected rivals (DESIGN.md 6.1) are kept apart from the run (rivalStore.ts); a run link in the
 // address (runLinkUrl.ts) is shown before anything else, and never touches the saved run.
+// Learning the game (DESIGN.md 9): Training and the How to play page are "learning screens". They
+// never act on the run or write its save; leaving one shows again exactly the screen it was opened
+// from. Tips (tips.ts) and Training progress live under their own keys (learnStore.ts).
 
 import { createRun, defaultRivals, tryApplyAction, type RunAction, type RunState } from '../run';
 import type { CharacterId, Content } from '../sim';
@@ -14,6 +17,12 @@ import { findRunLink, withoutRunLink } from './runLinkUrl';
 import { parseSeedParam, randomSeed, seedHref } from './seed';
 import type { RunStore } from './storage';
 import { MAX_SUBMIT_URL_LENGTH } from './submitUrl';
+import { defaultTutorial, fillText, type TipId, type Tutorial } from '../tutorial';
+import { createLearnStore, type LearnStore } from './learnStore';
+import { browserStorage } from './storage';
+import { tipNote } from './tips';
+import { renderHowToPlay } from './screens/howToPlay';
+import { startTraining } from './screens/training';
 import { beforeWrite, confirmStillApplies, onStorageChange, seenAfterSave, type Seen } from './sync';
 import { renderAfterFight } from './screens/afterFight';
 import { renderArrange } from './screens/arrange';
@@ -51,6 +60,10 @@ export interface AppOptions {
   historyBack?: () => void;
   /** The longest prefilled GitHub address the share panel's Submit button opens (default MAX_SUBMIT_URL_LENGTH; the harness lowers it to show the paste case). */
   submitUrlLimit?: number;
+  /** Training lessons, tips and How to play (default: the bundled content/tutorial.json). */
+  tutorial?: Tutorial;
+  /** Where Training progress, tips and the played flag are kept (default: localStorage, learnStore.ts keys). */
+  learn?: LearnStore;
 }
 
 export interface App {
@@ -99,6 +112,23 @@ export interface App {
   showRunLink(payload: string): void;
   /** Leave the run link screen: the payload leaves the address bar, then the title or character select. */
   leaveRunLink(): void;
+  /** Training lessons, tips and the How to play text (DESIGN.md 9). */
+  readonly tutorial: Tutorial;
+  /** Training progress, tips seen and on or off, and whether a run was ever started here. */
+  readonly learn: LearnStore;
+  /**
+   * This screen's first-time tip (DESIGN.md 9.2), to put under its top bar; null when tips are off
+   * or it has been seen. A tip shown is recorded as seen when the player leaves the screen.
+   */
+  tip(id: TipId): HTMLElement | null;
+  /** The How to play page (DESIGN.md 9.3). */
+  showHowToPlay(): void;
+  /** Training (DESIGN.md 9.1), at the start of a lesson (default: the first). */
+  startTraining(lessonId?: string): void;
+  /** Show a learning screen (Training, How to play): no run action, no How to play button, not a place to return to. */
+  showLearning(render: (el: HTMLElement) => Cleanup | void, title: string): void;
+  /** Leave Training or How to play: back to exactly the screen they were opened from. */
+  leaveLearning(): void;
 }
 
 export function createApp(root: HTMLElement, opts: AppOptions): App {
@@ -132,6 +162,20 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
   let linkEntryOver: string | null = null;
   /** True while the run link screen is shown: catching up with another tab then does not leave it. */
   let onLinkScreen = false;
+  const tutorial = opts.tutorial ?? defaultTutorial;
+  const learn = opts.learn ?? createLearnStore(browserStorage);
+  /** True while a learning screen (Training, How to play) is shown: catching up with another tab does not leave it either. */
+  let onLearning = false;
+  /** Whether the screen being drawn gets the How to play button in its top bar. */
+  let helpInHeader = true;
+  /** Shows again the last screen that was not a learning screen (where leaving one returns), or null. */
+  let returnTo: (() => void) | null = null;
+  /** Tips shown on the current screen: seen once the player leaves it. */
+  const shownTips = new Set<TipId>();
+  const tipsSeen = (): void => {
+    for (const id of shownTips) learn.seeTip(id);
+    shownTips.clear();
+  };
 
   const noticeText = h('p', { class: 'notice__text' });
   const notice = h(
@@ -186,10 +230,19 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     rivals?: boolean;
     /** Re-rendering in place (another tab changed something): keep the scroll position and focus. */
     quiet?: boolean;
+    /** A learning screen (Training, How to play). */
+    learning?: boolean;
+    /** No How to play button in the top bar, and not a place to return to (the run link screen). */
+    noHelp?: boolean;
   }
 
   const show = (render: (el: HTMLElement) => Cleanup | void, title: string, showSeed = true, so: ShowOptions = {}): void => {
     cancelDialogs(so.quiet);
+    // Leaving a screen (not re-drawing it in place) records its tip as seen (DESIGN.md 9.2).
+    if (!so.quiet) tipsSeen();
+    onLearning = !!so.learning;
+    helpInHeader = !so.learning && !so.noHelp;
+    if (helpInHeader) returnTo = () => show(render, title, showSeed, { ...so, quiet: false });
     const focusKey = so.quiet ? focusKeyOf(document.activeElement) : null;
     const focusInMain = so.quiet && main.contains(document.activeElement);
     if (cleanup) cleanup();
@@ -265,19 +318,22 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
         run = loaded.state;
         seen = loaded.text;
         app.notify('This run was continued in another tab, so this tab has caught up with it.');
-        if (!onLinkScreen) app.go();
+        if (onLearning) returnTo = null;
+        else if (!onLinkScreen) app.go();
         return;
       case 'none':
         run = null;
         seen = null;
         app.notify('This run was ended in another tab.');
-        if (!onLinkScreen) app.showSelect();
+        if (onLearning) returnTo = null;
+        else if (!onLinkScreen) app.showSelect();
         return;
       case 'corrupt':
         run = null;
         seen = loaded.text;
         app.notify(`The run was changed in another tab, and this tab cannot read it. (${loaded.error})`);
-        if (!onLinkScreen) app.showSelect();
+        if (onLearning) returnTo = null;
+        else if (!onLinkScreen) app.showSelect();
         return;
       case 'unavailable':
         return;
@@ -307,6 +363,8 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     },
     start() {
       window.addEventListener('storage', onStorage);
+      // Leaving the page leaves its screen: a tip shown there is seen.
+      window.addEventListener('pagehide', tipsSeen);
       window.addEventListener('pageshow', (e) => {
         if (e.persisted) {
           onExternalChange();
@@ -325,7 +383,11 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
         app.showRunLink(p);
       });
       const link = findRunLink(pageHref());
+      // Before the save is read (a corrupt one is removed): a browser that played before Stage 5 counts as having played.
+      learn.migrate();
       const loaded = store.load();
+      // A save of any kind means a run was started here (the Training offer's "never started").
+      if (loaded.kind === 'ok' || loaded.kind === 'corrupt') learn.markPlayed();
       switch (loaded.kind) {
         case 'ok':
           run = loaded.state;
@@ -423,7 +485,7 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
         },
         'Run link',
         false,
-        { rivals: true },
+        { rivals: true, noHelp: true },
       );
     },
     leaveRunLink() {
@@ -441,6 +503,7 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       // Rivals (DESIGN.md 6.1): those collected in this browser from run links, then the bundled pool.
       // The run stores the opponents it was given, so later changes to either never affect it.
       const collected = rivals.load();
+      learn.markPlayed();
       commit(createRun(seed, characterId, { collected: collected.ok ? collected.rivals : [], bundled: defaultRivals }, content));
       app.go();
     },
@@ -482,6 +545,43 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       noticeText.textContent = text;
       notice.hidden = false;
     },
+    tutorial,
+    learn,
+    tip(id) {
+      const state = learn.tips();
+      const entry = tutorial.tips.find((t) => t.id === id);
+      if (!entry || state.off || state.seen.includes(id)) return null;
+      shownTips.add(id);
+      return tipNote(fillText(entry.text, content), {
+        onGotIt: () => {
+          shownTips.delete(id);
+          learn.seeTip(id);
+        },
+        onTurnOff: () => {
+          shownTips.delete(id);
+          learn.setTipsOff(true);
+        },
+        // The button that was focused has gone: start again from the screen's heading.
+        onGone: (hadFocus) => {
+          if (hadFocus) focusHeading();
+        },
+      });
+    },
+    showHowToPlay() {
+      app.showLearning((el) => renderHowToPlay(el, app), 'How to play');
+    },
+    startTraining(lessonId) {
+      startTraining(app, lessonId);
+    },
+    showLearning(render, title) {
+      show(render, title, false, { learning: true });
+    },
+    leaveLearning() {
+      const back = returnTo;
+      if (back) back();
+      else if (run) app.go();
+      else app.showSelect();
+    },
     header(subtitle, middle = null, right = null) {
       return h(
         'header',
@@ -491,6 +591,10 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
           { class: 'topbar__left' },
           h('span', { class: 'brand', text: 'CHAINWRIGHT' }),
           h('h1', { class: 'topbar__title', text: subtitle }),
+          // DESIGN.md 9.3: How to play from the top bar of every screen (not from Training or How to play themselves).
+          helpInHeader
+            ? h('button', { class: 'btn btn--ghost btn--small topbar__help', text: 'How to play', attrs: { type: 'button' }, on: { click: () => app.showHowToPlay() } })
+            : null,
         ),
         middle ? h('div', { class: 'topbar__mid' }, middle) : null,
         right ? h('div', { class: 'topbar__right' }, right) : null,

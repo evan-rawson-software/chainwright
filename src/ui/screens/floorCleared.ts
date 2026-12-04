@@ -19,6 +19,7 @@ export function renderFloorCleared(root: HTMLElement, app: App): void {
 
   root.append(
     app.header(`Floor ${v.floor} of ${v.floors} cleared`),
+    app.tip('floorCleared') ?? '',
     runBar(app, { openDeck: false }),
     h(
       'section',

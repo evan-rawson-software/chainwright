@@ -1,0 +1,346 @@
+{
+  "lessons": [
+    {
+      "id": "deck-plays-itself",
+      "title": "Your deck plays itself",
+      "intro": [
+        "In a fight your deck plays on its own: its cards play in order, left to right, again and again.",
+        "Watch one fight play out. Nothing can hurt you here."
+      ],
+      "deck": ["strike", "jab", "heavy-blow"],
+      "health": 60,
+      "opponent": { "name": "Training dummy", "role": "Training", "health": 100, "deck": ["focus"] },
+      "task": null,
+      "stopMs": 12000,
+      "steps": [
+        {
+          "fight": "main",
+          "trigger": { "on": "start" },
+          "target": { "kind": "card", "side": "a", "card": "strike" },
+          "text": "The fight has started, and your first card, Strike, has already triggered. A card triggers the moment it starts: it pays its energy cost and does what it says at once. A card that has triggered turns grey."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "play", "side": "a", "card": "jab" },
+          "target": { "kind": "card", "side": "a", "card": "strike" },
+          "text": "A card's width in the row is its duration: the wait before your next card starts. Strike's wait is over, so the next card, Jab, has just triggered."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "play", "side": "a", "card": "heavy-blow" },
+          "target": { "kind": "card", "side": "a", "card": "heavy-blow" },
+          "text": "Heavy Blow has triggered. Every tile is as wide as its card's wait: Jab waits {duration:jab} and Heavy Blow waits {duration:heavy-blow}."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "reload", "side": "a" },
+          "target": { "kind": "reload", "side": "a" },
+          "text": "That was your last card. Now your deck reloads for {reload}: this striped segment. None of your cards play during the reload."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "play", "side": "a", "card": "strike", "pass": 2 },
+          "target": { "kind": "card", "side": "a", "card": "strike" },
+          "text": "The reload is over, so your deck starts again from the first card, Strike. It goes round like this until the fight ends."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "end" },
+          "target": { "kind": "controls" },
+          "text": "That is the whole idea. These playback controls pause a fight, speed it up or skip to its end. They change how you watch, never how the fight turns out."
+        }
+      ],
+      "outro": [
+        "Your deck plays itself, in order, and starts again after every reload.",
+        "Next: energy, and what happens when a card cannot pay for itself."
+      ]
+    },
+    {
+      "id": "energy",
+      "title": "Energy",
+      "intro": [
+        "Every card costs energy, paid the moment it starts. A card that cannot pay its cost fizzles.",
+        "Watch for the card that fizzles in this deck."
+      ],
+      "deck": ["shove", "strike", "heavy-blow"],
+      "health": 60,
+      "opponent": { "name": "Training dummy", "role": "Training", "health": 100, "deck": ["focus"] },
+      "task": {
+        "goal": { "kind": "noFizzle" },
+        "text": "Put your cards in an order where no card fizzles on the first pass. The forecast below the row shows your energy over the pass and marks any card that will fizzle.",
+        "hint": "Heavy Blow is your most expensive card: it costs {cost:heavy-blow}. You start the fight with {startingEnergy} energy, and every other card spends some of it.",
+        "answer": {
+          "order": ["heavy-blow", "shove", "strike"],
+          "text": "Put Heavy Blow first, so it pays from the energy you start with."
+        }
+      },
+      "fightBeforeTask": true,
+      "beforeStopMs": 5000,
+      "stopMs": 8000,
+      "steps": [
+        {
+          "fight": "before",
+          "trigger": { "on": "start" },
+          "target": { "kind": "energy", "side": "a" },
+          "text": "This is your energy. You start every fight with {startingEnergy} and gain {energyPerSecond} each second. Shove has already paid its cost of {cost:shove}."
+        },
+        {
+          "fight": "before",
+          "trigger": { "on": "fizzle", "side": "a", "card": "heavy-blow" },
+          "target": { "kind": "card", "side": "a", "card": "heavy-blow" },
+          "text": "Heavy Blow costs {cost:heavy-blow}, but you had less energy than that when it started. So it fizzled: nothing happened, no energy was spent, and its wait still passes."
+        },
+        {
+          "fight": "before",
+          "trigger": { "on": "reload", "side": "a" },
+          "target": { "kind": "energy", "side": "a" },
+          "text": "Your energy keeps filling during the reload, but Heavy Blow has already missed its turn on this pass. Next, you will change the order so that it does not."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "play", "side": "a", "card": "heavy-blow" },
+          "target": { "kind": "card", "side": "a", "card": "heavy-blow" },
+          "text": "This time Heavy Blow had the {cost:heavy-blow} energy it needed when it started, so it paid and hit."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "reload", "side": "a" },
+          "target": { "kind": "energy", "side": "a" },
+          "text": "No card fizzled on this pass. The order decides when each card pays, and your energy keeps filling during the reload, ready for the next pass."
+        }
+      ],
+      "outro": [
+        "A card pays when it starts, and fizzles if it cannot. Put expensive cards where your energy can cover them.",
+        "Next: how the order of your cards makes combos."
+      ]
+    },
+    {
+      "id": "order-makes-combos",
+      "title": "Order makes combos",
+      "intro": [
+        "Some cards do more in the right place. Opening Gambit's Opener needs it to be the first card of a pass. Follow Through's Link needs an Attack right before it.",
+        "In this order, neither triggers."
+      ],
+      "deck": ["focus", "follow-through", "jab", "opening-gambit"],
+      "health": 60,
+      "opponent": { "name": "Training dummy", "role": "Training", "health": 100, "deck": ["focus"] },
+      "task": {
+        "goal": { "kind": "conditionsMet", "cards": ["opening-gambit", "follow-through"] },
+        "text": "Put your cards in an order where Opening Gambit's Opener and Follow Through's Link both trigger on the first pass. The forecast marks each condition as met or not.",
+        "hint": "An Opener only triggers for the first card of a pass. A Link (after Attack) only triggers when the card just before it is an Attack that did not fizzle. Jab is an Attack too.",
+        "answer": {
+          "order": ["opening-gambit", "follow-through", "jab", "focus"],
+          "text": "Put Opening Gambit first and Follow Through right after it."
+        }
+      },
+      "fightBeforeTask": false,
+      "stopMs": 11000,
+      "steps": [
+        {
+          "fight": "main",
+          "trigger": { "on": "condition", "side": "a", "card": "opening-gambit" },
+          "target": { "kind": "card", "side": "a", "card": "opening-gambit" },
+          "text": "Opening Gambit is the first card of the pass, so its Opener line triggered and it dealt its bigger damage."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "condition", "side": "a", "card": "follow-through" },
+          "target": { "kind": "card", "side": "a", "card": "follow-through" },
+          "text": "Follow Through came right after an Attack, so its Link triggered and gave you energy. Every Link that triggers also adds one to your Chain, shown with your statuses."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "reload", "side": "a" },
+          "target": { "kind": "reload", "side": "a" },
+          "text": "At the reload every pass starts fresh: your Chain goes back to zero, and the first card of the next pass is an Opener again."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "condition", "side": "a", "card": "opening-gambit", "pass": 2 },
+          "target": { "kind": "card", "side": "a", "card": "opening-gambit" },
+          "text": "A new pass, so Opening Gambit is first again and its Opener triggers again. The order you set makes the same combos on every pass."
+        }
+      ],
+      "outro": [
+        "Links, Openers and Closers trigger only in the right place, so the order you choose decides which combos happen.",
+        "Next: an opponent that fights back."
+      ]
+    },
+    {
+      "id": "enemy-fights-back",
+      "title": "The enemy fights back",
+      "intro": [
+        "Real opponents have decks of their own. They attack, and some of them block.",
+        "This is a whole fight, start to finish."
+      ],
+      "deck": ["heavy-blow", "guard", "strike", "jab"],
+      "health": 60,
+      "opponent": { "name": "Sparring partner", "role": "Training", "health": 50, "deck": ["guard", "slam", "jab"] },
+      "task": null,
+      "stopMs": 25000,
+      "steps": [
+        {
+          "fight": "main",
+          "trigger": { "on": "start" },
+          "target": { "kind": "card", "side": "b", "card": "guard" },
+          "text": "The top row is your opponent's deck. Both decks started at the same moment, and each plays on its own schedule."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "pulse" },
+          "target": { "kind": "log" },
+          "text": "This list shows what just happened, newest first. Point at, focus or tap any card in either row to read it in the card detail panel."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "blocked", "side": "a" },
+          "target": { "kind": "block", "side": "a" },
+          "text": "That hit landed on your Block first. Block absorbs damage before your health takes any."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "blockDecay", "side": "a" },
+          "target": { "kind": "block", "side": "a" },
+          "text": "Block does not last: you lose {blockDecay} Block every {pulseInterval}, so it is best gained just before a hit."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "reload", "side": "b" },
+          "target": { "kind": "reload", "side": "b" },
+          "text": "Your opponent's deck has reached its reload while yours is still playing. Each deck runs on its own schedule, so the two drift in and out of step."
+        },
+        {
+          "fight": "main",
+          "trigger": { "on": "end" },
+          "target": { "kind": "health", "side": "a" },
+          "text": "In a run you never see an opponent's deck before the fight, so build an order that works against anyone. The health you lose here carries over to your next fight."
+        }
+      ],
+      "outro": [
+        "A run strings fights like this together. You choose a character, draft {openingPicks} one at a time, and put them in order. Then you climb a map of fights, events, shops and rest sites, with a boss at the top of each floor. A run has {floors}.",
+        "Health carries from fight to fight, and one loss ends the run. You can reorder your deck between fights whenever you like."
+      ]
+    }
+  ],
+  "tips": [
+    {
+      "id": "draft",
+      "text": "Your run starts with no deck. Pick {openingPicks}, each from {offerSize} offered; the ones you pass on are gone. Your deck plays in the order shown, and you can change that order between fights."
+    },
+    {
+      "id": "arrange",
+      "text": "Cards play left to right, then the deck reloads and starts again. The forecast shows your first pass: look for cards that fizzle for lack of energy and conditions that will not trigger."
+    },
+    {
+      "id": "map",
+      "text": "Choose where to go next from the nodes you can reach. Elites are harder fights with better rewards, and the boss waits at the top. You can open your deck and reorder it from here at any time."
+    },
+    {
+      "id": "encounter",
+      "text": "You find out who you face only when the fight starts, and from then on the result is fixed. This is your last chance to change your order for this fight."
+    },
+    {
+      "id": "fight",
+      "text": "Your deck is the bottom row, your opponent's the top. The result was fixed when the fight started, so pause, speed up or skip to watch it your way."
+    },
+    {
+      "id": "rivalFight",
+      "text": "This deck was recorded from another player's run at the same depth of their own climb. Its health is set by this floor and row, not by theirs."
+    },
+    {
+      "id": "afterFight",
+      "text": "Health you lost stays lost: it carries over to your next fight. Watch the fight again to see where your order worked and where it did not."
+    },
+    {
+      "id": "reward",
+      "text": "Take one card or skip. A new card goes at the end of your deck, and a bigger deck takes longer to come back round to its best cards."
+    },
+    {
+      "id": "rest",
+      "text": "Choose one: rest to heal {restHealPercent}% of your maximum health, or upgrade a card for the rest of the run."
+    },
+    {
+      "id": "shop",
+      "text": "Spend gold on cards, on removing a card, or on upgrading one. A bought card goes at the end of your deck."
+    },
+    {
+      "id": "event",
+      "text": "Every choice says exactly what it does before you pick it. A choice you cannot take says why."
+    },
+    {
+      "id": "floorCleared",
+      "text": "Your health is restored to full for the next floor. Your deck, its order and your gold come with you."
+    }
+  ],
+  "offer": {
+    "title": "New to Chainwright?",
+    "text": "Training is four short lessons on the real fight and deck screens, about three minutes in all. It never touches a run, and you can leave it at any time."
+  },
+  "howToPlay": [
+    {
+      "id": "fight",
+      "title": "The fight",
+      "paragraphs": [
+        "Each side has a deck of cards in a fixed order. When a fight starts, both sides play their first card. A card triggers the moment it starts: it pays its energy cost and does what it says at once.",
+        "A card's duration is the wait before your next card starts. In a row, a card's width shows its duration.",
+        "After your last card your deck reloads for {reload}, then starts again from the first card. One run through the deck plus its reload is a pass. Each side goes through its own deck on its own schedule, and nothing pauses during a reload.",
+        "Every {pulseInterval} there is a pulse. Each side loses {blockDecay} Block, then takes damage equal to its Poison, ignoring Block, and its Poison drops by {poisonDecay}.",
+        "From {overtimeStart} into a fight, Overtime begins: at every pulse both sides lose health, ignoring Block, starting at one and growing by one each time.",
+        "A side whose health reaches zero is defeated. If both fall at the same moment, the side with more health left wins. A fight that reaches {safetyStop} stops, and the side with more health wins. In a run, a draw counts as a loss."
+      ]
+    },
+    {
+      "id": "energy",
+      "title": "Energy and fizzling",
+      "paragraphs": [
+        "Each side starts a fight with {startingEnergy} energy and gains {energyPerSecond} each second, with no maximum. It keeps filling during reloads.",
+        "A card that cannot pay its cost when it starts fizzles: nothing happens, no energy is spent, and its wait still passes. A fizzled card breaks a Link that follows it and resets your Chain.",
+        "A card that costs All spends every whole point of energy you have, up to its limit if it has one, and needs at least one to avoid fizzling.",
+        "The deck screen's forecast shows your energy over your first pass, marks cards that will fizzle, and marks conditions that will not trigger. It covers your own cards only."
+      ]
+    },
+    {
+      "id": "statuses",
+      "title": "Damage and statuses",
+      "paragraphs": [
+        "An Attack deals its damage as one or more hits. Block absorbs damage before health. Poison, Overtime and losing health ignore Block."
+      ],
+      "terms": [
+        { "term": "Block", "text": "Absorbs damage. You lose {blockDecay} Block at every pulse." },
+        { "term": "Poison", "text": "At every pulse you take damage equal to your Poison, ignoring Block, then it drops by {poisonDecay}." },
+        { "term": "Might", "text": "Added to every hit of your Attacks for the rest of the fight." },
+        { "term": "Thorns", "text": "Each hit that lands on you deals this much damage back to the attacker." },
+        { "term": "Primed", "text": "Your next Attack deals double damage. It does not stack." },
+        { "term": "Chain", "text": "A counter. It goes up by one each time one of your Links triggers, and goes back to zero when a Link fails, when one of your cards fizzles, and at your reload." }
+      ]
+    },
+    {
+      "id": "conditions",
+      "title": "Conditions and Echo",
+      "paragraphs": [
+        "A card may have one conditional line, judged when the card starts. A line that says instead replaces the card's usual effect; otherwise it adds to it.",
+        "Each pass is a fresh start for order: the first card of a pass never satisfies a Link, and an Echo there does nothing. Everything else carries on."
+      ],
+      "terms": [
+        { "term": "Link (after a type)", "text": "The card you played just before this one, on this pass, was of that type and did not fizzle. The only condition that adds to your Chain." },
+        { "term": "Opener", "text": "This is the first card of the pass." },
+        { "term": "Closer", "text": "This is the last card of your deck." },
+        { "term": "If you have Block", "text": "Your Block is above zero." },
+        { "term": "If the enemy is Poisoned", "text": "The enemy's Poison is above zero." },
+        { "term": "If you have N or more energy", "text": "Judged after this card's cost is paid." },
+        { "term": "Echo", "text": "Repeats the effect of the card before it, with its amounts worked out again. If there is no card before it on this pass, or that card fizzled, nothing happens." }
+      ]
+    },
+    {
+      "id": "run",
+      "title": "A run",
+      "paragraphs": [
+        "Choose a character. Each has cards of their own, and every character also drafts from the neutral cards.",
+        "A run starts with no deck: draft {openingPicks}, each chosen from {offerSize} offered, then put them in order. You can reorder your deck between fights at any time.",
+        "Climb the map one row at a time. Fights and elites pay gold and offer a card; rest sites heal {restHealPercent}% of your maximum health or upgrade a card; shops sell cards, card removal and an upgrade; events offer a choice with a trade-off.",
+        "Rival nodes hold a deck another player was running at the same depth of their own run, with an elite's reward. If none is available, an elite stands in. You never see any opponent's deck before the fight.",
+        "Health carries from fight to fight, and one loss ends the run. Beating a floor's boss restores your health to full and takes you to the next floor. A run has {floors}; beating the last boss wins it."
+      ]
+    }
+  ]
+}

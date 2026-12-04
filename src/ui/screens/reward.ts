@@ -36,6 +36,7 @@ export function renderReward(root: HTMLElement, app: App): void {
   const kind = atBoss ? 'The boss drops three rare cards.' : node.type === 'elite' ? 'Elites offer rarer cards.' : node.type === 'rival' ? "A Rival node gives an elite's reward, with rarer cards." : '';
   root.append(
     app.header(`Reward · ${floors > 1 ? `Floor ${run.floor}, ` : ''}${atBoss ? 'the boss' : `row ${node.row}`}`.replace('· the', '· The'), null, h('span', { class: 'muted small hint', text: 'Take one card, or skip.' })),
+    app.tip('reward') ?? '',
     runBar(app),
     h(
       'p',

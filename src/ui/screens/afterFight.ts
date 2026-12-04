@@ -42,6 +42,7 @@ export function renderAfterFight(root: HTMLElement, app: App): void {
 
   root.append(
     app.header(`After the fight · ${o.where}`),
+    app.tip('afterFight') ?? '',
     h(
       'section',
       { class: `panel result result--${o.won ? 'win' : 'loss'}` },
