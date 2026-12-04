@@ -1,7 +1,7 @@
 // Pure: turn forecastPass output into the markers and sentences of the arrange-deck screen.
 // The forecast itself (who fizzles, which conditions hold) comes from the simulation.
 
-import type { CardDef, CombatantExtras, Content, ForecastEffect, PassForecast, ValueRef } from '../sim';
+import type { CardDef, CombatantExtras, Content, DeckEntry, ForecastEffect, ForecastExtras, PassForecast, ValueRef } from '../sim';
 import { playedEntry, resolveCard } from '../sim';
 import { conditionOffLabel, conditionOnLabel, costUnits, energyAmount, formatEnergy, formatSeconds, typeLabel } from './format';
 import { readRefsOfCard } from './valueReads';
@@ -15,9 +15,9 @@ export interface SlotNote {
   /** For Echo: what it will repeat. */
   echo: string | null;
   /**
-   * For a card whose amounts read its place in the deck, the passes so far or your Thorns
-   * (DESIGN.md 3.4: "for each card before this one", "the next card's cost", "for each Reload",
-   * "your Thorns"): what that reads on the first pass and what it adds there, from the forecast's
+   * For a card whose amounts read its place in the deck, the passes so far, your Thorns or your
+   * health (DESIGN.md 3.4: "for each card before this one", "the next card's cost", "for each
+   * Reload", "your Thorns", "the health you are missing"): what that reads on the first pass and what it adds there, from the forecast's
    * own amounts (ForecastCard.effects). `ok` is false when the reading adds nothing where the card
    * stands (a likely mistake; `why` says so). An Echo gets one when the card it repeats reads its
    * place, which an Echo counts from its own position. `marker` is the short form for the card's
@@ -51,6 +51,22 @@ const EFFECT_WORD: Partial<Record<ForecastEffect['op'], string>> = {
   removeBlock: 'Block removed',
 };
 
+/**
+ * "your current health, 40 of 70": the health the forecast was worked out at (ForecastExtras), or
+ * "full health" when none was given.
+ */
+export function forecastHealthWords(extras: ForecastExtras): string {
+  return extras.health !== undefined && extras.maxHealth !== undefined ? `your current health, ${extras.health} of ${extras.maxHealth}` : 'full health';
+}
+
+/** Whether any card of a deck (as it is now, upgrades included) has a Bloodied line or reads the health you are missing. */
+export function readsHealth(deck: readonly DeckEntry[], content?: Content): boolean {
+  return deck.some((e) => {
+    const c = resolveCard(e, content);
+    return c.conditional?.condition.kind === 'bloodied' || readRefsOfCard(c).includes('missingHealth');
+  });
+}
+
 /** "2 Poison", "1.5 energy", "4 damage per hit": an amount the simulation computed, in words. */
 function amountWords(op: ForecastEffect['op'], amount: number, hits = 1): string {
   const n = op === 'energy' || op === 'drainEnergy' ? energyAmount(amount) : String(amount);
@@ -79,7 +95,7 @@ function valueNote(
   deck: readonly CardDef[],
   slot: number,
   refs: readonly ValueRef[],
-  extras: CombatantExtras,
+  extras: ForecastExtras,
   effects: readonly ForecastEffect[],
   echoOf: string | null = null,
 ): { value: SlotNote['value']; why: string | null } {
@@ -132,6 +148,18 @@ function valueNote(
         (e ? ` On the first pass it comes to ${totalWords(e)}.` : ''),
     );
   }
+  if (refs.includes('missingHealth')) {
+    // Not a matter of order: it reads how hurt you are. The forecast reads it at the health it was given.
+    const e = effectOf('missingHealth');
+    const at = forecastHealthWords(extras);
+    if (!e) return on('Reads missing health', 'It grows with the health you are missing as it plays.');
+    const missing = e.source!.read;
+    return on(
+      `${missing} health missing: ${addsWords(e)}`,
+      `It grows with the health you are missing as it plays. The forecast uses ${at}, so it reads ${missing} health missing, which ${addsWords(e)}${inAll(e)}. In a fight it reads what you are missing then.`,
+      plus(e),
+    );
+  }
   if (refs.includes('thorns')) {
     if (!hasThornsSource(deck, extras)) {
       return off('No Thorns', 'Nothing in your deck or your starting bonus gives you Thorns, so your Thorns stays 0 and adds nothing.');
@@ -153,7 +181,7 @@ function valueNote(
 const article = (word: string): string => (/^[AEIOU]/i.test(word) ? `an ${word}` : `a ${word}`);
 
 /** The arrange screen's notes for each card of the first pass. `extras` are the player's (playerExtras). */
-export function forecastNotes(deck: readonly CardDef[], f: PassForecast, content?: Content, extras: CombatantExtras = {}): SlotNote[] {
+export function forecastNotes(deck: readonly CardDef[], f: PassForecast, content?: Content, extras: ForecastExtras = {}): SlotNote[] {
   return deck.map((card, slot) => {
     const fc = f.cards[slot];
     const note: SlotNote = { slot, fizzle: null, condition: null, echo: null, value: null, why: null };
@@ -190,7 +218,7 @@ export function forecastNotes(deck: readonly CardDef[], f: PassForecast, content
     if (cond && fc.conditionMet !== null) {
       const met = fc.conditionMet;
       note.condition = { met, label: met ? conditionOnLabel(cond) : conditionOffLabel(cond) };
-      if (!met) note.why = whyUnmet(deck, slot, f);
+      if (!met) note.why = whyUnmet(deck, slot, f, extras);
     }
     const v = valueNote(deck, slot, readRefsOfCard(card), extras, fc.effects);
     note.value = v.value;
@@ -224,7 +252,7 @@ export function tileAriaLabel(
   return `${slot + 1} of ${count}: ${card.name}, ${card.type}.${status}${marks ? ` ${marks}` : ''}`;
 }
 
-function whyUnmet(deck: readonly CardDef[], slot: number, f: PassForecast): string {
+function whyUnmet(deck: readonly CardDef[], slot: number, f: PassForecast, extras: ForecastExtras): string {
   const card = deck[slot]!;
   const cond = card.conditional!.condition;
   switch (cond.kind) {
@@ -246,7 +274,7 @@ function whyUnmet(deck: readonly CardDef[], slot: number, f: PassForecast): stri
     case 'energyAtLeast':
       return `You will have under ${cond.amount} energy after paying for it.`;
     case 'bloodied':
-      return 'You will be above half your maximum health when it starts.';
+      return `Bloodied needs you at half your maximum health or below when it starts. The forecast uses ${forecastHealthWords(extras)}, so you are not; in a fight it triggers once you are hurt enough.`;
   }
 }
 

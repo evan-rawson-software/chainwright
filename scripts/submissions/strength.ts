@@ -15,11 +15,14 @@
 // deadlier than every generated deck by any measure is what the owner must see.
 //
 // Each range is the same measure for each generated deck there against the rest of the panel.
+// The panel is the reference characters' generated decks at that floor and row (REFERENCE_CHARACTERS
+// in scripts/lib/lethality.ts): the yardstick the generated pool itself is chosen by, so a deck is
+// judged the same way whichever characters the pool has grown to include.
 // Deterministic; no network.
 
 import { generatedRivals, type RivalSnapshot } from '../../src/run';
 import { defaultContent, type Content } from '../../src/sim';
-import { DEEP_PANEL_HEALTH, lethalityOf, PANEL_HEALTH } from '../lib/lethality';
+import { DEEP_PANEL_HEALTH, lethalityOf, PANEL_HEALTH, REFERENCE_CHARACTERS } from '../lib/lethality';
 
 export interface Range {
   min: number;
@@ -70,7 +73,7 @@ export function strengthMeter(generated: readonly RivalSnapshot[] = generatedRiv
     const key = `${floor}|${row}`;
     let got = slots.get(key);
     if (!got) {
-      const panel = generated.filter((g) => g.floor === floor && g.row === row);
+      const panel = generated.filter((g) => g.floor === floor && g.row === row && REFERENCE_CHARACTERS.includes(g.characterId));
       const ok = panel.length >= 2;
       got = {
         panel,

@@ -173,8 +173,14 @@ describe('forecastPass reads the health it is given', () => {
   it('a heal shows its full amount at full health, and a player who would die still sees every card', () => {
     const f = forecastPass(['lick-wounds', 'berserk', 'berserk', 'hack'], { health: 5, maxHealth: 70 });
     expect(f.cards).toHaveLength(4);
-    expect(f.cards[0]!.effects).toEqual([{ op: 'heal', amount: 6, source: null }]);
-    expect(f.cards[3]!.effects[0]!.source).toEqual({ ref: 'missingHealth', read: 67, adds: 13 });
+    // Lick Wounds' Bloodied heal, shown whole although the player is near death.
+    const heal = defaultContent.cardById.get('lick-wounds')!.conditional!.effect[0] as { op: 'heal'; amount: number };
+    expect(f.cards[0]!.effects).toEqual([{ op: 'heal', amount: heal.amount, source: null }]);
+    // Two Berserks' losses take the player below 0 (no one dies in a forecast): Hack reads all of it.
+    const lose = (defaultContent.cardById.get('berserk')!.effect[0] as { op: 'loseHealth'; amount: number }).amount;
+    const read = 70 - (5 + heal.amount - 2 * lose);
+    const per = ((defaultContent.cardById.get('hack')!.effect[0] as { amount: { div: number } }).amount).div;
+    expect(f.cards[3]!.effects[0]!.source).toEqual({ ref: 'missingHealth', read, adds: Math.floor(read / per) });
     expect(forecastPass(['second-wind'], { health: 60, maxHealth: 60 }).cards[0]!.effects).toEqual([{ op: 'heal', amount: 4, source: null }]);
   });
 

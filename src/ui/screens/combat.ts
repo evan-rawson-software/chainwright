@@ -28,7 +28,9 @@ import { h, PARK_EVENT, prefersReducedMotion, setText, UNPARK_EVENT } from '../d
 import { FX_MODES, loadFxMode, saveFxMode } from '../fxSetting';
 import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
 import { clampLabelX, followScroll, layoutRow, playsByPass, pxPerMsWithMinimum } from '../layout';
-import { readRefsOfCard, readWords } from '../valueReads';
+import { missingHealthWords, readRefsOfCard, readWords } from '../valueReads';
+
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 const LOG_LINES = 9;
 /** Largest frame step, so a backgrounded tab does not jump the fight forward in one go. */
@@ -400,6 +402,7 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
     plays: { a: result.schedule.a.plays, b: result.schedule.b.plays },
     content,
     decks: { a: result.input.a.deck, b: result.input.b.deck },
+    maxHealth: { a: result.input.a.maxHealth, b: result.input.b.maxHealth },
   });
   // Each card play's line, for the detail panel: what the card read and did.
   const playLines = new Map<string, LogEntry>();
@@ -617,11 +620,15 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
     const whose = p.side === 'a' ? 'Your card' : `${opp.name}'s card`;
     const where = `${whose}, position ${p.slot + 1}`;
     if (!play || play.index >= sv.playsTriggered) {
-      // A card that reads its place or the passes so far: say what it will read this pass.
+      // A card that reads its place or the passes so far: say what it will read this pass. Bloodied
+      // and the health missing are said as they stand now ("now"): both can change before it plays.
       const entry = result.input[p.side].deck[p.slot]!;
-      const refs = readRefsOfCard(resolveCard(entry, content)).filter((r) => r !== 'thorns');
+      const upcoming = resolveCard(entry, content);
+      const refs = readRefsOfCard(upcoming).filter((r) => r !== 'thorns' && r !== 'missingHealth');
       const reads = readWords(refs, { pass, slot: p.slot, deck: result.input[p.side].deck, thorns: null, content });
-      return `${where}. Upcoming on pass ${pass}${reads.length ? `, with ${reads.join(', ')}` : ''}.`;
+      let now = upcoming.conditional?.condition.kind === 'bloodied' ? (sv.health * 2 <= sv.maxHealth ? ' Bloodied now.' : ' Not Bloodied now.') : '';
+      if (readRefsOfCard(upcoming).includes('missingHealth')) now += ` ${cap(missingHealthWords(Math.max(0, sv.maxHealth - sv.health)))} now.`;
+      return `${where}. Upcoming on pass ${pass}${reads.length ? `, with ${reads.join(', ')}` : ''}.${now}`;
     }
     const at = formatSeconds(play.startMs);
     const card = resolveCard(playedEntry(play), content);

@@ -41,7 +41,7 @@ import { BUNDLED_PER_SLOT, rivalKey, validateRivalPool, type RivalSnapshot } fro
 import { createRng, defaultContent, instanceCardId, shuffled, simulateBattle } from '../src/sim';
 import type { CharacterId } from '../src/sim';
 import { CHARACTERS, playBotRun, runSeed } from './lib/bots';
-import { combatant, lethalityOf } from './lib/lethality';
+import { combatant, lethalityOf, REFERENCE_CHARACTERS } from './lib/lethality';
 
 /** The first seed of the generating runs (runSeed spreads the rest). */
 const GEN_SEED = 6_100_001;
@@ -55,7 +55,7 @@ const PANEL_SIZE = 24;
 /** The share of a character's candidates (nearest the slot's median lethality) eligible for the pool. */
 const TYPICAL_SHARE = 0.4;
 /** The characters whose candidates make each slot's panel and median (see the header). */
-const REFERENCE: readonly CharacterId[] = ['kessa', 'orrin', 'nettle'];
+const REFERENCE = REFERENCE_CHARACTERS;
 
 /**
  * Display names for the bundled rivals: original names that fit the world of foundries, fens,

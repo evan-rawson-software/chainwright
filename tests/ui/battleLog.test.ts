@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { forecastPass, getCard, simulateBattle, type BattleResult, type DeckEntry } from '../../src/sim';
 import { buildLog, floatsFor, visibleLog, type LogEntry } from '../../src/ui/battleLog';
 import { cardView } from '../../src/ui/cardView';
-import { forecastNotes, forecastSummary, tileAriaLabel } from '../../src/ui/forecastView';
+import { forecastNotes, forecastSummary, readsHealth, tileAriaLabel } from '../../src/ui/forecastView';
 import { fight } from '../sim/helpers';
 
 function logOf(r: BattleResult): LogEntry[] {
@@ -89,6 +89,22 @@ describe('buildLog', () => {
       const { log } = withDecks(['jab', 'tempo-cut', 'echo'], ['focus']);
       expect(mine(log, 'Echo')[0]!.text).toMatch(/^Echo \(repeats Tempo Cut; 2 cards before it\): \d+ damage$/);
       expect(mine(log, 'Tempo Cut')[0]!.reads).toEqual(['1 card before it']);
+    });
+    it('the health you are missing, as the card worked its amounts out, and Bloodied by name (DESIGN.md 3.3, 3.4)', () => {
+      // You at 30 of 70: Hack reads 40 missing; Bloodletting's own loss is counted by the Hack after
+      // it; Cleave is Bloodied. With the maximum health given, the log says what was read.
+      const a: DeckEntry[] = ['hack', 'bloodletting', 'hack', 'echo', 'cleave'];
+      const r = simulateBattle({ seed: 1, a: { deck: a, health: 30, maxHealth: 70 }, b: { deck: ['focus'], health: 400, maxHealth: 400 } });
+      const ctx = { names: { a: 'You', b: 'Foe' }, plays: { a: r.schedule.a.plays, b: r.schedule.b.plays }, decks: { a, b: ['focus'] as DeckEntry[] } };
+      const log = buildLog(r.events, { ...ctx, maxHealth: { a: 70, b: 400 } });
+      const lose = (getCard('bloodletting').effect[0] as { amount: number }).amount;
+      expect(mine(log, 'Hack')[0]!.reads).toEqual(['40 health missing']);
+      expect(mine(log, 'Hack')[1]!.reads).toEqual([`${40 + lose} health missing`]);
+      expect(mine(log, 'Hack')[0]!.text).toMatch(/^Hack \(40 health missing\): \d+ damage$/);
+      expect(mine(log, 'Echo')[0]!.text).toMatch(new RegExp(`^Echo \\(repeats Hack; ${40 + lose} health missing\\): \\d+ damage$`));
+      expect(mine(log, 'Cleave')[0]!.text).toMatch(/^Cleave, Bloodied: \d+ damage$/);
+      // Without the maximum health, the reading is left out rather than guessed.
+      expect(mine(buildLog(r.events, ctx), 'Hack')[0]!.reads).toEqual([]);
     });
     it('cards that read nothing, fizzles and other lines carry no readings', () => {
       const { log } = withDecks(['strike', 'avalanche'], ['focus']);
@@ -298,6 +314,24 @@ describe('forecast notes', () => {
     const m = forecastNotes(e.map((id) => getCard(id)), forecastPass(e));
     expect(m[1]).toMatchObject({ echo: 'Echoes Cumulative Dose', value: { label: '1 card before: adds 0 Poison', ok: false } });
     expect(m[1]!.why).toMatch(/^It repeats Cumulative Dose from its own place\. It counts the 1 card ahead of it, which is too few/);
+  });
+  it('Bloodied and missing health at the health the forecast is given, and saying which (DESIGN.md 3.3, 3.4)', () => {
+    const d = ['hack', 'cleave'];
+    const cards = d.map((id) => getCard(id));
+    const full = forecastNotes(cards, forecastPass(d), undefined, {});
+    expect(full[0]!.value).toMatchObject({ label: '0 health missing: adds 0 damage', ok: true });
+    expect(full[0]!.value!.detail).toMatch(/The forecast uses full health, so it reads 0 health missing/);
+    expect(full[1]!.condition).toEqual({ met: false, label: 'Not Bloodied' });
+    expect(full[1]!.why).toMatch(/^Bloodied needs you at half your maximum health or below when it starts\. The forecast uses full health/);
+    const hurt = { health: 30, maxHealth: 70 };
+    const n = forecastNotes(cards, forecastPass(d, hurt), undefined, hurt);
+    expect(n[0]!.value!.label).toBe(`40 health missing: adds ${Math.floor(40 / 5)} damage`);
+    expect(n[0]!.value!.detail).toMatch(/The forecast uses your current health, 30 of 70, so it reads 40 health missing/);
+    expect(n[1]).toMatchObject({ condition: { met: true, label: 'Bloodied' }, why: null });
+    const above = { health: 36, maxHealth: 70 };
+    expect(forecastNotes(cards, forecastPass(d, above), undefined, above)[1]!.why).toMatch(/your current health, 36 of 70, so you are not/);
+    expect(readsHealth(d)).toBe(true);
+    expect(readsHealth(['strike', 'guard'])).toBe(false);
   });
   it('a tile’s accessible label says every flag, and an unflagged reading only when it is the only note', () => {
     const e = ['cumulative-dose', 'echo'];

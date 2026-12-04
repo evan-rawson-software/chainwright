@@ -303,7 +303,8 @@
       "id": "statuses",
       "title": "Damage and statuses",
       "paragraphs": [
-        "An Attack deals its damage as one or more hits. Block absorbs damage before health. Poison, Overtime and losing health ignore Block."
+        "An Attack deals its damage as one or more hits. Block absorbs damage before health. Poison, Overtime and losing health ignore Block.",
+        "Some cards grow with the health you are missing: your maximum health minus your health. They read it as they work out their amounts, so health the card itself has just lost counts, and an Echo reads it afresh."
       ],
       "terms": [
         { "term": "Block", "text": "Absorbs damage. You lose {blockDecay} Block at every pulse." },
@@ -337,6 +338,7 @@
         { "term": "If you have Block", "text": "Your Block is above zero." },
         { "term": "If the enemy is Poisoned", "text": "The enemy's Poison is above zero." },
         { "term": "If you have N or more energy", "text": "Judged after this card's cost is paid." },
+        { "term": "Bloodied", "text": "Your health is at half your maximum health or below. Judged when the card starts, so health lost at that same moment does not count yet." },
         { "term": "Echo", "text": "Repeats the effect of the card before it, with its amounts worked out again. If there is no card before it on this pass, or that card fizzled, nothing happens." }
       ]
     },

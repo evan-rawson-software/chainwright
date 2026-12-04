@@ -65,6 +65,27 @@ describe('whole-run difficulty (sensible bot, real content, three floors)', () =
     for (const c of CHARACTERS) expect(runs.some((r) => r.character === c && r.floor >= 2), c).toBe(true);
   });
 
+  it('Vex, Brakka and Odalys sit inside the band the first three characters span (DESIGN.md 4.9; wide, for 10 runs each)', () => {
+    // The tuned figures (npm run balance:run, 2,000 runs each) are in DESIGN.md 4.9's target: win,
+    // reach floor 2 and reach floor 3 within the first three characters' range widened by 3 points.
+    // Ten seeded runs cannot show that; this catches one of them drifting far from the others.
+    const of = (c: string) => runs.filter((r) => r.character === c);
+    const rate = (c: string, f: (r: RunSummary) => boolean) => of(c).filter(f).length / of(c).length;
+    const old = ['kessa', 'orrin', 'nettle'];
+    for (const c of ['vex', 'brakka', 'odalys']) {
+      expect(of(c)).toHaveLength(RUNS_PER_CHARACTER);
+      for (const [what, f] of [
+        ['reach floor 2', (r: RunSummary) => r.floor >= 2],
+        ['reach floor 3', (r: RunSummary) => r.floor >= 3],
+        ['win', (r: RunSummary) => r.victory],
+      ] as const) {
+        const span = old.map((o) => rate(o, f));
+        expect(rate(c, f), `${c}: ${what}`).toBeGreaterThanOrEqual(Math.min(...span) - 0.3);
+        expect(rate(c, f), `${c}: ${what}`).toBeLessThanOrEqual(Math.max(...span) + 0.3);
+      }
+    }
+  });
+
   it('a Rival node costs about what an elite on its floor costs (same players, floors 1 and 2)', () => {
     const extras = (bonus: StartingBonus, reloadMs: number) => ({
       ...(Object.values(bonus).some((v) => (v ?? 0) > 0) ? { bonus: { ...bonus } } : {}),

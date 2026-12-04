@@ -18,6 +18,7 @@ import {
   type Content,
   type DeckEntry,
   type EnemyDef,
+  type ForecastExtras,
   type ResolvedCard,
 } from '../sim';
 import { RunError } from './errors';
@@ -268,9 +269,13 @@ export function firstPassFizzles(deck: readonly DeckEntry[], a?: CombatantExtras
     .map((c) => c.slot);
 }
 
-/** firstPassFizzles of the run's deck with the player's real extras (starting bonus, reload). */
+/**
+ * firstPassFizzles of the run's deck with the player's real extras (starting bonus, reload) and
+ * current health (a Bloodied line can change the energy a card has), as the deck screen forecasts it.
+ */
 export function deckFizzles(state: RunState, content: Content = defaultContent): number[] {
-  return firstPassFizzles(state.deck, playerExtras(state, content), content);
+  const extras: ForecastExtras = { ...playerExtras(state, content), health: Math.max(1, state.health), maxHealth: state.maxHealth };
+  return firstPassFizzles(state.deck, extras, content);
 }
 
 /** The phases in which the deck may be reordered ("between fights"). */

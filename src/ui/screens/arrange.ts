@@ -4,14 +4,14 @@
 // (DeckSource), so Training (DESIGN.md 9.1) can set its tasks on it.
 
 import { playerExtras } from '../../run';
-import { forecastPass, type CombatantExtras, type Content, type DeckEntry, type PassForecast } from '../../sim';
+import { forecastPass, type Content, type DeckEntry, type ForecastExtras, type PassForecast } from '../../sim';
 import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { cardView, type CardView } from '../cardView';
 import { extrasSummary, type ExtrasSummary } from '../runView';
 import { h, PARK_EVENT, prefersReducedMotion } from '../dom';
 import { energyAmount, formatEnergy } from '../format';
-import { curveDescription, forecastNotes, forecastSummary, tileAriaLabel, type SlotNote } from '../forecastView';
+import { curveDescription, forecastHealthWords, forecastNotes, forecastSummary, readsHealth, tileAriaLabel, type SlotNote } from '../forecastView';
 import { curvePoints, dropIndex, energyY, layoutRow, moveItem, pxPerMsWithMinimum, type RowLayout } from '../layout';
 
 interface Item {
@@ -46,7 +46,8 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
   return renderDeck(root, app, {
     title: 'Your deck',
     deck: run.deck,
-    extras: playerExtras(run, app.content),
+    // The forecast works Bloodied and missing health out at the run's current health (it says so).
+    extras: { ...playerExtras(run, app.content), health: Math.max(1, run.health), maxHealth: run.maxHealth },
     reloadMs: run.reloadMs,
     summaryExtras: extrasSummary(run, app.content),
     action: h('button', {
@@ -77,8 +78,11 @@ export interface DeckSource {
   title: string;
   /** The deck in its current order. */
   deck: readonly DeckEntry[];
-  /** The player's bonus and reload, for the forecast. */
-  extras: CombatantExtras;
+  /**
+   * The player's bonus and reload, for the forecast, and their current health when known (Bloodied
+   * and missing health are worked out at it; without it, at full health).
+   */
+  extras: ForecastExtras;
   reloadMs: number;
   /** The forecast summary's lines about the player's reload and bonus (null: not shown). */
   summaryExtras: ExtrasSummary;
@@ -155,6 +159,9 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
     summary,
     issues,
     h('p', { class: 'muted small forecast__foot', text: "The forecast covers your own cards only. You never see the enemy's deck before a fight." }),
+    readsHealth(src.deck, content)
+      ? h('p', { class: 'muted small forecast__foot', text: `It works out Bloodied and the health you are missing at ${forecastHealthWords(extras)}. In a fight they change as you are hurt or healed.` })
+      : '',
   );
 
   root.append(

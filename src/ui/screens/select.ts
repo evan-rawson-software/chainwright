@@ -1,4 +1,4 @@
-// Character select: the three characters, their identity, and a look at their card pools.
+// Character select: every character, their identity, and a look at their card pools.
 
 import { floorCount } from '../../run';
 import type { CharacterDef, CharacterId } from '../../sim';

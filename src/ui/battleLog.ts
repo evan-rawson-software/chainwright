@@ -38,6 +38,11 @@ export interface LogContext {
    * the next card's cost says what that card cost; without it, that reading is left out.
    */
   decks?: Record<SideId, readonly DeckEntry[]>;
+  /**
+   * Each side's maximum health as it fought (result.input[side].maxHealth). With it, a card whose
+   * amounts read the health you are missing says how much that was; without it, that is left out.
+   */
+  maxHealth?: Record<SideId, number>;
 }
 
 const other = (s: SideId): SideId => (s === 'a' ? 'b' : 'a');
@@ -82,16 +87,21 @@ export interface PlayLine {
 
 /**
  * What a played card's amounts read, from the play itself: its pass, its position, the next card in
- * the deck and the Thorns recorded as it was played. An Echo reads its own position and next card
- * (DESIGN.md 3.4) with the repeated card's effect.
+ * the deck, the Thorns recorded as it was played, and the health missing (DESIGN.md 3.4: as the card
+ * started, plus any health the card itself lost before working out its amounts, which in a card's
+ * text always comes first). An Echo reads its own position and next card (DESIGN.md 3.4) with the
+ * repeated card's effect, and the health missing as the Echo plays.
  */
-function playReads(play: Extract<BattleEvent, { kind: 'play' }>, ctx: LogContext): string[] {
+function playReads(play: Extract<BattleEvent, { kind: 'play' }>, group: readonly BattleEvent[], ctx: LogContext): string[] {
   const content = ctx.content;
   const source = play.echo ? resolveCard(playedEntry(play.echo), content) : resolveCard(playedEntry(play), content);
   const met = play.echo ? play.echo.conditionMet : play.conditionMet;
   const refs = readRefsOfOps(opsFor(source, met)).filter((r) => r !== 'nextCost' || ctx.decks);
   if (refs.length === 0) return [];
-  return readWords(refs, { pass: play.pass, slot: play.slot, deck: ctx.decks?.[play.side] ?? [], thorns: play.after.thorns, content });
+  const max = ctx.maxHealth?.[play.side];
+  const lost = group.reduce((n, e) => n + (e.kind === 'loseHealth' && e.side === play.side ? e.amount : 0), 0);
+  const missingHealth = max === undefined ? null : Math.max(0, max - play.after.health) + lost;
+  return readWords(refs, { pass: play.pass, slot: play.slot, deck: ctx.decks?.[play.side] ?? [], thorns: play.after.thorns, missingHealth, content });
 }
 
 /** One sentence for a card play and everything it caused. */
@@ -110,7 +120,7 @@ export function describePlay(
     return { text: `${card.name} fizzled: needed ${need} energy${had}`, tone: 'fizzle', reads: [], effect: null };
   }
 
-  const reads = playReads(play, ctx);
+  const reads = playReads(play, group, ctx);
   const readText = reads.join(', ');
   let label = readText ? `${card.name} (${readText})` : card.name;
   const tags: string[] = [];
