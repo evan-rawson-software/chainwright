@@ -9,7 +9,7 @@ import type { Content } from '../sim';
 /** A placeholder's filled text, and the rules number it shows (null: not a rules number). */
 export interface Placeholder {
   text: string;
-  /** The number the text shows, for the bare-number check (rulesNumbers). */
+  /** The number the text shows (tests compare it with the rules). */
   value: number;
   /** What it is, for the README and error messages. */
   about: string;
@@ -41,8 +41,8 @@ export function secondsWords(ms: number): string {
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /**
- * Every rules placeholder, filled from `content`. Each one's `value` is the number it shows, so a
- * test can find that number written out by hand where the placeholder belongs.
+ * Every rules placeholder, filled from `content`, with the number each one shows (`value`). Hand-written
+ * numbers are not allowed in tutorial text at all (writtenNumbers).
  */
 export function rulesPlaceholders(content: Content): Record<string, Placeholder> {
   const r = content.rules;
@@ -123,18 +123,38 @@ export function fillText(text: string, content: Content): string {
 }
 
 /**
- * Numbers written out by hand that equal a rules number which has a placeholder: in "Reload for 3
- * seconds", the 3 should be {reload}. Every number in the text outside a placeholder is compared, by
- * value, with every rules placeholder's value, so the check never depends on wording. The price is
- * that small numbers such as one or two are written as words wherever they are not rules numbers.
+ * Number words that state an amount. "one", "first" and "second" are left out: they are ordinary
+ * words ("one loss ends the run", "the first card", "each second"). "zero" is left out too: health
+ * "reaches zero" is a rule, not a tunable.
  */
-export function bareRulesNumbers(text: string, content: Content): string[] {
-  const values = new Map<number, string[]>();
-  for (const [name, p] of Object.entries(rulesPlaceholders(content))) values.set(p.value, [...(values.get(p.value) ?? []), name]);
-  const out: string[] = [];
-  for (const m of text.replace(PLACEHOLDER_RE, ' ').matchAll(/\d+(?:\.\d+)?/g)) {
-    const names = values.get(Number(m[0]));
-    if (names) out.push(`"${m[0]}" is a rules number: write {${names.join('} or {')}}`);
-  }
-  return out;
+export const NUMBER_WORDS: readonly string[] = [
+  'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+  'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
+  'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety', 'hundred', 'thousand',
+  'dozen', 'twice', 'thrice', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth',
+];
+
+const NUMBER_WORD_RE = new RegExp(`\\b(?:${NUMBER_WORDS.join('|')})\\b`, 'gi');
+
+/** A number written out in a text, outside its placeholders: a digit run or a number word. */
+export interface WrittenNumber {
+  /** As written ("3", "0.7", "six", "Three"). */
+  text: string;
+  /** Its position in the text with placeholders kept (so two of the same word can be told apart). */
+  index: number;
+}
+
+/**
+ * Every number written out in a text outside its placeholders: any digit at all, and any number
+ * word (NUMBER_WORDS). Tutorial text states no amount by hand: a rules number is a placeholder,
+ * and anything else ("both", "a few") is worded without one. The content test allows an occurrence
+ * only from a short list, each with its reason. Pure.
+ */
+export function writtenNumbers(text: string): WrittenNumber[] {
+  // Placeholders are blanked to the same length, so indexes match the original text.
+  const plain = text.replace(PLACEHOLDER_RE, (m) => ' '.repeat(m.length));
+  const out: WrittenNumber[] = [];
+  for (const m of plain.matchAll(/\d+(?:\.\d+)?/g)) out.push({ text: m[0], index: m.index! });
+  for (const m of plain.matchAll(NUMBER_WORD_RE)) out.push({ text: m[0], index: m.index! });
+  return out.sort((a, b) => a.index - b.index);
 }

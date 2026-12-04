@@ -3868,3 +3868,10 @@ a {
     animation: none !important;
   }
 }
+
+/* A fight set aside while How to play or Training shows (app.ts): its page-wide effect layers hide too. */
+.fx-vignette.is-away,
+.fx-canvas.is-away,
+.fx-banner.is-away {
+  display: none !important;
+}

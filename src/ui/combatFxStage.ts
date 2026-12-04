@@ -62,6 +62,8 @@ export interface FxStage {
   setMode(mode: FxMode, plan: FxPlan): void;
   setPaused(paused: boolean): void;
   setSpeed(speed: number): void;
+  /** The fight screen is set aside (app.ts parking): hide the layers this stage put on the page body. */
+  setAway(away: boolean): void;
   /** Read layout. Call at the start of a frame, before any DOM writes. */
   measure(): void;
   /** Draw at effects time `ft`, with `v` = stateAt(min(ft, endMs)). */
@@ -1266,6 +1268,9 @@ export function createFxStage(opts: {
     },
     setPaused(p) {
       vignette.classList.toggle('is-paused', p);
+    },
+    setAway(away) {
+      for (const el of [vignette, canvas, banner]) el.classList.toggle('is-away', away);
     },
     setSpeed(s) {
       vignette.style.setProperty('--fx-speed', String(s));

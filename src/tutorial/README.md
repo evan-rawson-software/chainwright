@@ -33,9 +33,12 @@ retuned number never leaves a stale claim: `{reload}`, `{startingEnergy}`, `{ene
 `{pulseInterval}`, `{blockDecay}`, `{poisonDecay}`, `{overtimeStart}`, `{safetyStop}`,
 `{openingPicks}`, `{offerSize}`, `{floors}`, `{restHealPercent}`, `{startingHealth}`,
 `{cost:<card>}`, `{duration:<card>}`. An unknown one throws `TutorialTextError`
-(`placeholderProblems` lists them without throwing). `bareRulesNumbers(text, content)` lists numbers
-written out in a text that equal a rules value a placeholder stands for; the content test requires
-none.
+(`placeholderProblems` lists them without throwing). No number is written by hand:
+`writtenNumbers(text)` lists every digit and every number word (`NUMBER_WORDS`: two, three, …,
+twenty, thirty, hundred, twice, third, …; not "one", "first", "second" or "zero", which are
+ordinary words) outside the placeholders, and the content test fails on any occurrence that is not
+on its short allow-list, each entry with a reason (the list is empty today). Text that needs an
+amount uses a placeholder, or is worded without one ("a few short lessons").
 
 ## Lessons
 

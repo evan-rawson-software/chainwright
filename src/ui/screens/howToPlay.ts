@@ -17,7 +17,7 @@ export function renderHowToPlay(root: HTMLElement, app: App): void {
     'section',
     { class: 'panel help__training', attrs: { 'aria-labelledby': 'help-training' } },
     h('h2', { class: 'section-title', text: 'Training', attrs: { id: 'help-training' } }),
-    h('p', { class: 'muted', text: 'Four short lessons on the real fight and deck screens. They never touch a run.' }),
+    h('p', { class: 'muted', text: `${lessons.length} short lessons on the real fight and deck screens. They never touch a run.` }),
     h(
       'ol',
       { class: 'help__lessons' },

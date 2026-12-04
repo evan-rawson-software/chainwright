@@ -45,9 +45,9 @@
         },
         {
           "fight": "main",
-          "trigger": { "on": "end" },
+          "trigger": { "on": "play", "side": "a", "card": "jab", "pass": 2 },
           "target": { "kind": "controls" },
-          "text": "That is the whole idea. These playback controls pause a fight, speed it up or skip to its end. They change how you watch, never how the fight turns out."
+          "text": "These playback controls pause the fight, change its speed or skip to its end. They change how you watch, never how the fight turns out."
         }
       ],
       "outro": [
@@ -68,7 +68,7 @@
       "task": {
         "goal": { "kind": "noFizzle" },
         "text": "Put your cards in an order where no card fizzles on the first pass. The forecast below the row shows your energy over the pass and marks any card that will fizzle.",
-        "hint": "Heavy Blow is your most expensive card: it costs {cost:heavy-blow}. You start the fight with {startingEnergy} energy, and every other card spends some of it.",
+        "hint": "Heavy Blow is your most expensive card: it costs {cost:heavy-blow}. In this lesson you start the fight with {startingEnergy} energy, and every other card spends some of it.",
         "answer": {
           "order": ["heavy-blow", "shove", "strike"],
           "text": "Put Heavy Blow first, so it pays from the energy you start with."
@@ -82,7 +82,7 @@
           "fight": "before",
           "trigger": { "on": "start" },
           "target": { "kind": "energy", "side": "a" },
-          "text": "This is your energy. You start every fight with {startingEnergy} and gain {energyPerSecond} each second. Shove has already paid its cost of {cost:shove}."
+          "text": "This is your energy. Here you start with {startingEnergy} and gain {energyPerSecond} each second. Shove has already paid its cost of {cost:shove}."
         },
         {
           "fight": "before",
@@ -152,7 +152,7 @@
           "fight": "main",
           "trigger": { "on": "reload", "side": "a" },
           "target": { "kind": "reload", "side": "a" },
-          "text": "At the reload every pass starts fresh: your Chain goes back to zero, and the first card of the next pass is an Opener again."
+          "text": "At the reload every pass starts fresh: your Chain goes back to zero, and the first card of the next pass, Opening Gambit, meets its Opener again."
         },
         {
           "fight": "main",
@@ -207,25 +207,25 @@
           "fight": "main",
           "trigger": { "on": "reload", "side": "b" },
           "target": { "kind": "reload", "side": "b" },
-          "text": "Your opponent's deck has reached its reload while yours is still playing. Each deck runs on its own schedule, so the two drift in and out of step."
+          "text": "Your opponent's deck has reached its reload while yours is still playing. Each deck runs on its own schedule, so they drift in and out of step."
         },
         {
           "fight": "main",
           "trigger": { "on": "end" },
           "target": { "kind": "health", "side": "a" },
-          "text": "In a run you never see an opponent's deck before the fight, so build an order that works against anyone. The health you lose here carries over to your next fight."
+          "text": "In a run you never see an opponent's deck before the fight, so build an order that works against anyone. In a run, the health you lose carries over to your next fight."
         }
       ],
       "outro": [
-        "A run strings fights like this together. You choose a character, draft {openingPicks} one at a time, and put them in order. Then you climb a map of fights, events, shops and rest sites, with a boss at the top of each floor. A run has {floors}.",
-        "Health carries from fight to fight, and one loss ends the run. You can reorder your deck between fights whenever you like."
+        "A run strings fights like this together. You choose a character, draft {openingPicks} one at a time, and put them in order. Then you climb a map of fights, events, shops and rest sites, with a boss at the end of each floor. A run has {floors}.",
+        "Health carries from fight to fight, and a single loss or draw ends the run. You can reorder your deck between fights whenever you like."
       ]
     }
   ],
   "tips": [
     {
       "id": "draft",
-      "text": "Your run starts with no deck. Pick {openingPicks}, each from {offerSize} offered; the ones you pass on are gone. Your deck plays in the order shown, and you can change that order between fights."
+      "text": "Your run starts with no deck. Pick {openingPicks}, each from {offerSize} offered; the cards you pass on are not added. Your deck plays in the order shown, and you can change that order between fights."
     },
     {
       "id": "arrange",
@@ -233,7 +233,7 @@
     },
     {
       "id": "map",
-      "text": "Choose where to go next from the nodes you can reach. Elites are harder fights with better rewards, and the boss waits at the top. You can open your deck and reorder it from here at any time."
+      "text": "Choose where to go next from the nodes you can reach. Elites are harder fights with better rewards, and the boss waits at the end of the floor. You can open your deck and reorder it from here at any time."
     },
     {
       "id": "encounter",
@@ -245,11 +245,11 @@
     },
     {
       "id": "rivalFight",
-      "text": "This deck was recorded from another player's run at the same depth of their own climb. Its health is set by this floor and row, not by theirs."
+      "text": "A rival's deck was recorded from a run that reached this floor, at or near this row: from the game's bundled pool, which may include decks other players contributed, or from run links you added. It keeps that run's starting bonuses and reload; its health is set by this floor and row."
     },
     {
       "id": "afterFight",
-      "text": "Health you lost stays lost: it carries over to your next fight. Watch the fight again to see where your order worked and where it did not."
+      "text": "The health you end a fight with is the health you start the next one with, unless something heals you in between. Watch the fight again to see where your order worked and where it did not."
     },
     {
       "id": "reward",
@@ -257,7 +257,7 @@
     },
     {
       "id": "rest",
-      "text": "Choose one: rest to heal {restHealPercent}% of your maximum health, or upgrade a card for the rest of the run."
+      "text": "Choose one: rest to heal {restHealPercent}% of your maximum health, or upgrade a card that is not yet upgraded, for the rest of the run."
     },
     {
       "id": "shop",
@@ -274,7 +274,7 @@
   ],
   "offer": {
     "title": "New to Chainwright?",
-    "text": "Training is four short lessons on the real fight and deck screens, about three minutes in all. It never touches a run, and you can leave it at any time."
+    "text": "Training is a few short lessons on the real fight and deck screens, a few minutes in all. It never touches a run, and you can leave it at any time."
   },
   "howToPlay": [
     {
@@ -283,17 +283,17 @@
       "paragraphs": [
         "Each side has a deck of cards in a fixed order. When a fight starts, both sides play their first card. A card triggers the moment it starts: it pays its energy cost and does what it says at once.",
         "A card's duration is the wait before your next card starts. In a row, a card's width shows its duration.",
-        "After your last card your deck reloads for {reload}, then starts again from the first card. One run through the deck plus its reload is a pass. Each side goes through its own deck on its own schedule, and nothing pauses during a reload.",
+        "After your last card your deck reloads, then starts again from the first card. A reload takes {reload}, unless an event has shortened yours or a rival brings the reload of the run it was recorded from. One run through the deck plus its reload is a pass. Each side goes through its own deck on its own schedule, and nothing pauses during a reload.",
         "Every {pulseInterval} there is a pulse. Each side loses {blockDecay} Block, then takes damage equal to its Poison, ignoring Block, and its Poison drops by {poisonDecay}.",
         "From {overtimeStart} into a fight, Overtime begins: at every pulse both sides lose health, ignoring Block, starting at one and growing by one each time.",
-        "A side whose health reaches zero is defeated. If both fall at the same moment, the side with more health left wins. A fight that reaches {safetyStop} stops, and the side with more health wins. In a run, a draw counts as a loss."
+        "A side whose health reaches zero is defeated. If both fall at the same moment, the side with more health left wins. A fight that reaches {safetyStop} stops, and the side with more health wins. Equal health is a draw, and in a run a draw counts as a loss."
       ]
     },
     {
       "id": "energy",
       "title": "Energy and fizzling",
       "paragraphs": [
-        "Each side starts a fight with {startingEnergy} energy and gains {energyPerSecond} each second, with no maximum. It keeps filling during reloads.",
+        "A side starts a fight with {startingEnergy} energy, plus any extra energy from a starting bonus, and gains {energyPerSecond} each second, with no maximum. It keeps filling during reloads.",
         "A card that cannot pay its cost when it starts fizzles: nothing happens, no energy is spent, and its wait still passes. A fizzled card breaks a Link that follows it and resets your Chain.",
         "A card that costs All spends every whole point of energy you have, up to its limit if it has one, and needs at least one to avoid fizzling.",
         "The deck screen's forecast shows your energy over your first pass, marks cards that will fizzle, and marks conditions that will not trigger. It covers your own cards only."
@@ -312,6 +312,15 @@
         { "term": "Thorns", "text": "Each hit that lands on you deals this much damage back to the attacker." },
         { "term": "Primed", "text": "Your next Attack deals double damage. It does not stack." },
         { "term": "Chain", "text": "A counter. It goes up by one each time one of your Links triggers, and goes back to zero when a Link fails, when one of your cards fizzles, and at your reload." }
+      ]
+    },
+    {
+      "id": "bonuses",
+      "title": "Starting bonuses and changed cards",
+      "paragraphs": [
+        "Some opponents begin a fight with Block, Might, Thorns or extra energy already in place: elites and bosses use this most. A rival brings the starting bonuses of the run it was recorded from.",
+        "You start a run with no bonuses. Events can give you permanent ones, which add up from fight to fight.",
+        "Events can also shorten your reload or change one card's duration for the rest of the run. An upgraded card is written with a plus after its name. The forecast, the fight and every screen use these changed values."
       ]
     },
     {
@@ -338,8 +347,8 @@
         "Choose a character. Each has cards of their own, and every character also drafts from the neutral cards.",
         "A run starts with no deck: draft {openingPicks}, each chosen from {offerSize} offered, then put them in order. You can reorder your deck between fights at any time.",
         "Climb the map one row at a time. Fights and elites pay gold and offer a card; rest sites heal {restHealPercent}% of your maximum health or upgrade a card; shops sell cards, card removal and an upgrade; events offer a choice with a trade-off.",
-        "Rival nodes hold a deck another player was running at the same depth of their own run, with an elite's reward. If none is available, an elite stands in. You never see any opponent's deck before the fight.",
-        "Health carries from fight to fight, and one loss ends the run. Beating a floor's boss restores your health to full and takes you to the next floor. A run has {floors}; beating the last boss wins it."
+        "A Rival node holds a deck recorded from a run that reached the same floor, at or near the same row: from the game's bundled pool, which may include decks other players contributed, or from run links you added. It keeps that run's starting bonuses and reload, its health is set by the floor and row, and it gives an elite's reward. If no recorded deck is available, an elite stands in. You never see any opponent's deck before the fight.",
+        "Health carries from fight to fight, and a single loss or draw ends the run. Beating the boss of any floor but the last restores your health to full and takes you to the next floor. A run has {floors}; beating the last boss wins it."
       ]
     }
   ]

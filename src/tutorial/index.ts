@@ -11,7 +11,6 @@ export type * from './types';
 export { TIP_IDS } from './types';
 export { LESSON_DECK_SIZE, loadTutorial, tutorialTexts, type TutorialLoad } from './load';
 export {
-  bareRulesNumbers,
   decimal,
   fillText,
   placeholderNames,
@@ -20,6 +19,9 @@ export {
   rulesPlaceholders,
   secondsWords,
   TutorialTextError,
+  NUMBER_WORDS,
+  writtenNumbers,
+  type WrittenNumber,
   type Placeholder,
 } from './text';
 export {

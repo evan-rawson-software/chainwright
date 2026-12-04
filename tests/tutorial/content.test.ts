@@ -9,7 +9,6 @@ import {
   LESSON_DECK_SIZE,
   TIP_IDS,
   allOrders,
-  bareRulesNumbers,
   defaultTutorial,
   fillText,
   judgeOrder,
@@ -19,6 +18,7 @@ import {
   planLessonFight,
   satisfyingOrders,
   tutorialTexts,
+  writtenNumbers,
   type Lesson,
   type LessonFight,
 } from '../../src/tutorial';
@@ -48,9 +48,20 @@ describe('content/tutorial.json', () => {
     }
   });
 
-  it('writes no rules number by hand where a placeholder exists for it', () => {
-    const found = tutorialTexts(defaultTutorial).flatMap(({ path, text }) => bareRulesNumbers(text, content).map((e) => `${path}: ${e}`));
+  /**
+   * The only numbers written by hand in tutorial text: each exact occurrence (text path and word),
+   * with why it may stay. Everything else is a placeholder or is worded without a number.
+   */
+  const WRITTEN_NUMBER_ALLOWED: readonly { path: string; text: string; reason: string }[] = [];
+
+  it('writes no number by hand: no digit, and no number word unless allowed by name with a reason', () => {
+    const found = tutorialTexts(defaultTutorial).flatMap(({ path, text }) =>
+      writtenNumbers(text)
+        .filter((n) => !WRITTEN_NUMBER_ALLOWED.some((a) => a.path === path && a.text.toLowerCase() === n.text.toLowerCase()))
+        .map((n) => `${path}: "${n.text}"`),
+    );
     expect(found).toEqual([]);
+    for (const a of WRITTEN_NUMBER_ALLOWED) expect(a.reason.length, a.path).toBeGreaterThan(10);
   });
 
   it('follows the rules when they are retuned', () => {
@@ -197,13 +208,27 @@ describe('loadTutorial refuses bad data', () => {
     expect(placeholderProblems('a { stray', content)).toEqual(['a brace that is not part of a placeholder']);
   });
 
-  it('a rules number written by hand (caught by the bare-number check)', () => {
-    expect(bareRulesNumbers('Your deck reloads for 3 seconds.', content)).toEqual(['"3" is a rules number: write {reload} or {offerSize} or {floors}']);
-    expect(bareRulesNumbers('You start with 2 energy.', content).length).toBe(1);
-    expect(bareRulesNumbers('Heal 30% of your health.', content).length).toBe(1);
-    expect(bareRulesNumbers('Overtime starts at 40 seconds.', content).length).toBe(1);
-    expect(bareRulesNumbers('You reload for {reload}, starting with {startingEnergy}.', content)).toEqual([]);
-    expect(bareRulesNumbers('Deal 14 damage.', content)).toEqual([]);
+  it('a number written by hand, as digits or as a word (caught by writtenNumbers)', () => {
+    const words = (t: string): string[] => writtenNumbers(t).map((n) => n.text);
+    // The review's three mutations.
+    expect(words('Pick six cards, each from {offerSize} offered.')).toEqual(['six']);
+    expect(words('Now your deck reloads for three seconds.')).toEqual(['three']);
+    expect(words('Shove costs {cost:shove} and lasts 0.7 seconds.')).toEqual(['0.7']);
+    // Any digit, rules number or not; number words in any case.
+    expect(words('Your deck reloads for 3 seconds.')).toEqual(['3']);
+    expect(words('Deal 14 damage, Twenty times, twice.')).toEqual(['14', 'Twenty', 'twice']);
+    expect(words('Heal 30% of your health.')).toEqual(['30']);
+    // Placeholders, and the ordinary words one, first, second and zero, are not numbers written by hand.
+    expect(words('You reload for {reload}, starting with {startingEnergy}; {cost:heavy-blow}.')).toEqual([]);
+    expect(words('One loss ends the run. The first card, every second, health reaches zero.')).toEqual([]);
+    // A number word inside a longer word is not one.
+    expect(words('Often, a network of tents.')).toEqual([]);
+    // The content itself, mutated, fails the check.
+    const t = base();
+    (lesson0(t).steps as { text: string }[])[3]!.text = 'Now your deck reloads for three seconds.';
+    const r = loadTutorial(t, content);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(tutorialTexts(r.value).flatMap(({ text }) => writtenNumbers(text).map((n) => n.text))).toEqual(['three']);
   });
 
   it('a card that is unknown, upgraded or not neutral, and a deck of the wrong size', () => {

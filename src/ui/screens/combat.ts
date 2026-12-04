@@ -24,7 +24,7 @@ import { bonusWords, shownFight } from '../runView';
 import { buildLog, floatsFor, visibleLog, type FloatLabel, type LogEntry } from '../battleLog';
 import { advanceClock, planEffects, type FxMode } from '../combatFx';
 import { createFxStage, type ChipKind, type FxLaneAnchor, type FxSideAnchor, type FxStage } from '../combatFxStage';
-import { h, prefersReducedMotion, setText } from '../dom';
+import { h, PARK_EVENT, prefersReducedMotion, setText, UNPARK_EVENT } from '../dom';
 import { FX_MODES, loadFxMode, saveFxMode } from '../fxSetting';
 import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
 import { clampLabelX, followScroll, layoutRow, playsByPass, pxPerMsWithMinimum } from '../layout';
@@ -838,7 +838,37 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
   announce.textContent = `Fight started against ${opp.name}.`;
   raf = requestAnimationFrame(frame);
 
+  // Set aside while a learning screen shows (app.ts): no frame runs and the clock stands still, so
+  // the fight comes back at the same instant, speed and pause state; the effects hold with it.
+  let parkedAway = false;
+  const onPark = (): void => {
+    if (parkedAway) return;
+    parkedAway = true;
+    cancelAnimationFrame(raf);
+    ro.disconnect();
+    fx((s) => {
+      s.setPaused(true);
+      s.setAway(true);
+    });
+  };
+  const onUnpark = (): void => {
+    if (!parkedAway) return;
+    parkedAway = false;
+    last = null; // the time away is not fight time
+    fx((s) => {
+      s.setAway(false);
+      s.setPaused(paused || held);
+    });
+    ro.observe(laneA.root);
+    relayout();
+    raf = requestAnimationFrame(frame);
+  };
+  root.addEventListener(PARK_EVENT, onPark);
+  root.addEventListener(UNPARK_EVENT, onUnpark);
+
   return () => {
+    root.removeEventListener(PARK_EVENT, onPark);
+    root.removeEventListener(UNPARK_EVENT, onUnpark);
     cancelAnimationFrame(raf);
     ro.disconnect();
     fx((s) => s.destroy());

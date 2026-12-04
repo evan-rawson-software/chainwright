@@ -4,6 +4,7 @@
 // and an end with a button for the next lesson. Training never acts on the run or writes its save;
 // "Leave Training" goes back to exactly where the player came from (app.leaveLearning).
 
+import type { RunState } from '../../run';
 import type { DeckEntry, PassForecast } from '../../sim';
 import { fillText, judgeTask, lessonFights, planLessonFight, type Lesson, type LessonFight, type ResolvedTarget, type TaskJudgement } from '../../tutorial';
 import type { App } from '../app';
@@ -189,9 +190,10 @@ export function taskStatus(lesson: Lesson, j: TaskJudgement, deck: readonly Deck
 
 /**
  * The task on the arrange screen. `help`: 0 nothing offered yet, 1 the hint offered, 2 the answer
- * offered (kept when the screen is drawn again, e.g. after "Use this order").
+ * offered; 'applied': drawn again after "Put the cards in this order", so the task is met and no
+ * help is offered (the answer comes back at once if the order is changed so the task is not met).
  */
-function showTask(app: App, i: number, startOrder: string[], help: 0 | 1 | 2): void {
+function showTask(app: App, i: number, startOrder: string[], help: 0 | 1 | 2 | 'applied'): void {
   const lesson = app.tutorial.lessons[i]!;
   const task = lesson.task!;
   const content = app.content;
@@ -207,45 +209,61 @@ function showTask(app: App, i: number, startOrder: string[], help: 0 | 1 | 2): v
     });
     const status = h('p', { class: 'taskpanel__status', attrs: { role: 'status' } });
     const helpBox = h('div', { class: 'taskpanel__help' });
-    let offered = help;
-    let hintShown = help >= 1;
+    let applied = help === 'applied';
+    let offered: 0 | 1 | 2 = help === 'applied' ? 2 : help;
+    let hintShown = false;
     let answerShown = false;
     let best = -1;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const renderHelp = (): void => {
+      // Drawn again while focus may be on one of its buttons: keep focus on the same one.
+      const active = document.activeElement;
+      const key = active instanceof HTMLElement && helpBox.contains(active) ? active.dataset.focus : undefined;
       helpBox.replaceChildren(
-        ...(hintShown ? [h('p', { class: 'taskpanel__hint' }, h('strong', { text: 'Hint: ' }), fill(task.hint))] : []),
-        ...(offered >= 1 && !hintShown
-          ? [h('button', { class: 'btn btn--small', text: 'Show a hint', attrs: { type: 'button' }, on: { click: () => reveal('hint') } })]
-          : []),
-        ...(answerShown
-          ? [
-              h('p', { class: 'taskpanel__hint' }, h('strong', { text: 'Answer: ' }), fill(task.answer.text), ` The order: ${task.answer.order.map((id) => cardView(id, content).name).join(', ')}.`),
-              h('button', {
-                class: 'btn btn--small',
-                text: 'Put the cards in this order',
-                attrs: { type: 'button', 'data-focus': 'use-answer' },
-                on: { click: () => showTask(app, i, [...task.answer.order], 2) },
-              }),
-            ]
-          : []),
-        ...(offered >= 2 && !answerShown
-          ? [h('button', { class: 'btn btn--small', text: 'Show the answer', attrs: { type: 'button' }, on: { click: () => reveal('answer') } })]
-          : []),
+        ...(applied
+          ? []
+          : [
+              ...(hintShown
+                ? [h('p', { class: 'taskpanel__hint', attrs: { tabindex: '-1', 'data-focus': 'hint-text' } }, h('strong', { text: 'Hint: ' }), fill(task.hint))]
+                : []),
+              ...(offered >= 1 && !hintShown
+                ? [h('button', { class: 'btn btn--small', text: 'Show a hint', attrs: { type: 'button', 'data-focus': 'show-hint' }, on: { click: () => reveal('hint') } })]
+                : []),
+              ...(answerShown
+                ? [
+                    h(
+                      'p',
+                      { class: 'taskpanel__hint', attrs: { tabindex: '-1', 'data-focus': 'answer-text' } },
+                      h('strong', { text: 'Answer: ' }),
+                      fill(task.answer.text),
+                      ` The order: ${task.answer.order.map((id) => cardView(id, content).name).join(', ')}.`,
+                    ),
+                    h('button', {
+                      class: 'btn btn--small',
+                      text: 'Put the cards in this order',
+                      attrs: { type: 'button', 'data-focus': 'use-answer' },
+                      on: { click: () => showTask(app, i, [...task.answer.order], 'applied') },
+                    }),
+                  ]
+                : []),
+              ...(offered >= 2 && !answerShown
+                ? [h('button', { class: 'btn btn--small', text: 'Show the answer', attrs: { type: 'button', 'data-focus': 'show-answer' }, on: { click: () => reveal('answer') } })]
+                : []),
+            ]),
       );
+      if (key) helpBox.querySelector<HTMLElement>(`[data-focus="${key}"]`)?.focus();
     };
     const reveal = (what: 'hint' | 'answer'): void => {
       if (what === 'hint') hintShown = true;
       else answerShown = true;
       renderHelp();
-      // The button pressed has gone: put focus on what it showed.
-      helpBox.querySelector<HTMLElement>(what === 'answer' ? '[data-focus="use-answer"]' : 'button')?.focus();
-      if (what === 'hint' && document.activeElement === document.body) status.focus();
+      // The button pressed has gone: focus goes to the text it showed, which is read out.
+      helpBox.querySelector<HTMLElement>(`[data-focus="${what}-text"]`)?.focus();
     };
     /** Offer the next piece of help after a while without progress. */
     const arm = (): void => {
       if (timer) clearTimeout(timer);
-      timer = offered >= 2 ? null : setTimeout(() => {
+      timer = offered >= 2 || applied ? null : setTimeout(() => {
         offered = (offered + 1) as 1 | 2;
         renderHelp();
         arm();
@@ -257,6 +275,11 @@ function showTask(app: App, i: number, startOrder: string[], help: 0 | 1 | 2): v
       status.textContent = taskStatus(lesson, j, deck, app);
       status.classList.toggle('is-met', j.met);
       startBtn.disabled = !j.met;
+      // The answer's order changed so the task is no longer met: the answer is on offer again.
+      if (applied && !j.met) {
+        applied = false;
+        renderHelp();
+      }
       if (j.done > best) {
         best = j.done;
         arm();
@@ -283,12 +306,25 @@ function showTask(app: App, i: number, startOrder: string[], help: 0 | 1 | 2): v
       onChange,
       pre: [trainingBar(app, i), taskPanel],
     });
+    // After "Put the cards in this order" the task is met: the next step is the fight.
+    if (help === 'applied') queueMicrotask(() => startBtn.focus());
     return () => {
       if (timer) clearTimeout(timer);
       cleanup();
     };
   }, `Training: ${fill(lesson.title)}`);
 }
+
+/**
+ * Where the end of Training leads (its main button). With a saved run that is not over it is "Back to
+ * my run": character select would replace that run on one click, without the title's "Start a new
+ * run?" question. Only with no run, or one that is over, is it character select. Pure.
+ */
+export function trainingExit(run: Pick<RunState, 'phase'> | null): 'backToRun' | 'chooseCharacter' {
+  return run && run.phase !== 'over' ? 'backToRun' : 'chooseCharacter';
+}
+
+const EXIT_LABEL = { backToRun: 'Back to my run', chooseCharacter: 'Choose a character' } as const;
 
 function showDone(app: App, i: number): void {
   const lessons = app.tutorial.lessons;
@@ -298,6 +334,18 @@ function showDone(app: App, i: number): void {
   const nextLesson = lessons[i + 1];
   app.showLearning((el) => {
     el.classList.add('screen--training');
+    // The last lesson's main button, decided again on every click: a run may have been started (or
+    // ended) in another tab since the screen was drawn. Its label follows such a change too.
+    const exitBtn = h('button', {
+      class: 'btn btn--primary btn--big',
+      text: EXIT_LABEL[trainingExit(app.run)],
+      attrs: { type: 'button' },
+      on: { click: () => (trainingExit(app.run) === 'backToRun' ? app.leaveLearning() : app.showSelect()) },
+    });
+    const relabel = (): void => {
+      exitBtn.textContent = EXIT_LABEL[trainingExit(app.run)];
+    };
+    window.addEventListener('storage', relabel);
     el.append(
       app.header(lessonTitle(app, i)),
       trainingBar(app, i),
@@ -317,11 +365,11 @@ function showDone(app: App, i: number): void {
                 attrs: { type: 'button' },
                 on: { click: () => showIntro(app, i + 1) },
               })
-            : h('button', { class: 'btn btn--primary btn--big', text: 'Choose a character', attrs: { type: 'button' }, on: { click: () => app.showSelect() } }),
+            : exitBtn,
           h('button', { class: 'btn btn--big', text: 'Play this lesson again', attrs: { type: 'button' }, on: { click: () => showIntro(app, i) } }),
-          nextLesson ? null : h('button', { class: 'btn btn--big', text: 'Leave Training', attrs: { type: 'button' }, on: { click: () => app.leaveLearning() } }),
         ),
       ),
     );
+    return () => window.removeEventListener('storage', relabel);
   }, `Training: ${fill(lesson.title)}`);
 }

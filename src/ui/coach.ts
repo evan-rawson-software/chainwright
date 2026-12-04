@@ -185,9 +185,11 @@ export function showCoach(o: CoachOptions): CoachPanel {
     close();
     o.onSkip();
   });
+  // Enter continues (DESIGN.md 9.1): on the panel itself here; on its buttons, as any button does.
+  // Escape is not a key of the panel (it would read as "close", which the design does not offer).
   el.addEventListener('keydown', (e) => {
     if (e.target !== el) return;
-    if (e.key === 'Enter' || e.key === 'Escape') {
+    if (e.key === 'Enter') {
       e.preventDefault();
       close();
       o.onContinue();

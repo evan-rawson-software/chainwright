@@ -16,6 +16,7 @@ import {
   TRAINING_KEY,
 } from '../../src/ui/learnStore';
 import { holdReached } from '../../src/ui/screens/combat';
+import { trainingExit } from '../../src/ui/screens/training';
 import { RUN_STORAGE_KEY, type KeyValueStore } from '../../src/ui/storage';
 
 class MemoryStore implements KeyValueStore {
@@ -229,5 +230,17 @@ describe('holdReached: a fight stops exactly at a coach step', () => {
     expect(holdReached(holds, 1, 9000)).toBe(1000);
     expect(holdReached(holds, 3, 9000)).toBe(null);
     expect(holdReached([], 0, 9000)).toBe(null);
+  });
+});
+
+describe('trainingExit: the end of Training never puts a saved run one click from being replaced', () => {
+  it('goes back to a saved run that is not over, in every phase', () => {
+    for (const phase of ['draft', 'map', 'encounter', 'fight', 'reward', 'rest', 'shop', 'event', 'floorCleared'] as const) {
+      expect(trainingExit({ phase }), phase).toBe('backToRun');
+    }
+  });
+  it('offers character select only with no run, or one that is over', () => {
+    expect(trainingExit(null)).toBe('chooseCharacter');
+    expect(trainingExit({ phase: 'over' })).toBe('chooseCharacter');
   });
 });

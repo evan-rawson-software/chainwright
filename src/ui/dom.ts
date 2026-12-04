@@ -51,3 +51,11 @@ export function setText(el: Element, text: string): void {
 export function prefersReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
+
+/**
+ * Events on a screen's root element (app.ts): PARK_EVENT when the screen is set aside, intact,
+ * while a learning screen (Training, How to play) is shown; UNPARK_EVENT when it is shown again. A
+ * screen with a clock or frames stops them on park and starts them again on unpark.
+ */
+export const PARK_EVENT = 'chainwright:park';
+export const UNPARK_EVENT = 'chainwright:unpark';
