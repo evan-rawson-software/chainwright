@@ -1,4 +1,6 @@
 {
   "about": "Rival decks contributed by players through GitHub issues (DESIGN.md 6.1, docs/SUBMISSIONS.md), oldest first. Each entry is the issue number and one recorded deck, validated like content/rivals.json. Written by the 'Collect rival submissions' workflow and merged only by the project owner; `npm run rivals:generate` never touches it. To remove a deck, delete its entry.",
-  "rivals": []
+  "rivals": [
+    {"issue":10,"rival":{"characterId":"orrin","floor":1,"row":6,"deck":["shoulder-check","long-siege","spiked-plate","barbed-retort","shove","shoulder-check"],"bonus":{},"reloadMs":3000,"name":"A rival"}}
+  ]
 }
