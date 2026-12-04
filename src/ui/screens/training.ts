@@ -324,7 +324,14 @@ export function trainingExit(run: Pick<RunState, 'phase'> | null): 'backToRun' |
   return run && run.phase !== 'over' ? 'backToRun' : 'chooseCharacter';
 }
 
-const EXIT_LABEL = { backToRun: 'Back to my run', chooseCharacter: 'Choose a character' } as const;
+/**
+ * The words on that button: where it really leads. Going back (backToRun) shows the screen Training
+ * was opened from, which is a run screen only some of the time (app.leavingTo). Pure.
+ */
+export function trainingExitLabel(exit: 'backToRun' | 'chooseCharacter', leavingTo: 'run' | 'select' | 'other'): string {
+  if (exit === 'chooseCharacter' || leavingTo === 'select') return 'Choose a character';
+  return leavingTo === 'run' ? 'Back to my run' : 'Back';
+}
 
 function showDone(app: App, i: number): void {
   const lessons = app.tutorial.lessons;
@@ -338,12 +345,12 @@ function showDone(app: App, i: number): void {
     // ended) in another tab since the screen was drawn. Its label follows such a change too.
     const exitBtn = h('button', {
       class: 'btn btn--primary btn--big',
-      text: EXIT_LABEL[trainingExit(app.run)],
+      text: trainingExitLabel(trainingExit(app.run), app.leavingTo()),
       attrs: { type: 'button' },
       on: { click: () => (trainingExit(app.run) === 'backToRun' ? app.leaveLearning() : app.showSelect()) },
     });
     const relabel = (): void => {
-      exitBtn.textContent = EXIT_LABEL[trainingExit(app.run)];
+      exitBtn.textContent = trainingExitLabel(trainingExit(app.run), app.leavingTo());
     };
     window.addEventListener('storage', relabel);
     el.append(

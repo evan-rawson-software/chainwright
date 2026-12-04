@@ -146,7 +146,7 @@
           "fight": "main",
           "trigger": { "on": "condition", "side": "a", "card": "follow-through" },
           "target": { "kind": "card", "side": "a", "card": "follow-through" },
-          "text": "Follow Through came right after an Attack, so its Link triggered and gave you energy. Every Link that triggers also adds one to your Chain, shown with your statuses."
+          "text": "Follow Through came right after an Attack, so its Link triggered and gave you energy. Every Link that triggers also raises your Chain, shown with your statuses."
         },
         {
           "fight": "main",
@@ -218,7 +218,7 @@
       ],
       "outro": [
         "A run strings fights like this together. You choose a character, draft {openingPicks} one at a time, and put them in order. Then you climb a map of fights, events, shops and rest sites, with a boss at the end of each floor. A run has {floors}.",
-        "Health carries from fight to fight, and a single loss or draw ends the run. You can reorder your deck between fights whenever you like."
+        "Health carries from fight to fight, and a loss or a draw ends the run. You can reorder your deck between fights whenever you like."
       ]
     }
   ],
@@ -253,7 +253,7 @@
     },
     {
       "id": "reward",
-      "text": "Take one card or skip. A new card goes at the end of your deck, and a bigger deck takes longer to come back round to its best cards."
+      "text": "Take a card or skip. A new card goes at the end of your deck, and a bigger deck takes longer to come back round to its best cards."
     },
     {
       "id": "rest",
@@ -348,7 +348,7 @@
         "A run starts with no deck: draft {openingPicks}, each chosen from {offerSize} offered, then put them in order. You can reorder your deck between fights at any time.",
         "Climb the map one row at a time. Fights and elites pay gold and offer a card; rest sites heal {restHealPercent}% of your maximum health or upgrade a card; shops sell cards, card removal and an upgrade; events offer a choice with a trade-off.",
         "A Rival node holds a deck recorded from a run that reached the same floor, at or near the same row: from the game's bundled pool, which may include decks other players contributed, or from run links you added. It keeps that run's starting bonuses and reload, its health is set by the floor and row, and it gives an elite's reward. If no recorded deck is available, an elite stands in. You never see any opponent's deck before the fight.",
-        "Health carries from fight to fight, and a single loss or draw ends the run. Beating the boss of any floor but the last restores your health to full and takes you to the next floor. A run has {floors}; beating the last boss wins it."
+        "Health carries from fight to fight, and a loss or a draw ends the run. Beating the boss of any floor but the last restores your health to full and takes you to the next floor. A run has {floors}; beating the last boss wins it."
       ]
     }
   ]

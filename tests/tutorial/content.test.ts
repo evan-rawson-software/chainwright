@@ -52,7 +52,11 @@ describe('content/tutorial.json', () => {
    * The only numbers written by hand in tutorial text: each exact occurrence (text path and word),
    * with why it may stay. Everything else is a placeholder or is worded without a number.
    */
-  const WRITTEN_NUMBER_ALLOWED: readonly { path: string; text: string; reason: string }[] = [];
+  const WRITTEN_NUMBER_ALLOWED: readonly { path: string; text: string; reason: string }[] = [
+    { path: 'howToPlay[0].paragraphs[4]', text: 'one', reason: 'Overtime grows by one each pulse: a fixed rule (DESIGN.md 2.4), not a rules-file number' },
+    { path: 'howToPlay[2].terms[4].text', text: 'double', reason: 'Primed doubles an Attack: a fixed rule (DESIGN.md 2.6), not a rules-file number' },
+    { path: 'howToPlay[2].terms[5].text', text: 'one', reason: 'a triggered Link adds one Chain: a fixed rule (DESIGN.md 3.2), not a rules-file number' },
+  ];
 
   it('writes no number by hand: no digit, and no number word unless allowed by name with a reason', () => {
     const found = tutorialTexts(defaultTutorial).flatMap(({ path, text }) =>
@@ -223,12 +227,23 @@ describe('loadTutorial refuses bad data', () => {
     expect(words('One loss ends the run. The first card, every second, health reaches zero.')).toEqual([]);
     // A number word inside a longer word is not one.
     expect(words('Often, a network of tents.')).toEqual([]);
+    // The second review's cases: more words, plurals, Roman numerals, any Unicode digit, and "one"
+    // as an amount of a game thing.
+    expect(words('Heal half your health. A single floor. Pick a pair, or a couple.')).toEqual(['half', 'single', 'pair', 'couple']);
+    expect(words('Hundreds of cards, in thirds, twofold.')).toEqual(['Hundreds', 'thirds', 'twofold']);
+    expect(words('A run has III floors.')).toEqual(['III']);
+    expect(words('Pick ３ cards. Lose ² Block. Reload for ½ a minute.')).toEqual(['３', '²', '½']);
+    expect(words('Every pulse, Poison drops by one.')).toEqual(['one']);
+    expect(words('You gain one each second.')).toEqual(['one']);
+    expect(words('You gain one energy each second, and lose one Block.')).toEqual(['one', 'one']);
+    // Everyday "one", and a capital I, stay allowed.
+    expect(words('Draft them one at a time. One loss ends the run. I see one of them, one card.')).toEqual([]);
     // The content itself, mutated, fails the check.
     const t = base();
     (lesson0(t).steps as { text: string }[])[3]!.text = 'Now your deck reloads for three seconds.';
     const r = loadTutorial(t, content);
     expect(r.ok).toBe(true);
-    if (r.ok) expect(tutorialTexts(r.value).flatMap(({ text }) => writtenNumbers(text).map((n) => n.text))).toEqual(['three']);
+    if (r.ok) expect(tutorialTexts(r.value).filter(({ path }) => path === 'lessons[0].steps[3].text').flatMap(({ text }) => writtenNumbers(text).map((n) => n.text))).toEqual(['three']);
   });
 
   it('a card that is unknown, upgraded or not neutral, and a deck of the wrong size', () => {

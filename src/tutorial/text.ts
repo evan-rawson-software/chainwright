@@ -124,37 +124,53 @@ export function fillText(text: string, content: Content): string {
 
 /**
  * Number words that state an amount. "one", "first" and "second" are left out: they are ordinary
- * words ("one loss ends the run", "the first card", "each second"). "zero" is left out too: health
- * "reaches zero" is a rule, not a tunable.
+ * words ("one at a time", "the first card", "each second"); "one" counts only as a quantity of a
+ * game thing (ONE_QUANTITY_RE). "zero" is left out too: health "reaches zero" is a rule, not a
+ * tunable. Each word also matches with "s" ("hundreds", "thirds") and "fold" ("twofold").
  */
 export const NUMBER_WORDS: readonly string[] = [
   'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
   'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
   'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety', 'hundred', 'thousand',
-  'dozen', 'twice', 'thrice', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth',
+  'dozen', 'score', 'twice', 'thrice', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth',
+  'half', 'halves', 'single', 'pair', 'couple', 'double', 'triple',
 ];
 
-const NUMBER_WORD_RE = new RegExp(`\\b(?:${NUMBER_WORDS.join('|')})\\b`, 'gi');
+const NUMBER_WORD_RE = new RegExp(`\\b(?:${NUMBER_WORDS.join('|')})(?:s|fold)?\\b`, 'gi');
+/** Any Unicode number: ASCII and fullwidth digits, superscripts, fractions, Roman numeral signs. */
+const DIGITS_RE = /\p{N}+(?:[.,]\p{N}+)*/gu;
+/** Roman numerals written in capitals ("III", "IV"); a lone "I" is not one. */
+const ROMAN_RE = /\b[IVXLCDM]{2,}\b/g;
+/** Game things a "one" can be a quantity of. */
+const GAME_TERMS = 'energy|block|poison|might|thorns|chain|health|damage|hits?|points?';
+/** Verbs that take an amount ("gain one", "drops by one"). */
+const AMOUNT_VERBS = 'by|gains?|gaining|lose|loses|losing|deals?|takes?|heals?|costs?|adds?|drops?|spends?';
+/** "one" as a quantity: after an amount verb, or right before a game term ("one energy"). */
+const ONE_QUANTITY_RE = new RegExp(`\\b(?:${AMOUNT_VERBS})\\s+(one)\\b|\\b(one)\\s+(?:more\\s+)?(?:${GAME_TERMS})\\b`, 'gid');
 
 /** A number written out in a text, outside its placeholders: a digit run or a number word. */
 export interface WrittenNumber {
-  /** As written ("3", "0.7", "six", "Three"). */
+  /** As written ("3", "0.7", "six", "Three", "III", "one"). */
   text: string;
   /** Its position in the text with placeholders kept (so two of the same word can be told apart). */
   index: number;
 }
 
 /**
- * Every number written out in a text outside its placeholders: any digit at all, and any number
- * word (NUMBER_WORDS). Tutorial text states no amount by hand: a rules number is a placeholder,
- * and anything else ("both", "a few") is worded without one. The content test allows an occurrence
- * only from a short list, each with its reason. Pure.
+ * Every number written out in a text outside its placeholders: any Unicode digit, Roman numerals,
+ * number words (NUMBER_WORDS, with plurals), and "one" used as a quantity of a game thing ("gain
+ * one each second", "drops by one", "one energy"). Tutorial text states no amount by hand: a rules
+ * number is a placeholder, and anything else ("both", "a few") is worded without one. The content
+ * test allows an occurrence only from a short list, each with its reason. Pure.
  */
 export function writtenNumbers(text: string): WrittenNumber[] {
   // Placeholders are blanked to the same length, so indexes match the original text.
   const plain = text.replace(PLACEHOLDER_RE, (m) => ' '.repeat(m.length));
   const out: WrittenNumber[] = [];
-  for (const m of plain.matchAll(/\d+(?:\.\d+)?/g)) out.push({ text: m[0], index: m.index! });
-  for (const m of plain.matchAll(NUMBER_WORD_RE)) out.push({ text: m[0], index: m.index! });
+  for (const re of [DIGITS_RE, NUMBER_WORD_RE, ROMAN_RE]) for (const m of plain.matchAll(re)) out.push({ text: m[0], index: m.index! });
+  for (const m of plain.matchAll(ONE_QUANTITY_RE)) {
+    const g = m[1] !== undefined ? 1 : 2;
+    out.push({ text: m[g]!, index: m.indices![g]![0] });
+  }
   return out.sort((a, b) => a.index - b.index);
 }

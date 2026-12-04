@@ -131,6 +131,11 @@ export interface App {
   showLearning(render: (el: HTMLElement) => Cleanup | void, title: string): void;
   /** Leave Training or How to play: back to exactly the screen they were opened from. */
   leaveLearning(): void;
+  /**
+   * What leaveLearning shows now: a screen of the run ('run'), character select ('select'), or
+   * another screen (the title, collected rivals, a run link).
+   */
+  leavingTo(): 'run' | 'select' | 'other';
 }
 
 export function createApp(root: HTMLElement, opts: AppOptions): App {
@@ -255,6 +260,8 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     learning?: boolean;
     /** No How to play button in the top bar, and not a place to return to (the run link screen). */
     noHelp?: boolean;
+    /** Character select (where leaving a learning screen may lead: leavingTo). */
+    select?: boolean;
   }
 
   /** Drop the parked screen (it will not be shown again): its cleanup runs now. */
@@ -462,6 +469,9 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       else app.showSelect();
     },
     act(action) {
+      // A learning screen never acts, and a screen set aside behind one (a drag ending, a timer)
+      // must not change the run while it is hidden.
+      if (onLearning) return false;
       if (!run || !mayWrite()) return false;
       const r = tryApplyAction(run, action, content);
       if (!r.ok) {
@@ -518,7 +528,7 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       show((el) => renderTitle(el, app), 'Chainwright', true, { rivals: true });
     },
     showSelect() {
-      show((el) => renderSelect(el, app), 'Choose a character', false, { rivals: true });
+      show((el) => renderSelect(el, app), 'Choose a character', false, { rivals: true, select: true });
     },
     rivals,
     pageHref,
@@ -549,7 +559,7 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       app.showTitle();
     },
     newRun(characterId) {
-      if (!mayWrite()) return;
+      if (onLearning || !mayWrite()) return;
       const seed = urlSeed ?? randomSeed();
       urlSeed = null;
       // Rivals (DESIGN.md 6.1): those collected in this browser from run links, then the bundled pool.
@@ -628,6 +638,11 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     showLearning(render, title) {
       show(render, title, false, { learning: true });
     },
+    leavingTo() {
+      const p = parked;
+      if (p && p.run === run) return p.so.select ? 'select' : p.so.rivals || p.so.noHelp ? 'other' : 'run';
+      return run ? 'run' : 'select';
+    },
     leaveLearning() {
       const p = parked;
       if (!p || p.run !== run) {
@@ -644,6 +659,11 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       cleanup = p.cleanup;
       main.replaceWith(p.main);
       main = p.main;
+      // Tips turned off meanwhile (How to play): the screen's tip goes too, as "Turn off tips" would.
+      if (learn.tips().off) {
+        for (const tip of main.querySelectorAll('.tip')) tip.remove();
+        shownTips.clear();
+      }
       onLearning = false;
       helpInHeader = !p.so.noHelp;
       current = { title: p.title, showSeed: p.showSeed, so: p.so };

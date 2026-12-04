@@ -9,7 +9,7 @@ import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { cardView, type CardView } from '../cardView';
 import { extrasSummary, type ExtrasSummary } from '../runView';
-import { h, prefersReducedMotion } from '../dom';
+import { h, PARK_EVENT, prefersReducedMotion } from '../dom';
 import { energyAmount, formatEnergy } from '../format';
 import { curveDescription, forecastNotes, forecastSummary, tileAriaLabel, type SlotNote } from '../forecastView';
 import { curvePoints, dropIndex, energyY, layoutRow, moveItem, pxPerMsWithMinimum, type RowLayout } from '../layout';
@@ -106,6 +106,8 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
     return { key, card, tile: tile(card, { tall: true }) };
   });
   let selected: number | null = null;
+  /** Ends the drag in progress without moving the card (null: no drag). */
+  let cancelDrag: (() => void) | null = null;
   let forecast: PassForecast;
   let notes: SlotNote[] = [];
   let layout: RowLayout = { cards: [], reload: { left: 0, width: 0 }, width: 0 };
@@ -470,8 +472,9 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
       else if (ev.clientX < box.left + 24) scroller.scrollLeft -= 10;
     };
 
-    const finish = (ev: PointerEvent, commit: boolean): void => {
-      if (ev.pointerId !== pointerId) return;
+    const finish = (ev: PointerEvent | null, commit: boolean): void => {
+      if (ev && ev.pointerId !== pointerId) return;
+      cancelDrag = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
@@ -486,6 +489,7 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
     };
     const onUp = (ev: PointerEvent): void => finish(ev, true);
     const onCancel = (ev: PointerEvent): void => finish(ev, false);
+    cancelDrag = () => finish(null, false);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
@@ -496,5 +500,12 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
   recompute();
   const ro = new ResizeObserver(() => relayout());
   ro.observe(scroller);
-  return () => ro.disconnect();
+  // Set aside while a learning screen shows (app.ts): a drag in progress is dropped where it started.
+  const onPark = (): void => cancelDrag?.();
+  root.addEventListener(PARK_EVENT, onPark);
+  return () => {
+    cancelDrag?.();
+    root.removeEventListener(PARK_EVENT, onPark);
+    ro.disconnect();
+  };
 }

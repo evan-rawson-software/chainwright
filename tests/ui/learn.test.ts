@@ -16,7 +16,7 @@ import {
   TRAINING_KEY,
 } from '../../src/ui/learnStore';
 import { holdReached } from '../../src/ui/screens/combat';
-import { trainingExit } from '../../src/ui/screens/training';
+import { trainingExit, trainingExitLabel } from '../../src/ui/screens/training';
 import { RUN_STORAGE_KEY, type KeyValueStore } from '../../src/ui/storage';
 
 class MemoryStore implements KeyValueStore {
@@ -242,5 +242,14 @@ describe('trainingExit: the end of Training never puts a saved run one click fro
   it('offers character select only with no run, or one that is over', () => {
     expect(trainingExit(null)).toBe('chooseCharacter');
     expect(trainingExit({ phase: 'over' })).toBe('chooseCharacter');
+  });
+});
+
+describe('trainingExitLabel: the button says where it goes', () => {
+  it('names a run screen, character select, or plain Back', () => {
+    expect(trainingExitLabel('backToRun', 'run')).toBe('Back to my run');
+    expect(trainingExitLabel('backToRun', 'select')).toBe('Choose a character');
+    expect(trainingExitLabel('backToRun', 'other')).toBe('Back');
+    for (const to of ['run', 'select', 'other'] as const) expect(trainingExitLabel('chooseCharacter', to)).toBe('Choose a character');
   });
 });
