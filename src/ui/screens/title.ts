@@ -60,6 +60,13 @@ export function renderTitle(root: HTMLElement, app: App): void {
             attrs: { type: 'button' },
             on: { click: () => void newRun() },
           }),
+          // DESIGN.md 9.3: How to play (with Training) from the title screen.
+          h('button', {
+            class: 'btn btn--big btn--ghost',
+            text: 'How to play',
+            attrs: { type: 'button' },
+            on: { click: () => app.showHowToPlay() },
+          }),
         ),
       ),
       rivalsPanel(app, 'panel title__rivals'),

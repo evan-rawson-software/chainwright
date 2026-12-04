@@ -221,6 +221,7 @@ export function renderShop(root: HTMLElement, app: App): void {
       null,
       h('button', { class: 'btn', text: 'Leave the shop', attrs: { type: 'button' }, on: { click: leave } }),
     ),
+    app.tip('shop') ?? '',
     barWrap,
     h('p', { class: 'lede', attrs: { 'data-autofocus': '', tabindex: '-1' } }, 'A trader has set out a stall by the road.'),
     body,

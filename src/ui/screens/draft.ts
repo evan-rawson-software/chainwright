@@ -63,6 +63,7 @@ export function renderDraft(root: HTMLElement, app: App): void {
       count,
       h('span', { class: 'muted small hint', text: 'Take one card. The other two are gone.' }),
     ),
+    app.tip('draft') ?? '',
     offerWrap,
     h(
       'section',

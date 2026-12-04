@@ -1,13 +1,15 @@
-// Arrange deck: reorder by dragging or with move buttons, with the first-pass forecast. Every move
-// is saved to the run with reorderDeck; Back returns to the screen for the run's phase.
+// Arrange deck: reorder by dragging or with move buttons, with the first-pass forecast. In a run
+// (renderArrange) every move is saved to the run with reorderDeck, and Back returns to the screen for
+// the run's phase. renderDeck is the screen itself, given a deck through a small interface
+// (DeckSource), so Training (DESIGN.md 9.1) can set its tasks on it.
 
 import { playerExtras } from '../../run';
-import { forecastPass, type DeckEntry, type PassForecast } from '../../sim';
+import { forecastPass, type CombatantExtras, type Content, type DeckEntry, type PassForecast } from '../../sim';
 import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { cardView, type CardView } from '../cardView';
-import { extrasSummary } from '../runView';
-import { h, prefersReducedMotion } from '../dom';
+import { extrasSummary, type ExtrasSummary } from '../runView';
+import { h, PARK_EVENT, prefersReducedMotion } from '../dom';
 import { energyAmount, formatEnergy } from '../format';
 import { curveDescription, forecastNotes, forecastSummary, tileAriaLabel, type SlotNote } from '../forecastView';
 import { curvePoints, dropIndex, energyY, layoutRow, moveItem, pxPerMsWithMinimum, type RowLayout } from '../layout';
@@ -31,22 +33,7 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 }
 
 export function renderArrange(root: HTMLElement, app: App): () => void {
-  const content = app.content;
-  root.classList.add('screen--arrange');
-  const extras = playerExtras(app.run!, content);
-  const reloadMs = app.run!.reloadMs;
-
-  let items: Item[] = app.run!.deck.map((entry, key) => {
-    const card = cardView(entry, content);
-    return { key, card, tile: tile(card, { tall: true }) };
-  });
-  let selected: number | null = null;
-  let forecast: PassForecast;
-  let notes: SlotNote[] = [];
-  let layout: RowLayout = { cards: [], reload: { left: 0, width: 0 }, width: 0 };
-  let pxPerMs = 0.1;
-
-  // ----- structure -----------------------------------------------------------------------------
+  const run = app.run!;
   const backLabels: Partial<Record<string, string>> = {
     encounter: 'Back to the fight',
     map: 'Back to the map',
@@ -56,24 +43,81 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
     reward: 'Back to the reward',
     floorCleared: 'Back',
   };
-  const backLabel = backLabels[app.run!.phase] ?? 'Back';
-  const runExtras = extrasSummary(app.run!, content);
-  const back = h('button', {
-    class: 'btn btn--primary',
-    text: backLabel,
-    attrs: { type: 'button' },
-    on: { click: () => app.go() },
+  return renderDeck(root, app, {
+    title: 'Your deck',
+    deck: run.deck,
+    extras: playerExtras(run, app.content),
+    reloadMs: run.reloadMs,
+    summaryExtras: extrasSummary(run, app.content),
+    action: h('button', {
+      class: 'btn btn--primary',
+      text: backLabels[run.phase] ?? 'Back',
+      attrs: { type: 'button' },
+      on: { click: () => app.go() },
+    }),
+    lede: 'Cards play left to right, then the deck reloads and starts again. Drag a card to move it, or select it and use the move buttons. With a card focused, Alt + arrow keys move it too, and Alt + Home or End moves it to either end. The new order is saved as you go and used in your next fight.',
+    /**
+     * Save the order shown to the run. False (and the run's own order shown again) if it refused; when
+     * the run was reloaded from another tab instead, the app already shows its screen.
+     */
+    save: (deck) => {
+      const before = app.run;
+      if (app.act({ type: 'reorderDeck', deck })) return true;
+      if (app.run === before) app.showDeck();
+      return false;
+    },
+    // DESIGN.md 9.2: the deck screen's tip.
+    pre: [app.tip('arrange') ?? null],
   });
-  /**
-   * Save the order shown to the run. False (and the run's own order shown again) if it refused; when
-   * the run was reloaded from another tab instead, the app already shows its screen.
-   */
-  const commitOrder = (): boolean => {
-    const before = app.run;
-    if (app.act({ type: 'reorderDeck', deck: items.map((i): DeckEntry => i.card.entry) })) return true;
-    if (app.run === before) app.showDeck();
-    return false;
-  };
+}
+
+/** A deck to arrange, from a run or from elsewhere (a Training task). */
+export interface DeckSource {
+  /** The top bar's title. */
+  title: string;
+  /** The deck in its current order. */
+  deck: readonly DeckEntry[];
+  /** The player's bonus and reload, for the forecast. */
+  extras: CombatantExtras;
+  reloadMs: number;
+  /** The forecast summary's lines about the player's reload and bonus (null: not shown). */
+  summaryExtras: ExtrasSummary;
+  /** The top bar's button (Back to the map, or Training's Start the fight). */
+  action: HTMLElement;
+  /** The line under the top bar. */
+  lede: string;
+  /** Keep a new order. False when it was refused: the source then shows what is true instead. */
+  save(deck: DeckEntry[]): boolean;
+  /** Called with the forecast of every order shown, the first one included. */
+  onChange?(forecast: PassForecast, deck: readonly DeckEntry[]): void;
+  /** Shown under the top bar (a tip, Training's bar and task). Nulls are skipped. */
+  pre?: readonly (Node | null)[];
+}
+
+/** The arrange screen for any deck. Returns its cleanup. */
+export function renderDeck(root: HTMLElement, app: { content: Content; header: App['header'] }, src: DeckSource): () => void {
+  const content = app.content;
+  root.classList.add('screen--arrange');
+  const extras = src.extras;
+  const reloadMs = src.reloadMs;
+
+  let items: Item[] = src.deck.map((entry, key) => {
+    const card = cardView(entry, content);
+    return { key, card, tile: tile(card, { tall: true }) };
+  });
+  let selected: number | null = null;
+  /** Ends the drag in progress without moving the card (null: no drag). */
+  let cancelDrag: (() => void) | null = null;
+  let forecast: PassForecast;
+  let notes: SlotNote[] = [];
+  let layout: RowLayout = { cards: [], reload: { left: 0, width: 0 }, width: 0 };
+  let pxPerMs = 0.1;
+
+  // ----- structure -----------------------------------------------------------------------------
+  const runExtras = src.summaryExtras;
+  const back = src.action;
+  /** Keep the order shown. False when the source refused it (it then shows what is true). */
+  const commitOrder = (): boolean => src.save(items.map((i): DeckEntry => i.card.entry));
   const live = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
   const row = h('div', { class: 'deckrow deckrow--tall', attrs: { role: 'group', 'aria-label': 'Deck in play order' } });
   const reloadEl = reloadSegment(reloadMs, true);
@@ -114,12 +158,9 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
   );
 
   root.append(
-    app.header('Your deck', null, back),
-    h(
-      'p',
-      { class: 'lede' },
-      'Cards play left to right, then the deck reloads and starts again. Drag a card to move it, or select it and use the move buttons. With a card focused, Alt + arrow keys move it too, and Alt + Home or End moves it to either end. The new order is saved as you go and used in your next fight.',
-    ),
+    app.header(src.title, null, back),
+    ...(src.pre ?? []).filter((n): n is Node => n !== null),
+    h('p', { class: 'lede' }, src.lede),
     rowHint,
     scroller,
     h('div', { class: 'arrange__panels' }, selectedPanel, forecastPanel),
@@ -183,6 +224,7 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
     relayout();
     renderSelected();
     renderSummary();
+    src.onChange?.(forecast, items.map((i) => i.card.entry));
   };
 
   const drawCurve = (): void => {
@@ -430,8 +472,9 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
       else if (ev.clientX < box.left + 24) scroller.scrollLeft -= 10;
     };
 
-    const finish = (ev: PointerEvent, commit: boolean): void => {
-      if (ev.pointerId !== pointerId) return;
+    const finish = (ev: PointerEvent | null, commit: boolean): void => {
+      if (ev && ev.pointerId !== pointerId) return;
+      cancelDrag = null;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
@@ -446,6 +489,7 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
     };
     const onUp = (ev: PointerEvent): void => finish(ev, true);
     const onCancel = (ev: PointerEvent): void => finish(ev, false);
+    cancelDrag = () => finish(null, false);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
@@ -456,5 +500,12 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
   recompute();
   const ro = new ResizeObserver(() => relayout());
   ro.observe(scroller);
-  return () => ro.disconnect();
+  // Set aside while a learning screen shows (app.ts): a drag in progress is dropped where it started.
+  const onPark = (): void => cancelDrag?.();
+  root.addEventListener(PARK_EVENT, onPark);
+  return () => {
+    cancelDrag?.();
+    root.removeEventListener(PARK_EVENT, onPark);
+    ro.disconnect();
+  };
 }

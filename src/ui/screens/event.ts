@@ -208,6 +208,6 @@ export function renderEvent(root: HTMLElement, app: App): void {
 
   const run = app.run!;
   const node = currentNode(run)!;
-  root.append(app.header(`Floor ${run.floor} · Event, row ${node.row}`), barWrap, body, live);
+  root.append(app.header(`Floor ${run.floor} · Event, row ${node.row}`), app.tip('event') ?? '', barWrap, body, live);
   render(false);
 }

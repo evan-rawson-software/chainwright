@@ -5,6 +5,8 @@ import type { CharacterDef, CharacterId } from '../../sim';
 import type { App } from '../app';
 import { fullCard } from '../cards';
 import { h } from '../dom';
+import { offerTraining } from '../learnStore';
+import { fillText } from '../../tutorial';
 import { climbWords } from '../runView';
 import { rivalsButton } from './rivalsPanel';
 
@@ -97,8 +99,48 @@ export function renderSelect(root: HTMLElement, app: App): void {
     ? h('button', { class: 'btn', text: 'Back to my saved run', attrs: { type: 'button' }, on: { click: () => app.showTitle() } })
     : null;
 
+  // DESIGN.md 9.1, "The offer": above the characters, only for a new player. Never a gate.
+  const progress = app.learn.training();
+  const lessonIds = app.tutorial.lessons.map((l) => l.id);
+  let offer: HTMLElement | '' = '';
+  if (offerTraining({ savedRun: app.run !== null, playedBefore: app.learn.playedBefore(), progress, lessonIds })) {
+    const nextLesson = lessonIds.find((id) => !progress.finished.includes(id));
+    const started = progress.finished.length > 0;
+    const panel = h(
+      'section',
+      { class: 'panel offer', attrs: { 'aria-labelledby': 'offer-title' } },
+      h('h2', { class: 'section-title', text: fillText(app.tutorial.offer.title, app.content), attrs: { id: 'offer-title' } }),
+      h('p', { class: 'offer__text', text: fillText(app.tutorial.offer.text, app.content) }),
+      h(
+        'div',
+        { class: 'offer__actions' },
+        h('button', {
+          class: 'btn btn--primary',
+          text: started ? 'Continue Training' : 'Start Training',
+          attrs: { type: 'button' },
+          on: { click: () => app.startTraining(nextLesson) },
+        }),
+        h('button', {
+          class: 'btn',
+          text: 'Skip Training',
+          attrs: { type: 'button' },
+          on: {
+            click: () => {
+              app.learn.dismissOffer();
+              panel.remove();
+              // The button pressed has gone: go on to the first character.
+              root.querySelector<HTMLElement>('.char .btn--primary')?.focus();
+            },
+          },
+        }),
+      ),
+    );
+    offer = panel;
+  }
+
   root.append(
     app.header('Choose a character', null, h('div', { class: 'topbar__buttons' }, rivalsButton(app), back)),
+    offer,
     h(
       'p',
       { class: 'lede' },

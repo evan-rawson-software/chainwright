@@ -60,6 +60,7 @@ export function renderRest(root: HTMLElement, app: App): void {
 
   root.append(
     app.header(`Floor ${run.floor} · Rest site, row ${node.row}`),
+    app.tip('rest') ?? '',
     runBar(app),
     h(
       'p',

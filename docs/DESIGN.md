@@ -724,7 +724,9 @@ Each stage is a playable release on the GitHub Pages site.
    Part B: floors 2 and 3, a much larger card pool, and more enemy decks. Details in section 5.2.
 4. **Stage 4 — rivals.** Released in two parts. Part A: Rival nodes, the bundled rival pool and
    run links. Part B: submissions through GitHub. Details in section 6.1.
-5. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
+5. **Stage 5 — learning the game.** Training lessons, first-time tips on every run screen, and a
+   How to play page. Details in section 9.
+6. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
    between runs.
 
 ## 8. Screens (Stage 1)
@@ -781,3 +783,112 @@ Added in Stage 4:
 - **Opening a run link:** who it is from, how many decks it carries, and a choice to add them or
   not; a clear message when a link is refused.
 - **Title:** how many rivals have been collected, with a way to review and clear them.
+
+Added in Stage 5:
+
+- **Training:** the lessons of section 9.1, on the real arrange and combat screens, with a coach
+  panel that points at one thing at a time.
+- **Tips:** a one-time note at the top of each run screen (section 9.2).
+- **How to play:** the rules in brief, and the way back into Training (section 9.3).
+
+## 9. Learning the game (Stage 5)
+
+The game's unusual ideas are few: the deck plays itself in order, a card's duration is the wait
+before the next card, energy fills over time and a card that cannot be paid for fizzles, the deck
+reloads and starts again, and the order decides which combos happen. A new player meets each idea
+once, on the real screens, before or during their first run. Nothing here is forced: every part
+can be skipped, and none of it touches the saved run or the collected rivals.
+
+### 9.1 Training
+
+Four short lessons, about three minutes in all. Each has the same shape: one or two sentences of
+introduction, at most one task on the arrange screen, then a short fight on the combat screen that
+pauses at chosen moments while a **coach panel** points at one thing and explains it.
+
+1. **Your deck plays itself.** A three-card deck against a target that does no damage. No task.
+   The fight pauses to show: a card triggers the moment it starts; its width is its duration, the
+   wait before the next card; after the last card the deck reloads, then starts again from the
+   first card.
+2. **Energy.** A deck whose starting order makes a card fizzle. The fight is shown first, pausing
+   at the fizzle. Task: reorder so no card fizzles on the first pass, using the forecast. Then the
+   fight again, pausing where energy pays for the card that fizzled before.
+3. **Order makes combos.** A deck with a Link and an Opener or Closer, in an order where neither
+   triggers. Task: reorder so both do. The fight pauses where each triggers.
+4. **The enemy fights back.** A full fight against an enemy that attacks and blocks. It pauses to
+   show: both decks run at once, each on its own schedule; Block absorbs damage and fades every
+   second; you never see an enemy's deck before a fight, so an order has to work in general. No
+   task. It ends with what a run is and a button to choose a character.
+
+Rules for lessons:
+
+- A lesson is data: an id, a title, the player's deck in its starting order, the opponent (a name,
+  health and a deck, defined in the lesson and never part of a run), an optional task, and the
+  coach steps. Lessons use real cards from the neutral pool, unupgraded, so nothing learned is
+  wrong later. They live in `content/tutorial.json`.
+- A **task** is a goal judged from the first-pass forecast of the player's current order: "no card
+  fizzles", or "these cards' conditions are met". The fight cannot start until the goal holds. The
+  arrange screen names the goal and says whether it holds now. After a while without progress it
+  offers a hint, then the answer.
+- A **coach step** has a trigger, a target and a text. Triggers are moments in the fight's own
+  event log: the start, a named card's play on a named side, the first fizzle, the first reload, a
+  condition being met, the first pulse, the end. Targets are parts of the screen: a card in a
+  lane, a side's energy, health or Block, a reload segment, the playback controls, the log.
+  Playback pauses when the step shows and resumes when the player continues.
+- Numbers in lesson and tip text that come from the rules file (reload time, starting energy,
+  energy per second, Block lost per second, draft picks, floors) are written as placeholders and
+  filled from the rules, so tuning cannot make the text false.
+- A lesson's fight stops at a set time or at the fight's end, whichever comes first. Winning is
+  not the point and a lesson cannot be failed.
+- Everything about lessons that is not drawing is pure and testable without a page: reading and
+  validating the data, judging a task from a forecast, and finding each step's moment in a fight.
+  A content test proves, for every lesson: the data is valid; the starting order does not already
+  satisfy the task; at least one order does; and every coach step's trigger happens before the
+  lesson's stop time, in the starting order for fights shown before the task and in every order
+  that satisfies the task for fights shown after it.
+- The combat and arrange screens used are the real ones, given a fight or a deck that does not come
+  from a run. The playback controls stay. Skip jumps to the end of the lesson's fight and drops
+  its remaining steps.
+- The coach panel is keyboard and screen-reader friendly: it takes focus when it appears, its text
+  is announced, Enter or its button continues, and the highlighted target is also named in the
+  text. It never covers its target. On a narrow screen it docks to the bottom edge. It respects
+  the effects setting and reduced motion.
+- Every lesson shows which lesson it is of how many, a way to leave Training, and at its end a
+  button for the next lesson. Leaving returns to where the player came from.
+- Progress (which lessons are finished, and whether the offer below was dismissed) is kept in the
+  browser under its own key. Reading it must never fail the page; unreadable progress counts as
+  none.
+
+**The offer.** When there is no saved run, no run has ever been started in this browser, and
+Training has neither been finished nor dismissed, the character select screen shows a panel above
+the characters: what Training is, how long it takes, a button to start it and one to skip it.
+Skipping dismisses the offer for good. It is an offer, never a gate: the characters stay usable
+below it.
+
+### 9.2 Tips
+
+The first time the player reaches each run screen, a short tip appears at the top of it: one to
+three sentences on what the screen is for and the one thing most worth knowing. Screens with a
+tip: the opening draft, arrange deck, the map, the screen before a fight, the fight, after a
+fight, the reward, the rest site, the shop, an event, a Rival node's fight, and between floors.
+
+- A tip has a "Got it" button and is not shown again once dismissed or once the player has left
+  that screen. "Turn off tips" stops all of them; the How to play page can turn them back on and
+  reset them.
+- A tip never moves focus, never blocks the screen and never changes what the screen does.
+- Every statement in a tip is true of the game as built, with rules numbers filled from the rules
+  file. Tips are data, in the same file as the lessons.
+- Seen tips and the on/off setting are kept in the browser under their own key, with the same
+  rule as Training progress.
+
+### 9.3 How to play
+
+A page reachable from the title screen, character select and the top bar of every run screen. It
+opens without changing the run and returns to where the player was.
+
+- **Training:** the four lessons with which are finished, each startable again.
+- **The rules in brief:** the fight (decks, durations, reload, pulses, Overtime), energy and
+  fizzling, the statuses of section 3.2, the conditions of section 3.3 and Echo, and how a run
+  works (draft, map, one life, health carried over, floors and bosses, Rival nodes). Written from
+  this document, with rules numbers filled from the rules file. It is data alongside the lessons.
+- **Tips:** on or off, and "show the tips again".
+

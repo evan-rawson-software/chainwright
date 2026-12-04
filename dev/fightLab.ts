@@ -134,6 +134,7 @@ export function mountFight(root: HTMLElement, name: string): void {
     content,
     run,
     act: () => true,
+    tip: () => null,
     header: (subtitle: string, middle: Node | null = null, right: Node | null = null) =>
       h(
         'header',

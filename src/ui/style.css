@@ -3530,3 +3530,348 @@ a {
     flex: 1 1 auto;
   }
 }
+
+/* ===== Stage 5: learning the game (DESIGN.md 9) ============================================== */
+
+.btn--small {
+  height: 36px;
+  padding: 0 12px;
+}
+@media (pointer: coarse) {
+  .btn--small {
+    height: 44px;
+  }
+}
+.topbar__help {
+  align-self: center;
+}
+
+/* A first-time tip at the top of a run screen (9.2): a note in the flow, never over anything. */
+.tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--energy);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 8px 12px;
+}
+.tip__text {
+  margin: 0;
+  flex: 1 1 320px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.tip__k {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--energy);
+}
+.tip__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* What a screen shows under its top bar (a tip, Training's bar and task): its own grid row on the
+   combat screen, only when there is something in it. */
+.screen__pre {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.screen--combat.has-pre {
+  grid-template-areas:
+    'top top'
+    'pre pre'
+    'sb sb'
+    'lb lb'
+    'log det'
+    'la la'
+    'sa sa';
+}
+.screen--combat > .screen__pre {
+  grid-area: pre;
+}
+@media (max-width: 760px) {
+  .screen--combat.has-pre {
+    grid-template-areas:
+      'top'
+      'pre'
+      'sb'
+      'lb'
+      'log'
+      'la'
+      'sa'
+      'det';
+  }
+}
+
+/* Training (9.1). */
+.trainbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 6px 6px 6px 12px;
+}
+.trainbar__where {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.trainbar__k {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--block);
+}
+.lesson {
+  max-width: 72ch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 24px;
+}
+.lesson p {
+  margin: 0;
+}
+.lesson__title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 600;
+}
+.lesson__text {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.lesson__actions,
+.offer__actions,
+.help__tipactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.taskpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-left: 3px solid var(--block);
+}
+.taskpanel p {
+  margin: 0;
+}
+.taskpanel__goal {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.taskpanel__status {
+  font-weight: 600;
+  color: var(--bad-text);
+}
+.taskpanel__status.is-met {
+  color: var(--block);
+}
+.taskpanel__help {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.taskpanel__hint {
+  color: var(--text-2);
+}
+
+/* The coach panel: fixed beside its target, or docked to an edge on a narrow screen. */
+.coach {
+  position: fixed;
+  z-index: 60;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--focus);
+  border-radius: 10px;
+  background: var(--panel-2);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+.coach:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.coach p {
+  margin: 0;
+}
+.coach__meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+.coach__k {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--focus);
+}
+.coach__text {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.coach__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coach--dock {
+  width: auto;
+  max-width: none;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.coach--dock .coach__actions .btn {
+  flex: 1 1 auto;
+}
+.coach--motion {
+  animation: coach-in 180ms ease-out;
+}
+@keyframes coach-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* The thing the coach points at. Still with effects off or reduced motion; a slow glow otherwise. */
+.coach-target {
+  outline: 3px solid var(--focus) !important;
+  outline-offset: 2px;
+}
+/* Inside a row that clips (the lanes scroll sideways), the outline goes inside the tile. */
+.lane .coach-target {
+  outline-offset: -3px;
+}
+.screen--combat .coach-target.coach-target--motion {
+  animation: coach-glow 1.4s ease-in-out infinite !important;
+  animation-play-state: running !important;
+}
+@keyframes coach-glow {
+  50% {
+    box-shadow: 0 0 0 6px rgba(255, 211, 77, 0.35);
+  }
+}
+/* Held at a coach step: the fight's own loops stop where they are, as with Pause. */
+.screen--combat.is-held .lane *,
+.screen--combat.is-held .status *,
+.screen--combat.is-held .log * {
+  animation-play-state: paused !important;
+}
+
+/* The Training offer on character select (9.1). */
+.offer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-left: 3px solid var(--block);
+}
+.offer p,
+.offer h2 {
+  margin: 0;
+}
+
+/* How to play (9.3). */
+.help {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 80ch;
+}
+.help .panel p {
+  line-height: 1.5;
+}
+.help__lessons {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.help__lesson {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.help__lessonname {
+  flex: 1 1 220px;
+  font-weight: 600;
+}
+.help__num {
+  color: var(--muted);
+}
+.help__terms {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 8px 0 0;
+}
+.help__terms dt {
+  font-weight: 700;
+}
+.help__terms dd {
+  margin: 0;
+  color: var(--text-2);
+}
+@media (max-width: 760px) {
+  .help__terms {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .help__terms dd {
+    margin-bottom: 6px;
+  }
+}
+.help__check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.help__check input {
+  width: 20px;
+  height: 20px;
+}
+.tag--todo {
+  border: 1.5px dashed var(--line);
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen--combat .coach-target.coach-target--motion,
+  .coach--motion {
+    animation: none !important;
+  }
+}
+
+/* A fight set aside while How to play or Training shows (app.ts): its page-wide effect layers hide too. */
+.fx-vignette.is-away,
+.fx-canvas.is-away,
+.fx-banner.is-away {
+  display: none !important;
+}
