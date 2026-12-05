@@ -239,6 +239,27 @@ func _pairs(fields: PackedStringArray, from: int) -> Dictionary:
 	return p
 
 
+## Every container in `v`, at any depth, made read-only. Rules functions return new states and never
+## change the one they were given (as in the TypeScript rules); a replayed state is frozen before each
+## action, so a change in place cannot write (Godot prints an error and leaves the value as it was),
+## and the resulting state differs from the golden.
+static func freeze(v) -> void:
+	if v is Dictionary:
+		var d: Dictionary = v
+		if d.is_read_only():
+			return
+		for k in d:
+			freeze(d[k])
+		d.make_read_only()
+	elif v is Array:
+		var a: Array = v
+		if a.is_read_only():
+			return
+		for x in a:
+			freeze(x)
+		a.make_read_only()
+
+
 func _replay(h: Dictionary, fields: PackedStringArray, steps: PackedStringArray):
 	var id: String = h["id"]
 	var c := content
@@ -279,6 +300,7 @@ func _replay(h: Dictionary, fields: PackedStringArray, steps: PackedStringArray)
 					return _fail(id, where + " " + k, "", p[k], t)
 			continue
 		Err.clear()
+		freeze(s)
 		var ns = Run.apply_action(s, sh["a"], c)
 		if p.has("@err"):
 			var want = JSON.parse_string(p["@err"])
@@ -319,6 +341,7 @@ func _view_replay(h: Dictionary, fields: PackedStringArray, steps: PackedStringA
 		var sh = JS.ints(JSON.parse_string(f[0]))
 		var where := "step %d %s" % [sh["step"], JSON.stringify(sh["a"])]
 		Err.clear()
+		freeze(s)
 		var ns = Run.apply_action(s, sh["a"], content)
 		if Err.failed():
 			return _fail(id, where, "the port refused the action: " + str(Err.take()["message"]), null, null)
