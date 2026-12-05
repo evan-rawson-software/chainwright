@@ -5,7 +5,7 @@ extends RefCounted
 const Err = preload("res://rules/core/err.gd")
 const JS = preload("res://rules/core/js.gd")
 const Deck = preload("res://rules/sim/deck.gd")
-const Engine = preload("res://rules/sim/engine.gd")
+const SimEngine = preload("res://rules/sim/engine.gd")
 
 const FORECAST_HEALTH := 1000000000
 
@@ -46,7 +46,7 @@ static func forecast_pass(deck: Array, extras: Dictionary, content: Dictionary):
 	for c in cards:
 		reload_start_ms += c["durationMs"]
 	var pass_length_ms := reload_start_ms + reload_ms
-	var out := Engine.run_engine(
+	var out := SimEngine.run_engine(
 		{"cards": cards, "reloadMs": reload_ms, "health": extras.get("health", FORECAST_HEALTH), "maxHealth": extras.get("maxHealth", FORECAST_HEALTH), "bonus": extras.get("bonus")},
 		{"cards": [], "reloadMs": content["rules"]["reloadMs"], "health": FORECAST_HEALTH, "maxHealth": FORECAST_HEALTH},
 		content,
@@ -104,8 +104,8 @@ static func forecast_pass(deck: Array, extras: Dictionary, content: Dictionary):
 			card["healthBefore"] = _health_before_at(events, out["initial"]["a"]["health"], p["startMs"])
 		fc_cards.append(card)
 	var last: Dictionary = curve[curve.size() - 1]
-	_regen_to(curve, reload_start_ms, Engine.capped(last["energy"], (reload_start_ms - last["t"]) * regen, energy_cap), regen, energy_cap)
-	var energy_at_next_pass := Engine.capped(last["energy"], (pass_length_ms - last["t"]) * regen, energy_cap)
+	_regen_to(curve, reload_start_ms, SimEngine.capped(last["energy"], (reload_start_ms - last["t"]) * regen, energy_cap), regen, energy_cap)
+	var energy_at_next_pass := SimEngine.capped(last["energy"], (pass_length_ms - last["t"]) * regen, energy_cap)
 	_regen_to(curve, pass_length_ms, energy_at_next_pass, regen, energy_cap)
 	var fizzles := 0
 	for c in fc_cards:

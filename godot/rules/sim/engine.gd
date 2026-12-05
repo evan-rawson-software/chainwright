@@ -9,7 +9,7 @@ const JS = preload("res://rules/core/js.gd")
 const NEVER := 9007199254740991
 
 
-class Side:
+class BSide:
 	var id: String
 	var deck: Array
 	var reload_ms: int
@@ -33,9 +33,9 @@ class Side:
 	var reloads: Array = []
 
 
-class Play:
-	var side: Side
-	var enemy: Side
+class BPlay:
+	var side: BSide
+	var enemy: BSide
 	var card: Dictionary
 	## {instance} for a card that is not a plain id, else {}.
 	var tag: Dictionary
@@ -54,10 +54,10 @@ static func capped(value: int, gain: int, cap: int) -> int:
 	return value if value >= cap else mini(value + gain, cap)
 
 
-static func _make_side(id: String, s: Dictionary, rules: Dictionary) -> Side:
+static func _make_side(id: String, s: Dictionary, rules: Dictionary) -> BSide:
 	var cap: int = rules["statCap"]
 	var bonus: Dictionary = s["bonus"] if s.get("bonus") != null else {}
-	var x := Side.new()
+	var x := BSide.new()
 	x.id = id
 	x.deck = s["cards"]
 	x.reload_ms = s["reloadMs"]
@@ -78,7 +78,7 @@ static func _make_side(id: String, s: Dictionary, rules: Dictionary) -> Side:
 	return x
 
 
-static func _snap(s: Side) -> Dictionary:
+static func _snap(s: BSide) -> Dictionary:
 	return {
 		"health": s.health,
 		"block": s.block,
@@ -112,43 +112,13 @@ static func ops_for(card: Dictionary, condition_met) -> Array:
 	return card["effect"] + c["effect"]
 
 
-static func _eval_value(v, self_side: Side, enemy: Side, energy_spent: int, slot: int) -> int:
+static func _eval_value(v, self_side: BSide, enemy: BSide, energy_spent: int, slot: int) -> int:
 	if v is int:
 		return v
-	return _source_part(v, _ref_base(v["ref"], self_side, enemy, energy_spent, slot)) + int(v.get("add", 0))
+	return BRun._source_part(v, BRun._ref_base(v["ref"], self_side, enemy, energy_spent, slot)) + int(v.get("add", 0))
 
 
-static func _source_part(v: Dictionary, read: int) -> int:
-	return JS.fdiv(read * int(v.get("mul", 1)), int(v.get("div", 1)))
-
-
-static func _ref_base(ref: String, self_side: Side, enemy: Side, energy_spent: int, slot: int) -> int:
-	match ref:
-		"thorns":
-			return self_side.thorns
-		"reloads":
-			return self_side.pass_n - 1
-		"cardsBefore":
-			return slot
-		"nextCost":
-			if slot + 1 < self_side.deck.size():
-				var c = self_side.deck[slot + 1]["cost"]
-				return c if c is int else 0
-			return 0
-		"chain":
-			return self_side.chain
-		"block":
-			return self_side.block
-		"enemyPoison":
-			return enemy.poison
-		"energySpent":
-			return energy_spent
-		"missingHealth":
-			return mini(self_side.max_health, maxi(0, self_side.max_health - self_side.health))
-	return 0
-
-
-static func _eval_condition(cond: Dictionary, s: Side, enemy: Side, slot: int, unit: int) -> bool:
+static func _eval_condition(cond: Dictionary, s: BSide, enemy: BSide, slot: int, unit: int) -> bool:
 	match cond["kind"]:
 		"link":
 			return s.prev != null and not s.prev["fizzled"] and s.prev["type"] == cond["after"]
@@ -168,7 +138,7 @@ static func _eval_condition(cond: Dictionary, s: Side, enemy: Side, slot: int, u
 
 
 ## The engine state of one run (the TypeScript closure variables).
-class Run:
+class BRun:
 	var t: int = 0
 	var events: Array = []
 	var trace = null
@@ -176,7 +146,36 @@ class Run:
 	var energy_cap: int
 	var unit: int
 
-	func emit(side: Side, e: Dictionary) -> int:
+	static func _source_part(v: Dictionary, read: int) -> int:
+		return JS.fdiv(read * int(v.get("mul", 1)), int(v.get("div", 1)))
+
+
+	static func _ref_base(ref: String, self_side: BSide, enemy: BSide, energy_spent: int, slot: int) -> int:
+		match ref:
+			"thorns":
+				return self_side.thorns
+			"reloads":
+				return self_side.pass_n - 1
+			"cardsBefore":
+				return slot
+			"nextCost":
+				if slot + 1 < self_side.deck.size():
+					var c = self_side.deck[slot + 1]["cost"]
+					return c if c is int else 0
+				return 0
+			"chain":
+				return self_side.chain
+			"block":
+				return self_side.block
+			"enemyPoison":
+				return enemy.poison
+			"energySpent":
+				return energy_spent
+			"missingHealth":
+				return mini(self_side.max_health, maxi(0, self_side.max_health - self_side.health))
+		return 0
+
+	func emit(side: BSide, e: Dictionary) -> int:
 		var ev := {"t": t, "side": side.id}
 		for k in e:
 			ev[k] = e[k]
@@ -193,7 +192,7 @@ class Run:
 		events.append(ev)
 		return events.size() - 1
 
-	func trace_op(p: Play, op: Dictionary, value: int, scale: int = 1):
+	func trace_op(p: BPlay, op: Dictionary, value: int, scale: int = 1):
 		if trace == null:
 			return null
 		var amount = op.get("amount", 0)
@@ -210,7 +209,7 @@ class Run:
 		if tr != null:
 			tr["events"].append(event_index)
 
-	func set_chain(s: Side, target: int, reason: String) -> void:
+	func set_chain(s: BSide, target: int, reason: String) -> void:
 		var value := mini(target, cap)
 		if s.chain == value:
 			return
@@ -218,7 +217,7 @@ class Run:
 		emit(s, {"kind": "chain", "chain": value, "reason": reason})
 
 
-static func _apply_damage(target: Side, amount: int) -> Array:
+static func _apply_damage(target: BSide, amount: int) -> Array:
 	var blocked := mini(target.block, amount)
 	target.block -= blocked
 	var health_damage := amount - blocked
@@ -226,7 +225,7 @@ static func _apply_damage(target: Side, amount: int) -> Array:
 	return [blocked, health_damage]
 
 
-## Run the engine. a_setup / b_setup: {cards, reloadMs, health, maxHealth, bonus?}.
+## BRun the engine. a_setup / b_setup: {cards, reloadMs, health, maxHealth, bonus?}.
 ## opts: {stopMs, safetyStop, trace?, deaths?}.
 static func run_engine(a_setup: Dictionary, b_setup: Dictionary, content: Dictionary, opts: Dictionary) -> Dictionary:
 	var rules: Dictionary = content["rules"]
@@ -242,7 +241,7 @@ static func run_engine(a_setup: Dictionary, b_setup: Dictionary, content: Dictio
 	var a := _make_side("a", a_setup, rules)
 	var b := _make_side("b", b_setup, rules)
 	var sides := [a, b]
-	var R := Run.new()
+	var R := BRun.new()
 	R.cap = cap
 	R.energy_cap = energy_cap
 	R.unit = unit
@@ -263,14 +262,14 @@ static func run_engine(a_setup: Dictionary, b_setup: Dictionary, content: Dictio
 			R.t = t
 			break
 		R.t = t
-		for s: Side in sides:
+		for s: BSide in sides:
 			s.energy = capped(s.energy, (t - s.energy_at) * regen, energy_cap)
 			s.energy_at = t
 
 		# 1. Pulse.
 		if t == next_pulse:
 			next_pulse += pulse_ms
-			for s: Side in sides:
+			for s: BSide in sides:
 				if s.block > 0 and block_decay > 0:
 					var amount := mini(s.block, block_decay)
 					s.block -= amount
@@ -286,7 +285,7 @@ static func run_engine(a_setup: Dictionary, b_setup: Dictionary, content: Dictio
 					R.emit(s, {"kind": "overtime", "damage": damage})
 
 		# Reloads beginning now.
-		for s: Side in sides:
+		for s: BSide in sides:
 			if s.reload_at_ms == t:
 				var end_r := t + s.reload_ms
 				s.reloads.append({"pass": s.pass_n, "startMs": t, "endMs": end_r})
@@ -298,10 +297,10 @@ static func run_engine(a_setup: Dictionary, b_setup: Dictionary, content: Dictio
 
 		# 2. Cards starting now.
 		var plays: Array = []
-		for s: Side in sides:
+		for s: BSide in sides:
 			if s.next_card_ms != t:
 				continue
-			var enemy: Side = b if s == a else a
+			var enemy: BSide = b if s == a else a
 			var slot := s.slot
 			var card: Dictionary = s.deck[slot]
 			var energy_before := s.energy
@@ -371,7 +370,7 @@ static func run_engine(a_setup: Dictionary, b_setup: Dictionary, content: Dictio
 			if tag.has("instance"):
 				pe["instance"] = tag["instance"]
 			R.emit(s, pe)
-			var p := Play.new()
+			var p := BPlay.new()
 			p.side = s
 			p.enemy = enemy
 			p.card = card
@@ -421,7 +420,7 @@ static func run_engine(a_setup: Dictionary, b_setup: Dictionary, content: Dictio
 
 	if winner == null:
 		var t: int = R.t
-		for s: Side in sides:
+		for s: BSide in sides:
 			s.energy = capped(s.energy, (t - s.energy_at) * regen, energy_cap)
 			s.energy_at = t
 		end_ms = stop_ms
@@ -443,7 +442,7 @@ static func run_engine(a_setup: Dictionary, b_setup: Dictionary, content: Dictio
 	return out
 
 
-static func _ref_of(p: Play) -> Dictionary:
+static func _ref_of(p: BPlay) -> Dictionary:
 	var ref := {"cardId": p.card["id"]}
 	if p.tag.has("instance"):
 		ref["instance"] = p.tag["instance"]
@@ -451,7 +450,7 @@ static func _ref_of(p: Play) -> Dictionary:
 
 
 ## kind, amount, then the card ref (cardId, instance?).
-static func _gain_event(kind: String, amount: int, p: Play) -> Dictionary:
+static func _gain_event(kind: String, amount: int, p: BPlay) -> Dictionary:
 	var e := {"kind": kind, "amount": amount, "cardId": p.card["id"]}
 	if p.tag.has("instance"):
 		e["instance"] = p.tag["instance"]
@@ -459,11 +458,11 @@ static func _gain_event(kind: String, amount: int, p: Play) -> Dictionary:
 
 
 # 2.2 Self-targeted effects, both sides.
-static func _self_effects(R: Run, plays: Array) -> void:
+static func _self_effects(R: BRun, plays: Array) -> void:
 	var cap := R.cap
 	var energy_cap := R.energy_cap
 	var unit := R.unit
-	for p: Play in plays:
+	for p: BPlay in plays:
 		var s := p.side
 		if p.fizzled:
 			R.set_chain(s, 0, "fizzle")
@@ -526,11 +525,11 @@ static func _self_effects(R: Run, plays: Array) -> void:
 
 
 # 2.3 Enemy-targeted non-damage effects, both sides: every amount first, then applied.
-static func _enemy_effects(R: Run, plays: Array) -> void:
+static func _enemy_effects(R: BRun, plays: Array) -> void:
 	var cap := R.cap
 	var unit := R.unit
 	var enemy_ops := []
-	for p: Play in plays:
+	for p: BPlay in plays:
 		var spent: int = p.resolved["energySpent"] if p.resolved != null else 0
 		for op: Dictionary in p.ops:
 			var name: String = op["op"]
@@ -538,7 +537,7 @@ static func _enemy_effects(R: Run, plays: Array) -> void:
 				var amount := _eval_value(op["amount"], p.side, p.enemy, spent, p.slot)
 				enemy_ops.append([p, op, amount, R.trace_op(p, op, amount, unit if name == "drainEnergy" else 1)])
 	for x in enemy_ops:
-		var p: Play = x[0]
+		var p: BPlay = x[0]
 		var op: Dictionary = x[1]
 		var want: int = x[2]
 		var tr = x[3]
@@ -559,7 +558,7 @@ static func _enemy_effects(R: Run, plays: Array) -> void:
 				R.attach(tr, R.emit(e, _enemy_event("blockRemoved", amount, s, p)))
 
 
-static func _enemy_event(kind: String, amount: int, source: Side, p: Play) -> Dictionary:
+static func _enemy_event(kind: String, amount: int, source: BSide, p: BPlay) -> Dictionary:
 	var ev := {"kind": kind, "amount": amount, "source": source.id, "cardId": p.card["id"]}
 	if p.tag.has("instance"):
 		ev["instance"] = p.tag["instance"]
@@ -567,9 +566,9 @@ static func _enemy_event(kind: String, amount: int, source: Side, p: Play) -> Di
 
 
 # 2.4 Damage, both sides: compute every hit from the current state, then apply together.
-static func _damage(R: Run, plays: Array) -> void:
+static func _damage(R: BRun, plays: Array) -> void:
 	var volleys := []
-	for p: Play in plays:
+	for p: BPlay in plays:
 		if p.fizzled:
 			continue
 		var s := p.side
@@ -611,7 +610,7 @@ static func _damage(R: Run, plays: Array) -> void:
 	var deferred := []
 	for vi in volleys.size():
 		var v: Array = volleys[vi]
-		var p: Play = v[0]
+		var p: BPlay = v[0]
 		var s := p.side
 		var e := p.enemy
 		var thorns: int = v[2]
@@ -633,6 +632,6 @@ static func _damage(R: Run, plays: Array) -> void:
 		_thorns(R, d[0], d[1], d[2])
 
 
-static func _thorns(R: Run, s: Side, e: Side, thorns: int) -> void:
+static func _thorns(R: BRun, s: BSide, e: BSide, thorns: int) -> void:
 	var rt := _apply_damage(s, thorns)
 	R.emit(s, {"kind": "thorns", "source": e.id, "amount": thorns, "blocked": rt[0], "healthDamage": rt[1]})

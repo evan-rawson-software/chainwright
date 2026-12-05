@@ -4,7 +4,7 @@ extends RefCounted
 const Err = preload("res://rules/core/err.gd")
 const JS = preload("res://rules/core/js.gd")
 const Deck = preload("res://rules/sim/deck.gd")
-const Engine = preload("res://rules/sim/engine.gd")
+const SimEngine = preload("res://rules/sim/engine.gd")
 
 
 static func _check_combatant(c: Dictionary, label: String, content: Dictionary):
@@ -63,7 +63,7 @@ static func simulate_battle(input: Dictionary, content: Dictionary):
 	var b: Dictionary = input["b"]
 	var a_reload := Deck.reload_ms_of(a, content)
 	var b_reload := Deck.reload_ms_of(b, content)
-	var out := Engine.run_engine(
+	var out := SimEngine.run_engine(
 		{"cards": a_cards, "reloadMs": a_reload, "health": a["health"], "maxHealth": a["maxHealth"], "bonus": a.get("bonus")},
 		{"cards": b_cards, "reloadMs": b_reload, "health": b["health"], "maxHealth": b["maxHealth"], "bonus": b.get("bonus")},
 		content,
@@ -175,7 +175,7 @@ static func state_at(result: Dictionary, time_ms: int, content: Dictionary) -> D
 		var at: int = latest[id]["at"]
 		var schedule: Dictionary = result["schedule"][id]
 		var v: Dictionary = snap.duplicate()
-		v["energy"] = Engine.capped(snap["energy"], (t - at) * regen, energy_cap)
+		v["energy"] = SimEngine.capped(snap["energy"], (t - at) * regen, energy_cap)
 		v["maxHealth"] = result["input"][id]["maxHealth"]
 		v["defeated"] = defeated[id]
 		v["position"] = _position_at(schedule, t)

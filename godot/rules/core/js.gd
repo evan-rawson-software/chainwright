@@ -5,7 +5,20 @@ extends RefCounted
 
 const MAX_SAFE := 9007199254740991
 
+## JavaScript's undefined where a value (not a key) must carry it, e.g. a missing action field passed
+## on: action.get("index", JS.UNDEFINED). Data never holds it (an absent key is undefined there).
+const UNDEFINED := &"\u0001undefined"
+
 static var _regex_cache := {}
+
+
+## { ...a, ...b }: a shallow copy of a with b's keys set (existing keys keep their place, new ones
+## are appended), as an object spread does.
+static func merged(a: Dictionary, b: Dictionary) -> Dictionary:
+	var out := a.duplicate()
+	for k in b:
+		out[k] = b[k]
+	return out
 
 
 # ---------------------------------------------------------------------------
@@ -146,6 +159,8 @@ static func trim(s: String) -> String:
 
 ## String(v) for the values the rules print.
 static func js_str(v) -> String:
+	if v is StringName and v == UNDEFINED:
+		return "undefined"
 	if v == null:
 		return "null"
 	if v is bool:
@@ -457,9 +472,40 @@ class _JsonParser:
 				continue
 			if c == 0x7D:
 				i += 1
-				return out
+				return _js_key_order(out)
 			return fail()
 		return null
+
+	## JavaScript objects list array-index keys ("0", "17", ...) first, ascending, then the rest in
+	## insertion order.
+	static func _js_key_order(d: Dictionary) -> Dictionary:
+		var idx := []
+		for k in d:
+			if _is_index(k):
+				idx.append(k)
+		if idx.is_empty():
+			return d
+		idx.sort_custom(func(a, b): return a.to_int() < b.to_int())
+		var out := {}
+		for k in idx:
+			out[k] = d[k]
+		for k in d:
+			if not out.has(k):
+				out[k] = d[k]
+		return out
+
+	static func _is_index(k: String) -> bool:
+		if k.is_empty() or k.length() > 10:
+			return false
+		if k == "0":
+			return true
+		if k.unicode_at(0) < 0x31 or k.unicode_at(0) > 0x39:
+			return false
+		for j in k.length():
+			var c := k.unicode_at(j)
+			if c < 0x30 or c > 0x39:
+				return false
+		return k.to_int() < 4294967295
 
 	func array():
 		i += 1
