@@ -25,6 +25,43 @@ static func merged(a: Dictionary, b: Dictionary) -> Dictionary:
 # Type tests (as the TypeScript helpers isRec, isInt, ...)
 # ---------------------------------------------------------------------------
 
+## a === b: numbers by value (an int and a float can be equal), strings by content, other values
+## of different types never equal, objects and arrays by identity. (GDScript's == raises a script
+## error on some mixed types, e.g. String == int.)
+static func same(a, b) -> bool:
+	var ta := typeof(a)
+	var tb := typeof(b)
+	if (ta == TYPE_INT or ta == TYPE_FLOAT) and (tb == TYPE_INT or tb == TYPE_FLOAT):
+		return a == b
+	if (ta == TYPE_STRING or ta == TYPE_STRING_NAME) and (tb == TYPE_STRING or tb == TYPE_STRING_NAME):
+		if (ta == TYPE_STRING_NAME and a == UNDEFINED) != (tb == TYPE_STRING_NAME and b == UNDEFINED):
+			return false
+		return String(a) == String(b)
+	if ta != tb:
+		return false
+	if ta == TYPE_DICTIONARY or ta == TYPE_ARRAY:
+		return is_same(a, b)
+	return a == b
+
+
+## JavaScript truthiness: false for undefined, null, false, 0, NaN and "".
+static func truthy(v) -> bool:
+	match typeof(v):
+		TYPE_NIL:
+			return false
+		TYPE_BOOL:
+			return v
+		TYPE_INT:
+			return v != 0
+		TYPE_FLOAT:
+			return v != 0.0 and not is_nan(v)
+		TYPE_STRING:
+			return v != ""
+		TYPE_STRING_NAME:
+			return v != UNDEFINED and v != &""
+	return true
+
+
 ## typeof v === 'object' && v !== null && !Array.isArray(v)
 static func is_rec(v) -> bool:
 	return v is Dictionary
@@ -181,19 +218,63 @@ static func js_str(v) -> String:
 	return str(v)
 
 
-## A number as JavaScript prints it (integers without a fraction; shortest round trip otherwise).
+## A number as JavaScript prints it (Number.prototype.toString): the shortest digits that read
+## back as the same double (Godot's String.num_scientific gives them), laid out by JavaScript's
+## rules: plain digits for 1e-7 <= |v| < 1e21, else "1.5e+21" / "1e-7".
 static func num_str(v: float) -> String:
 	if is_nan(v):
 		return "NaN"
 	if is_inf(v):
 		return "Infinity" if v > 0 else "-Infinity"
-	if v == floor(v) and absf(v) < 1e21:
-		return str(int(v))
-	for p in range(1, 18):
-		var s := String.num(v, p)
-		if s.to_float() == v:
-			return s
-	return str(v)
+	if v == 0.0:
+		return "0"
+	var neg := v < 0
+	var sci := String.num_scientific(absf(v))
+	# Digits and the decimal exponent n (value = 0.<digits> x 10^n).
+	var digits := ""
+	var n := 0
+	var e_at := sci.find("e")
+	var mant := sci if e_at < 0 else sci.substr(0, e_at)
+	var dot := mant.find(".")
+	if dot < 0:
+		digits = mant
+		n = mant.length()
+	else:
+		digits = mant.substr(0, dot) + mant.substr(dot + 1)
+		n = dot
+	if e_at >= 0:
+		n += int(sci.substr(e_at + 1))
+	# Leading zeros (0.000025 written plainly) move into the exponent; trailing zeros go.
+	while digits.length() > 1 and digits.begins_with("0"):
+		digits = digits.substr(1)
+		n -= 1
+	while digits.length() > 1 and digits.ends_with("0"):
+		digits = digits.substr(0, digits.length() - 1)
+	var k := digits.length()
+	var out := ""
+	if k <= n and n <= 21:
+		out = digits + "0".repeat(n - k)
+	elif 0 < n and n <= 21:
+		out = digits.substr(0, n) + "." + digits.substr(n)
+	elif -6 < n and n <= 0:
+		out = "0." + "0".repeat(-n) + digits
+	else:
+		var e := n - 1
+		out = digits.substr(0, 1) + ("." + digits.substr(1) if k > 1 else "") + "e" + ("+" if e >= 0 else "-") + str(absi(e))
+	return ("-" if neg else "") + out
+
+
+## Math.round(a / b) for integers: halves round up (toward +Infinity), as JavaScript does.
+static func round_div(a: int, b: int) -> int:
+	if b < 0:
+		a = -a
+		b = -b
+	return fdiv(2 * a + b, 2 * b)
+
+
+## Math.ceil(a / b) for integers.
+static func ceil_div(a: int, b: int) -> int:
+	return -fdiv(-a, b)
 
 
 ## A cached RegEx (PCRE2). Patterns use \z for JavaScript's $.
@@ -294,8 +375,11 @@ static func _stringify(v, parts: PackedStringArray) -> void:
 				parts.append("null")
 			else:
 				parts.append(num_str(v))
-		TYPE_STRING, TYPE_STRING_NAME:
-			parts.append(quote(String(v)))
+		TYPE_STRING:
+			parts.append(quote(v))
+		TYPE_STRING_NAME:
+			# JS.UNDEFINED in an array prints null (objects skip the key, below).
+			parts.append("null" if v == UNDEFINED else quote(String(v)))
 		TYPE_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY, TYPE_PACKED_STRING_ARRAY:
 			parts.append("[")
 			var first := true
@@ -309,12 +393,15 @@ static func _stringify(v, parts: PackedStringArray) -> void:
 			parts.append("{")
 			var first := true
 			for k in v:
+				var x = v[k]
+				if x is StringName and x == UNDEFINED:
+					continue
 				if not first:
 					parts.append(",")
 				first = false
 				parts.append(quote(String(k)))
 				parts.append(":")
-				_stringify(v[k], parts)
+				_stringify(x, parts)
 			parts.append("}")
 		_:
 			parts.append("null")

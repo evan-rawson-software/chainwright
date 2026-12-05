@@ -3,6 +3,7 @@
 extends RefCounted
 
 const Err = preload("res://rules/core/err.gd")
+const JS = preload("res://rules/core/js.gd")
 const Content = preload("res://rules/sim/content.gd")
 const Rng = preload("res://rules/sim/rng.gd")
 const Draft = preload("res://rules/sim/draft.gd")
@@ -105,17 +106,20 @@ static func fight_gold_for(seed: int, node: Dictionary, kind: String, content: D
 static func draw_candidates(character_id: String, spec: Dictionary, exclude: Dictionary, content: Dictionary) -> Array:
 	var pool = spec.get("pool")
 	var owners: Array
-	if pool == "character":
+	if JS.same(pool, "character"):
 		owners = [character_id]
-	elif pool == "neutral":
+	elif JS.same(pool, "neutral"):
 		owners = ["neutral"]
 	else:
 		owners = [character_id, "neutral"]
+	# spec.rarity === undefined (absent) is "any"; any other value must equal the card's (a null never does).
+	var any_rarity := not spec.has("rarity")
+	var any_type := not spec.has("type")
 	var rarity = spec.get("rarity")
 	var type = spec.get("type")
 	var out := []
 	for c in content["cards"]:
-		if owners.has(c["owner"]) and (rarity == null or c["rarity"] == rarity) and (type == null or c["type"] == type) and not exclude.has(c["id"]):
+		if owners.has(c["owner"]) and (any_rarity or JS.same(c["rarity"], rarity)) and (any_type or JS.same(c["type"], type)) and not exclude.has(c["id"]):
 			out.append(c)
 	return out
 
@@ -127,9 +131,9 @@ static func draw_card(rng: Dictionary, character_id: String, spec: Dictionary, e
 	var rw: Dictionary = spec["rarityWeights"] if spec.get("rarityWeights") != null else content["rules"]["draft"]["rarityWeights"]
 	var owners: Array
 	var pool = spec.get("pool")
-	if pool == "character":
+	if JS.same(pool, "character"):
 		owners = [{"owner": character_id, "weight": 1}]
-	elif pool == "neutral":
+	elif JS.same(pool, "neutral"):
 		owners = [{"owner": "neutral", "weight": 1}]
 	else:
 		owners = [{"owner": character_id, "weight": pw["character"]}, {"owner": "neutral", "weight": pw["neutral"]}]
@@ -138,8 +142,8 @@ static func draw_card(rng: Dictionary, character_id: String, spec: Dictionary, e
 		var res := []
 		for r in RARITIES:
 			var weight: int
-			if spec_rarity != null and spec_rarity != "":
-				weight = 1 if spec_rarity == r else 0
+			if JS.truthy(spec_rarity):
+				weight = 1 if JS.same(spec_rarity, r) else 0
 			else:
 				weight = rw[r]
 			if weight <= 0:

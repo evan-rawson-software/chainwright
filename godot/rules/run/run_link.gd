@@ -96,7 +96,7 @@ static func utf8_encode(text: String) -> Array:
 	return out
 
 
-## Strict UTF-8 (no overlong forms, no surrogates); null when invalid.
+## Strict UTF-8 (no overlong forms, no surrogates); null when invalid. U+0000 decodes as U+0001.
 static func utf8_decode(bytes: Array):
 	var parts := PackedStringArray()
 	var i := 0
@@ -124,7 +124,9 @@ static func utf8_decode(bytes: Array):
 			c = (c << 6) | (x & 63)
 		if c < mn or c > 0x10FFFF or (c >= 0xD800 and c <= 0xDFFF):
 			return null
-		parts.append(String.chr(c))
+		# A Godot String cannot hold U+0000: it stands as U+0001, another control character, which
+		# everything after treats the same way (a name drops both; a key with either is refused).
+		parts.append(String.chr(c if c != 0 else 1))
 		i += need + 1
 	return "".join(parts)
 

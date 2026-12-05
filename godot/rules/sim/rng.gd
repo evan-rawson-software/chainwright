@@ -32,8 +32,8 @@ static func next_u32(rng: Dictionary) -> int:
 
 
 ## Integer in [0, n). Error when n is not a positive integer.
-static func next_int(rng: Dictionary, n: int) -> int:
-	if n <= 0:
+static func next_int(rng: Dictionary, n) -> int:
+	if not (n is int) or n <= 0:
 		Err.error("nextInt: n must be a positive integer")
 		return 0
 	return next_u32(rng) % n
