@@ -188,8 +188,8 @@ A card may have one conditional line. Conditions are judged when the card starts
 - **Your Thorns:** "your Thorns" is your Thorns when the card resolves, as "your Block" is your
   Block.
 - **Missing health:** "health you are missing" is your maximum health minus your health when the
-  card's amounts are worked out (section 2.5): never below 0, and it counts health this same card
-  has just made you lose. In a run it is real: a hurt character starts the fight already missing
+  card's amounts are worked out (section 2.5): never below 0 or above your maximum health, and it
+  counts health this same card has just made you lose. In a run it is real: a hurt character starts the fight already missing
   health. The arrange screen's forecast uses the health the player has now, for this and for
   Bloodied, and says so; it then follows what the player's own cards lose and heal along the pass.
   Nobody is defeated in a forecast.
@@ -655,9 +655,12 @@ can set up the next pass's Opener.
   tables are then updated to the numbers shipped.
 - **Targets.** For each new character the sensible automated player's results (win the whole run,
   reach floor 2, reach floor 3) fall inside the range the three existing characters span, widened
-  by 3 points each way. Existing characters' cards, the neutral pool and the enemies do not
+  by 3 points each way. The automated player may not be given a way of playing that only one
+  character's decks can trigger in order to meet them: where it is, the character must be inside
+  the range with and without it. Existing characters' cards, the neutral pool and the enemies do not
   change, so the existing characters' results move only as far as meeting the new characters'
-  decks at Rival nodes moves them (under a point as measured). No single card may be the reason a
+  decks at Rival nodes moves them (a point or two as measured, which is within the noise of the
+  samples). No single card may be the reason a
   character meets its targets: with any one of its cards removed from the pool, the character's
   whole-run win rate stays within 5 points.
 - **Order.** The new characters come after the existing three everywhere an order matters (lists,
@@ -691,7 +694,8 @@ can set up the next pass's Opener.
 - **Ordering:** you can reorder your deck between battles at any time. You never see the enemy's
   deck before a fight, and nothing asks you to reorder for a particular opponent.
 - **Health:** carries over from battle to battle. One life: reaching 0 ends the run. Beating the
-  third boss wins it. Starting health is 60 (*tuning*).
+  third boss wins it. Starting health is 60 unless the character's section says otherwise
+  (*tuning*).
 - **Shops:** battles pay gold. Shops sell cards and card removal.
 - **Rest sites:** heal, or upgrade one card.
 - **Events:** a short choice with a trade-off.
