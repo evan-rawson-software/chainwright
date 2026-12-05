@@ -56,7 +56,7 @@ const ALL_TEXTS = defaultContent.cards.flatMap((c) => [c, resolveCard({ cardId: 
 
 describe('splitCardText', () => {
   it('covers the whole pool, plain and upgraded', () => {
-    expect(ALL_TEXTS).toHaveLength(216);
+    expect(ALL_TEXTS).toHaveLength(360);
   });
   it('round-trips every card text', () => {
     for (const c of ALL_TEXTS) {
@@ -73,6 +73,10 @@ describe('splitCardText', () => {
     expect(splitCardText('Deal 3 damage. Link (after Guard): deal 9 instead.')).toEqual([
       [{ text: 'Deal 3 damage.' }],
       [{ text: 'Link', keyword: 'Link' }, { text: ' (after Guard): deal 9 instead.' }],
+    ]);
+    expect(splitCardText('Deal 6 damage. Bloodied: deal 9 instead.')).toEqual([
+      [{ text: 'Deal 6 damage.' }],
+      [{ text: 'Bloodied', keyword: 'Bloodied' }, { text: ': deal 9 instead.' }],
     ]);
     expect(splitCardText('Deal 8 damage. If you have Block: deal 12 instead.')[1]).toEqual([
       { text: 'If you have Block: deal 12 instead.' },

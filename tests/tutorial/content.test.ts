@@ -56,6 +56,7 @@ describe('content/tutorial.json', () => {
     { path: 'howToPlay[0].paragraphs[4]', text: 'one', reason: 'Overtime grows by one each pulse: a fixed rule (DESIGN.md 2.4), not a rules-file number' },
     { path: 'howToPlay[2].terms[4].text', text: 'double', reason: 'Primed doubles an Attack: a fixed rule (DESIGN.md 2.6), not a rules-file number' },
     { path: 'howToPlay[2].terms[5].text', text: 'one', reason: 'a triggered Link adds one Chain: a fixed rule (DESIGN.md 3.2), not a rules-file number' },
+    { path: 'howToPlay[4].terms[6].text', text: 'half', reason: 'Bloodied is half your maximum health or below: a fixed rule (DESIGN.md 3.3), not a rules-file number' },
   ];
 
   it('writes no number by hand: no digit, and no number word unless allowed by name with a reason', () => {

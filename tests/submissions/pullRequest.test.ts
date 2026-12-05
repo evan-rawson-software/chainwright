@@ -6,6 +6,7 @@ import { changedCount, collectSubmissions, MAX_COLLECT_ISSUES } from '../../scri
 import { formatContributed, mergeContributions } from '../../scripts/submissions/contributed';
 import type { Issue } from '../../scripts/submissions/github';
 import { BRANCH_RE, commitMessage, manualPrSummary, nothingSummary, prBody, prTitle } from '../../scripts/submissions/pullRequest';
+import { REFERENCE_CHARACTERS } from '../../scripts/lib/lethality';
 import { strengthMeter, verdictOf, type Strength } from '../../scripts/submissions/strength';
 import { ACCEPTED_LABEL } from '../../scripts/submissions/submission';
 import { formBody, fresh, oneRun, payloadOf } from './helpers';
@@ -218,7 +219,9 @@ describe('strengthMeter', () => {
     const g = generatedRivals.find((s) => s.floor === 1 && s.row === 4)!;
     const st = measure(g);
     expect(st.range).not.toBeNull();
-    expect(st.range!.decks).toBe(generatedRivals.filter((s) => s.floor === 1 && s.row === 4).length);
+    // The panel is the reference characters' generated decks there (scripts/lib/lethality.ts).
+    expect(st.range!.decks).toBe(generatedRivals.filter((s) => s.floor === 1 && s.row === 4 && REFERENCE_CHARACTERS.includes(s.characterId)).length);
+    expect(st.range!.decks).toBe(9);
     expect(st.lethality).toBeGreaterThanOrEqual(st.range!.min);
     expect(st.lethality).toBeLessThanOrEqual(st.range!.max);
     expect(st.verdict).toBe('within');

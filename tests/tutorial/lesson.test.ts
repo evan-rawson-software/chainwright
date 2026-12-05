@@ -37,7 +37,10 @@ describe('placeholders', () => {
     expect(p.pulseInterval!.text).toBe('second');
     expect(p.openingPicks!.text).toBe('6 cards');
     expect(p.floors!.text).toBe('3 floors');
-    expect(p.startingHealth!.text).toBe('60');
+    // Brakka starts with more health than the others (DESIGN.md 4.7), so no single starting health
+    // can be written into tutorial text any more: the placeholder is gone, and text using it fails.
+    expect(p.startingHealth).toBeUndefined();
+    expect(() => fillText('{startingHealth}', content)).toThrow(/unknown placeholder/);
     expect(fillText('{cost:heavy-blow} energy, {duration:heavy-blow}, {duration:follow-through}', content)).toBe('2 energy, 2 seconds, 0.8 seconds');
     expect(fillText('{cost:overload}', content)).toBe('all');
     expect(placeholderNames('a {b} c {cost:d}')).toEqual(['b', 'cost:d']);

@@ -744,6 +744,8 @@ function badgeLabel(c: Condition): string {
       return `${c.amount}+ energy`;
     case 'link':
       return 'Link';
+    case 'bloodied':
+      return 'Bloodied';
   }
 }
 

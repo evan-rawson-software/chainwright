@@ -1,14 +1,14 @@
 // Whole-run difficulty guard on the real content: the sensible bot of scripts/lib/bots.ts plays a
 // fixed set of seeded three-floor runs (with shops, events and upgrades). The Stage 3 Part B
 // targets (DESIGN.md 5.2) are a whole-run win about 15% of the time, floor 2 reached about 60% and
-// floor 3 about 35%. The bands here are deliberately wide, for 30 runs: they catch the run becoming
+// floor 3 about 35%. The bands here are deliberately wide, for ten runs per character: they catch the run becoming
 // unwinnable or trivial, a floor that nobody clears or everybody clears, normal fights turning
 // deadly, and fights hitting the safety stop, not small tuning changes.
 // Rival nodes (DESIGN.md 6.1) cost about what an elite on their floor costs: every player of these
 // runs who arrived at an elite or Rival node fights the floor's elites and the bundled snapshots a
 // Rival node there would draw from, and the two costs must stay in a band of each other.
 // Run `npm run balance:run` for the full report, `npx tsx scripts/balance-rivals.ts` for rivals.
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { defaultRivals, rivalHealthFor } from '../../src/run';
 import { defaultContent, enemyCombatant, simulateBattle, type Combatant, type StartingBonus } from '../../src/sim';
 import { CHARACTERS, finalHealth, playBotRun, runSeed, type FightSummary, type RunSummary } from '../../scripts/lib/bots';
@@ -18,11 +18,14 @@ const RUNS_PER_CHARACTER = 10;
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 
 describe('whole-run difficulty (sensible bot, real content, three floors)', () => {
-  const runs: RunSummary[] = CHARACTERS.flatMap((c) =>
-    Array.from({ length: RUNS_PER_CHARACTER }, (_, i) => playBotRun(runSeed(1, i), c, 'sensible')),
-  );
+  let runs: RunSummary[] = [];
+  let fights: FightSummary[] = [];
+  // Sixty whole runs: about ten seconds here, so allow for a machine several times slower.
+  beforeAll(() => {
+    runs = CHARACTERS.flatMap((c) => Array.from({ length: RUNS_PER_CHARACTER }, (_, i) => playBotRun(runSeed(1, i), c, 'sensible')));
+    fights = runs.flatMap((r) => r.fights);
+  }, 120_000);
   const share = (f: (r: RunSummary) => boolean) => runs.filter(f).length / runs.length;
-  const fights = runs.flatMap((r) => r.fights);
 
   it('plays three floors', () => {
     expect(defaultContent.rules.run.floors).toBe(3);
@@ -63,6 +66,26 @@ describe('whole-run difficulty (sensible bot, real content, three floors)', () =
 
   it('every character clears floor 1 in some runs', () => {
     for (const c of CHARACTERS) expect(runs.some((r) => r.character === c && r.floor >= 2), c).toBe(true);
+  });
+
+  it('the seeded runs end where the tuned content left them (DESIGN.md 4.9, pinned)', () => {
+    // Ten runs per character cannot show a character inside DESIGN.md 4.9's bands: a rate from ten
+    // runs is uncertain by about 15 points either way, wider than the bands themselves. The bands are
+    // checked by `npm run balance:run` (2,000 runs each; Brakka also with HURT_PRACTICE=0). What ten
+    // seeded runs can do is notice that something moved: each character's runs are pinned, one
+    // letter a run (W: won; otherwise the floor it ended on). Any change to the cards, enemies,
+    // rules, bot or draft that changes how these runs end fails here; then re-run balance:run,
+    // check the bands, and update the pins.
+    const pinned: Record<string, string> = {
+      kessa: '13W13W1221',
+      orrin: '1W21222W21',
+      nettle: '1W11123312',
+      vex: '123323W111',
+      brakka: '1W31W12122',
+      odalys: '32332WWW12',
+    };
+    const ends = (c: string) => runs.filter((r) => r.character === c).map((r) => (r.victory ? 'W' : String(r.floor))).join('');
+    expect(Object.fromEntries(CHARACTERS.map((c) => [c, ends(c)]))).toEqual(pinned);
   });
 
   it('a Rival node costs about what an elite on its floor costs (same players, floors 1 and 2)', () => {

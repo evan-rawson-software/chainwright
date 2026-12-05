@@ -39,10 +39,13 @@ validateDeck(deck, 'kessa');          // { ok: true, value: ResolvedCard[] } | {
 Show `card.text` as the card's text. `effect`/`conditional` are the machine-readable version.
 An amount is a number or `{ ref, mul?, div?, add? }` = `floor(ref * mul / div) + add`, where `ref` is
 `chain`, `block`, `enemyPoison`, `energySpent`, `thorns`, `reloads` (times this side has reloaded:
-0 on pass 1), `cardsBefore` (the played card's slot) or `nextCost` (the next card's effective cost; 0
-for the last card or a cost-"all" card). These are value sources only: no new condition kinds, so
-nothing that switches over `Condition` changes. An Echo reads `cardsBefore` and `nextCost` for its
-own slot (DESIGN.md 3.4).
+0 on pass 1), `cardsBefore` (the played card's slot), `nextCost` (the next card's effective cost; 0
+for the last card or a cost-"all" card) or `missingHealth` (maximum health minus health, never below
+0, read as the op resolves: health the same card lost earlier in its effect counts, an Echo reads it
+afresh, an enemy hit at the same millisecond does not yet; DESIGN.md 3.4). An Echo reads
+`cardsBefore` and `nextCost` for its own slot (DESIGN.md 3.4). Conditions are `link`, `opener`,
+`closer`, `hasBlock`, `enemyPoisoned`, `energyAtLeast` and `bloodied` (health at most half the
+maximum, `health * 2 <= maxHealth`, judged when the card starts, like every condition; DESIGN.md 3.3).
 Every function that takes a deck takes plain ids or card instances (next section).
 
 ## Card instances and upgrades (DESIGN.md 2.10)
@@ -162,6 +165,10 @@ const f = forecastPass(['lunge', 'quick-jab', 'flourish', 'overload', 'bide']);
 // With the player's real situation (the same fields as a Combatant: bonus, reloadMs), so the
 // forecast matches simulateBattle once events have changed them:
 forecastPass(deck, { bonus: run.bonus, reloadMs: run.reloadMs });
+// And with the player's current health (ForecastExtras: health and maxHealth go together, health in
+// 1..maxHealth), which Bloodied and missing health are worked out at. Without it the player is at
+// full health. Nobody is defeated in a forecast: a pass that would kill still shows every card.
+forecastPass(deck, { bonus: run.bonus, reloadMs: run.reloadMs, health: run.health, maxHealth: run.maxHealth });
 f.passLengthMs;   // 7900 (cards + reload)
 f.reloadStartMs;  // 4900
 f.cards[3];       // { slot: 3, cardId: 'overload', startMs: 1900, endMs: 2900,
@@ -187,8 +194,8 @@ forecastPass(['prime', 'tempo-cut']).cards[1].effects;
 
 - `op` is the card op (`damage`, `block`, `poison`, `energy`, `prime`, …). `amount` is what its
   events show: per hit for `damage` (with Might, Primed and any `damageBonus`; `hits` events),
-  energy in units, and what was actually gained, drained or removed (after caps). The forecast
-  player starts hurt, so `heal` shows the full heal. `damageBonus` has no event: its `amount` is the
+  energy in units, and what was actually gained, drained or removed (after caps). A `heal`
+  shows its full amount, whatever the player's health. `damageBonus` has no event: its `amount` is the
   damageBonus op's own value, added to each hit's base before Might and Primed (a Primed hit gets
 twice it, along with the rest of the hit). `prime` is 0.
 - `source` is set when the amount reads a value source: `read` is what the source read as the card

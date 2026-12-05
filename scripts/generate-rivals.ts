@@ -1,6 +1,6 @@
 // npm run rivals:generate — build the bundled rival pool (content/rivals.json, DESIGN.md 6.1).
 //
-// Plays seeded whole runs with the sensible bot (scripts/lib/bots.ts) for all three characters,
+// Plays seeded whole runs with the sensible bot (scripts/lib/bots.ts) for every character,
 // with no rivals of their own (every Rival node holds an elite, so the pool never depends on an
 // earlier pool), and records each run's shareable snapshots: the deck, starting bonus and reload
 // at the first fight of rows 4 to 8 on every floor. For each floor, row and character it keeps up
@@ -14,11 +14,17 @@
 //   row, by a fixed panel of the other candidates recorded at that floor and row (as players at
 //   PANEL_HEALTH of 60 health). Its lethality is the average health it takes from the panel (a kill
 //   counts all of it). For each character, the TYPICAL_SHARE of its candidates nearest the median
-//   lethality of all characters' candidates are eligible, so no character's bundled decks are much
+//   lethality of the slot's candidates are eligible, so no character's bundled decks are much
 //   deadlier or much tamer to face than another's (DESIGN.md 6.1: a Rival node costs about what an
 //   elite costs, whoever the rival is).
 // - Variety: among the eligible, the median-sized deck first, then each time the deck least like
 //   those already kept.
+// - Reference characters: the panel and the median come from the first three characters' candidates
+//   only (Kessa, Orrin, Nettle, the characters the pool was first made for), and every character's
+//   candidates are measured against that same panel and median. Characters added later are chosen the
+//   same way without moving the yardstick, so the entries already in the pool stay exactly as they
+//   were. The file lists the reference characters' entries first, slot by slot, then each later
+//   character's in the same order, and display names follow the file order.
 //
 // The contributed pool (content/rivals-contributed.json) is never read or written here.
 //
@@ -35,7 +41,7 @@ import { BUNDLED_PER_SLOT, rivalKey, validateRivalPool, type RivalSnapshot } fro
 import { createRng, defaultContent, instanceCardId, shuffled, simulateBattle } from '../src/sim';
 import type { CharacterId } from '../src/sim';
 import { CHARACTERS, playBotRun, runSeed } from './lib/bots';
-import { combatant, lethalityOf } from './lib/lethality';
+import { combatant, lethalityOf, REFERENCE_CHARACTERS } from './lib/lethality';
 
 /** The first seed of the generating runs (runSeed spreads the rest). */
 const GEN_SEED = 6_100_001;
@@ -48,6 +54,8 @@ const MIN_DECK = 4;
 const PANEL_SIZE = 24;
 /** The share of a character's candidates (nearest the slot's median lethality) eligible for the pool. */
 const TYPICAL_SHARE = 0.4;
+/** The characters whose candidates make each slot's panel and median (see the header). */
+const REFERENCE = REFERENCE_CHARACTERS;
 
 /**
  * Display names for the bundled rivals: original names that fit the world of foundries, fens,
@@ -229,22 +237,25 @@ async function main(): Promise<void> {
   for (let floor = 1; floor <= floors; floor++) for (let row = rows.from; row <= rows.to; row++) slots.push({ floor, row });
   const scoreJobs: ScoreJob[] = slots.map(({ floor, row }) => {
     const cands = playableOnes.filter((s) => s.floor === floor && s.row === row);
-    // A fixed panel: candidates spread evenly over the (sorted) list, so every character is in it.
-    const step = Math.max(1, cands.length / PANEL_SIZE);
-    const panel = Array.from({ length: Math.min(PANEL_SIZE, cands.length) }, (_, i) => cands[Math.floor(i * step)]!);
+    // A fixed panel: the reference characters' candidates spread evenly over the (sorted) list, so each of them is in it.
+    const ref = cands.filter((s) => REFERENCE.includes(s.characterId));
+    const step = Math.max(1, ref.length / PANEL_SIZE);
+    const panel = Array.from({ length: Math.min(PANEL_SIZE, ref.length) }, (_, i) => ref[Math.floor(i * step)]!);
     return { cands, panel };
   });
   const scores = await parallel('score', scoreJobs, threads, lethality);
   const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 
-  const pool: RivalSnapshot[] = [];
+  // Reference characters first (all slots), then each later character (all slots): see the header.
+  const groups: CharacterId[][] = [[...REFERENCE], CHARACTERS.filter((c) => !REFERENCE.includes(c))];
+  const picks = new Map<string, RivalSnapshot[]>();
   const lethal = new Map<RivalSnapshot, number>();
   const table: string[] = [];
   slots.forEach(({ floor, row }, si) => {
     const { cands } = scoreJobs[si]!;
     const score = scores[si]!;
     cands.forEach((c, i) => lethal.set(c, score[i]!));
-    const mid = median(score);
+    const mid = median(score.filter((_, i) => REFERENCE.includes(cands[i]!.characterId)));
     const cells: string[] = [];
     for (const c of CHARACTERS) {
       const mine = cands.filter((s) => s.characterId === c);
@@ -253,12 +264,14 @@ async function main(): Promise<void> {
         .sort((a, b) => Math.abs(lethal.get(a)! - mid) - Math.abs(lethal.get(b)! - mid))
         .slice(0, Math.max(PER_SLOT, Math.ceil(TYPICAL_SHARE * mine.length)));
       const picked = selectVaried(typical, PER_SLOT);
-      pool.push(...picked);
+      picks.set(`${floor}|${row}|${c}`, picked);
       const all = median(mine.map((s) => lethal.get(s)!));
       cells.push(`${c} ${picked.length} of ${mine.length} (lethality ${all.toFixed(1)} -> ${(picked.reduce((t, s) => t + lethal.get(s)!, 0) / Math.max(1, picked.length)).toFixed(1)})`);
     }
     table.push(`  floor ${floor} row ${row} (median lethality ${mid.toFixed(1)}): ${cells.join(', ')}`);
   });
+  const pool: RivalSnapshot[] = [];
+  for (const group of groups) for (const { floor, row } of slots) for (const c of group) pool.push(...picks.get(`${floor}|${row}|${c}`)!);
   const names = shuffled(createRng(GEN_SEED, 1), NAMES);
   const named = pool.map((s, i) => ({ ...s, name: names[i % names.length]! }));
   const text = format(named);

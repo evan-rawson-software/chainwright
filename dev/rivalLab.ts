@@ -167,7 +167,7 @@ export function prepareHarness(params: URLSearchParams, content: Content, store:
   if (at && TARGETS.includes(at)) {
     const loaded = rivals.load();
     const seed = Number(params.get('seed')) || 1;
-    const character = (['kessa', 'orrin', 'nettle'].includes(params.get('char') ?? '') ? params.get('char') : 'kessa') as CharacterId;
+    const character = (['kessa', 'orrin', 'nettle', 'vex', 'brakka', 'odalys'].includes(params.get('char') ?? '') ? params.get('char') : 'kessa') as CharacterId;
     // &pool=none: a run with no rivals at all, so every Rival node holds a stand-in elite.
     const none = params.get('pool') === 'none';
     const run = playTo(content, at, seed, none || !loaded.ok ? [] : loaded.rivals, character, none ? [] : defaultRivals);
@@ -244,7 +244,7 @@ export function rawPayload(snaps: readonly (Pick<RivalSnapshot, 'floor' | 'row' 
   return `cw1.${toB64([...out, (hsh >>> 24) & 255, (hsh >>> 16) & 255, (hsh >>> 8) & 255, hsh & 255])}`;
 }
 
-const CHAR_INDEX: Record<CharacterId, number> = { kessa: 0, orrin: 1, nettle: 2 };
+const CHAR_INDEX: Record<CharacterId, number> = { kessa: 0, orrin: 1, nettle: 2, vex: 3, brakka: 4, odalys: 5 };
 const raw = (s: RivalSnapshot, over: Partial<RivalSnapshot> & { characterIndex?: number } = {}) => ({
   characterIndex: CHAR_INDEX[s.characterId],
   floor: s.floor,

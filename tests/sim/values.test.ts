@@ -254,7 +254,7 @@ describe('2.8 cap and determinism with the new cards', () => {
 
   it('uses every new card', () => {
     const used = new Set(NEW_DECKS.flat());
-    expect(defaultContent.cards.slice(54).filter((c) => !used.has(c.id)).map((c) => c.id)).toEqual([]);
+    expect(defaultContent.cards.slice(54, 108).filter((c) => !used.has(c.id)).map((c) => c.id)).toEqual([]);
   });
 
   it.each(NEW_DECKS.map((d, i) => [i, d] as const))('deck %i: same inputs give the same result, integers only', (_, deck) => {

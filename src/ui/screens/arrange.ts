@@ -4,14 +4,14 @@
 // (DeckSource), so Training (DESIGN.md 9.1) can set its tasks on it.
 
 import { playerExtras } from '../../run';
-import { forecastPass, type CombatantExtras, type Content, type DeckEntry, type PassForecast } from '../../sim';
+import { forecastPass, type Content, type DeckEntry, type ForecastExtras, type PassForecast } from '../../sim';
 import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { cardView, type CardView } from '../cardView';
 import { extrasSummary, type ExtrasSummary } from '../runView';
 import { h, PARK_EVENT, prefersReducedMotion } from '../dom';
 import { energyAmount, formatEnergy } from '../format';
-import { curveDescription, forecastNotes, forecastSummary, tileAriaLabel, type SlotNote } from '../forecastView';
+import { curveDescription, forecastHealthWords, forecastNotes, forecastSummary, readsHealth, tileAriaLabel, type SlotNote } from '../forecastView';
 import { curvePoints, dropIndex, energyY, layoutRow, moveItem, pxPerMsWithMinimum, type RowLayout } from '../layout';
 
 interface Item {
@@ -46,7 +46,8 @@ export function renderArrange(root: HTMLElement, app: App): () => void {
   return renderDeck(root, app, {
     title: 'Your deck',
     deck: run.deck,
-    extras: playerExtras(run, app.content),
+    // The forecast works Bloodied and missing health out at the run's current health (it says so).
+    extras: { ...playerExtras(run, app.content), health: Math.max(1, run.health), maxHealth: run.maxHealth },
     reloadMs: run.reloadMs,
     summaryExtras: extrasSummary(run, app.content),
     action: h('button', {
@@ -77,8 +78,11 @@ export interface DeckSource {
   title: string;
   /** The deck in its current order. */
   deck: readonly DeckEntry[];
-  /** The player's bonus and reload, for the forecast. */
-  extras: CombatantExtras;
+  /**
+   * The player's bonus and reload, for the forecast, and their current health when known (Bloodied
+   * and missing health are worked out at it; without it, at full health).
+   */
+  extras: ForecastExtras;
   reloadMs: number;
   /** The forecast summary's lines about the player's reload and bonus (null: not shown). */
   summaryExtras: ExtrasSummary;
@@ -155,6 +159,9 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
     summary,
     issues,
     h('p', { class: 'muted small forecast__foot', text: "The forecast covers your own cards only. You never see the enemy's deck before a fight." }),
+    readsHealth(src.deck, content)
+      ? h('p', { class: 'muted small forecast__foot', text: `It works out Bloodied and the health you are missing from ${forecastHealthWords(extras)}, with what your own cards lose or heal on the pass. In a fight they change as you are hurt or healed.` })
+      : '',
   );
 
   root.append(
@@ -214,7 +221,8 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
       t.el.classList.toggle('is-fizzle', !!n.fizzle);
       t.el.classList.toggle('is-selected', it.key === selected);
       t.el.setAttribute('aria-pressed', String(it.key === selected));
-      if (n.fizzle) t.setMarker(`Has ${formatEnergy(n.fizzle.hadUnits)}, needs ${energyAmount(n.fizzle.needUnits)}`, 'off');
+      if (n.defeated) t.setMarker('Defeated before it', 'off');
+      else if (n.fizzle) t.setMarker(`Has ${formatEnergy(n.fizzle.hadUnits)}, needs ${energyAmount(n.fizzle.needUnits)}`, 'off');
       else if (n.condition) t.setMarker(n.condition.label, n.condition.met ? 'on' : 'off');
       else if (n.echo) t.setMarker(n.value && !n.value.ok ? n.value.marker : n.echo, n.why ? 'off' : 'on');
       else if (n.value) t.setMarker(n.value.marker, n.value.ok ? 'on' : 'off');
@@ -292,14 +300,16 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
     if (n.why) {
       noteBox.hidden = false;
       noteBox.className = 'notebox notebox--bad';
-      const title = n.fizzle
+      const title = n.defeated
+        ? 'You would be defeated before this card'
+        : n.fizzle
         ? 'Will fizzle on the first pass'
         : n.condition && !n.condition.met
           ? `${n.condition.label} on the first pass`
           : n.value && !n.value.ok
             ? n.value.label
             : n.echo
-              ? 'Nothing to repeat on the first pass'
+              ? (n.echo === 'Echoes nothing' ? 'Nothing to repeat on the first pass' : n.echo)
               : 'On the first pass';
       noteBox.replaceChildren(h('h3', { class: 'notebox__title', text: title }), h('p', { text: n.why }));
     } else if (n.condition?.met || (n.echo && !n.why) || n.value?.ok) {

@@ -4,6 +4,7 @@
 import eventsJson from '../../content/events.json';
 import {
   bonusErrors,
+  CHARACTER_IDS as SIM_CHARACTER_IDS,
   ContentError,
   defaultContent,
   MAX_FLOORS,
@@ -42,8 +43,8 @@ const isNonNegInt = (v: unknown): v is number => isInt(v) && v >= 0;
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-const CHARACTER_IDS: CharacterId[] = ['kessa', 'orrin', 'nettle'];
-const OWNERS = ['kessa', 'orrin', 'nettle', 'neutral'];
+const CHARACTER_IDS: readonly CharacterId[] = SIM_CHARACTER_IDS;
+const OWNERS: readonly string[] = [...SIM_CHARACTER_IDS, 'neutral'];
 const RARITIES = ['common', 'uncommon', 'rare'];
 const CARD_TYPES = ['attack', 'guard', 'skill'];
 const MODES = ['choose', 'random', 'same'];
@@ -335,7 +336,7 @@ export function validateEvents(raw: unknown, content: Content = defaultContent):
     const charReq = Array.isArray(ev.requires)
       ? (ev.requires as unknown[]).find((r): r is { kind: 'character'; ids: CharacterId[] } => isRec(r) && r.kind === 'character' && Array.isArray(r.ids))
       : undefined;
-    const characters = charReq ? charReq.ids.filter((id) => CHARACTER_IDS.includes(id)) : CHARACTER_IDS;
+    const characters = charReq ? charReq.ids.filter((id) => CHARACTER_IDS.includes(id)) : [...CHARACTER_IDS];
     if (!Array.isArray(ev.choices) || ev.choices.length === 0) {
       errors.push(`${p}.choices: expected a non-empty array`);
       return;

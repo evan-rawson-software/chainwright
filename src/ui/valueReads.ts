@@ -1,14 +1,15 @@
 // Pure: the words for what a card's amounts read when it plays (DESIGN.md 3.4: "for each Reload",
-// "for each card before this one", "the next card's cost", "your Thorns"). The readings are facts
-// of the fight (the pass, the deck position, the next card, the Thorns the simulation recorded);
-// nothing here computes an amount, which the simulation's events already carry.
+// "for each card before this one", "the next card's cost", "your Thorns", "the health you are
+// missing"). The readings are facts of the fight (the pass, the deck position, the next card, the
+// Thorns and health the simulation recorded); nothing here computes an amount, which the
+// simulation's events already carry.
 
 import { resolveCard, type CardDef, type Content, type DeckEntry, type Op, type ValueRef } from '../sim';
 
-/** The four value sources that depend on the deck or the fight rather than the card alone. */
-export const READ_REFS: readonly ValueRef[] = ['reloads', 'cardsBefore', 'nextCost', 'thorns'];
+/** The value sources that depend on the deck or the fight rather than the card alone. */
+export const READ_REFS: readonly ValueRef[] = ['reloads', 'cardsBefore', 'nextCost', 'thorns', 'missingHealth'];
 
-/** Which of the four value sources these ops read, in READ_REFS order. */
+/** Which of the value sources these ops read, in READ_REFS order. */
 export function readRefsOfOps(ops: readonly Op[]): ValueRef[] {
   const found = new Set<ValueRef>();
   for (const op of ops) {
@@ -18,7 +19,7 @@ export function readRefsOfOps(ops: readonly Op[]): ValueRef[] {
   return READ_REFS.filter((r) => found.has(r));
 }
 
-/** Which of the four value sources a card can read (its effect and its conditional line). */
+/** Which of the value sources a card can read (its effect and its conditional line). */
 export function readRefsOfCard(card: CardDef): ValueRef[] {
   return readRefsOfOps([...card.effect, ...(card.conditional?.effect ?? [])]);
 }
@@ -32,6 +33,8 @@ export interface ReadFacts {
   deck: readonly DeckEntry[];
   /** The player's Thorns as the card resolved (null when not known). */
   thorns: number | null;
+  /** The health the player was missing as the card's amounts were worked out (null when not known). */
+  missingHealth?: number | null;
   content?: Content;
 }
 
@@ -60,6 +63,11 @@ export function thornsWords(thorns: number): string {
   return thorns <= 0 ? 'no Thorns' : `${thorns} Thorns`;
 }
 
+/** "12 health missing", "no health missing". */
+export function missingHealthWords(missing: number): string {
+  return missing <= 0 ? 'no health missing' : `${missing} health missing`;
+}
+
 /** What each read value source was, in words, in the order of `refs`. */
 export function readWords(refs: readonly ValueRef[], facts: ReadFacts): string[] {
   const out: string[] = [];
@@ -76,6 +84,9 @@ export function readWords(refs: readonly ValueRef[], facts: ReadFacts): string[]
         break;
       case 'thorns':
         if (facts.thorns !== null) out.push(thornsWords(facts.thorns));
+        break;
+      case 'missingHealth':
+        if (facts.missingHealth !== undefined && facts.missingHealth !== null) out.push(missingHealthWords(facts.missingHealth));
         break;
       default:
         break;

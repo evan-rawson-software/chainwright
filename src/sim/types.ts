@@ -2,7 +2,8 @@
 // Everything here is plain data (JSON-compatible): no classes, no functions.
 
 export type SideId = 'a' | 'b';
-export type CharacterId = 'kessa' | 'orrin' | 'nettle';
+/** The six characters, in their fixed order (DESIGN.md 4.9: the Stage 6 ones come after the first three). */
+export type CharacterId = 'kessa' | 'orrin' | 'nettle' | 'vex' | 'brakka' | 'odalys';
 export type Owner = CharacterId | 'neutral';
 export type Rarity = 'common' | 'uncommon' | 'rare';
 export type CardType = 'attack' | 'guard' | 'skill';
@@ -23,10 +24,21 @@ export type Cost = number | 'all';
  * - reloads: how many times your deck has reloaded this fight (0 during the first pass)
  * - cardsBefore: how many cards are ahead of this one in your deck (0 for the first card)
  * - nextCost: the cost of the next card in your deck (0 for the last card, or a next card costing "all")
+ * - missingHealth: your maximum health minus your health when the amount is worked out, never below
+ *   0 (DESIGN.md 3.4: it counts health this same card has just made you lose)
  *
- * The last three are judged for the card being played: an Echo uses its own position.
+ * reloads, cardsBefore and nextCost are judged for the card being played: an Echo uses its own position.
  */
-export type ValueRef = 'chain' | 'block' | 'enemyPoison' | 'energySpent' | 'thorns' | 'reloads' | 'cardsBefore' | 'nextCost';
+export type ValueRef =
+  | 'chain'
+  | 'block'
+  | 'enemyPoison'
+  | 'energySpent'
+  | 'thorns'
+  | 'reloads'
+  | 'cardsBefore'
+  | 'nextCost'
+  | 'missingHealth';
 
 /** A literal integer, or floor(ref * mul / div) + add (defaults mul 1, div 1, add 0). */
 export type Value = number | { ref: ValueRef; mul?: number; div?: number; add?: number };
@@ -58,7 +70,9 @@ export type Condition =
   | { kind: 'closer' }
   | { kind: 'hasBlock' }
   | { kind: 'enemyPoisoned' }
-  | { kind: 'energyAtLeast'; amount: number };
+  | { kind: 'energyAtLeast'; amount: number }
+  /** Bloodied (DESIGN.md 3.3): your health is at or below half your maximum when the card starts. */
+  | { kind: 'bloodied' };
 
 export interface Conditional {
   condition: Condition;

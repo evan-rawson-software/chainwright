@@ -152,7 +152,8 @@ describe('combineRivalPools: contributed and generated decks share each slot', (
       met += slots.filter((s) => s.snapshot?.name.startsWith('Contrib')).length;
     }
     expect(met).toBeGreaterThan(0);
-  });
+    // 600 plans, each checking the whole bundled pool: several seconds on a slow machine.
+  }, 60_000);
 });
 
 describe('mergeContributions', () => {

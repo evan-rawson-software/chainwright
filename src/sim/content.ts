@@ -30,14 +30,15 @@ export interface RawContent {
   rules: unknown;
 }
 
-const OWNERS = ['kessa', 'orrin', 'nettle', 'neutral'] as const;
-const CHARACTER_IDS = ['kessa', 'orrin', 'nettle'] as const;
+/** The characters in their fixed order (DESIGN.md 4.9: the Stage 6 ones after the first three). */
+export const CHARACTER_IDS = ['kessa', 'orrin', 'nettle', 'vex', 'brakka', 'odalys'] as const satisfies readonly CharacterId[];
+const OWNERS = [...CHARACTER_IDS, 'neutral'] as const;
 const RARITIES = ['common', 'uncommon', 'rare'] as const;
 const CARD_TYPES = ['attack', 'guard', 'skill'] as const;
 const ENEMY_KINDS = ['normal', 'elite', 'boss'] as const;
 const ENEMY_TIERS = ['early', 'middle', 'late'] as const;
 const BONUS_KEYS = ['block', 'might', 'thorns', 'energy'] as const;
-const VALUE_REFS = ['chain', 'block', 'enemyPoison', 'energySpent', 'thorns', 'reloads', 'cardsBefore', 'nextCost'] as const;
+const VALUE_REFS = ['chain', 'block', 'enemyPoison', 'energySpent', 'thorns', 'reloads', 'cardsBefore', 'nextCost', 'missingHealth'] as const;
 const AMOUNT_OPS = [
   'damage',
   'damageBonus',
@@ -126,6 +127,7 @@ function checkCondition(c: unknown, path: string, errors: string[]): void {
     case 'closer':
     case 'hasBlock':
     case 'enemyPoisoned':
+    case 'bloodied':
       checkKeys(c, ['kind'], path, errors);
       return;
     default:

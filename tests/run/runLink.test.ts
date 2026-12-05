@@ -167,7 +167,8 @@ describe('run links: refusing bad input, never throwing', () => {
       [body(ascii('x'), ['slam~20000'], [KESSA_F1R5]), /^The first deck in this link cannot be used: Slam has a duration change of \+20\.0s, which Kessa's events could not make by floor 1, row 5\.$/],
       [body(ascii('x'), ['quick-jab~-5000'], [KESSA_F1R5]), /^The first deck in this link cannot be used: card 1, Quick Jab, is not written in its standard form\.$/],
       // An unknown character; a dictionary index out of range; a bad bonus mask; trailing bytes.
-      [body(ascii('x'), ['strike'], [[3, 1, 5, 30, 0, 1, 0]]), /^The first deck in this link belongs to a character this game does not have\.$/],
+      // (Bytes 0 to 5 are the six characters, in their fixed order; 6 is the first unknown one.)
+      [body(ascii('x'), ['strike'], [[6, 1, 5, 30, 0, 1, 0]]), /^The first deck in this link belongs to a character this game does not have\.$/],
       [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 0, 1, 7]]), /^This link is damaged\. Check that you copied it exactly\.$/],
       [body(ascii('x'), ['strike'], [[0, 1, 5, 30, 16, 1, 0]]), /damaged/],
       [[...body(ascii('x'), ['strike'], [KESSA_F1R5]), 0], /damaged/],

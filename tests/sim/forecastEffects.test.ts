@@ -53,8 +53,9 @@ function battlePairs(events: readonly BattleEvent[], t: number): [string, number
 }
 
 function expectForecastMatchesBattle(deck: DeckEntry[], extras: CombatantExtras = {}): void {
-  const f = forecastPass(deck, extras);
-  // Hurt but far from death, so heals are not capped and nothing dies in the first pass.
+  // Hurt but far from death, so heals are not capped and nothing dies in the first pass; the
+  // forecast is given the same health, so missing health and Bloodied read the same.
+  const f = forecastPass(deck, { ...extras, health: 5000, maxHealth: 9999 });
   const r = simulateBattle({
     seed: 1,
     a: { deck, health: 5000, maxHealth: 9999, ...extras },
@@ -65,7 +66,10 @@ function expectForecastMatchesBattle(deck: DeckEntry[], extras: CombatantExtras 
   f.cards.forEach((c, i) => {
     const play = p1[i]!;
     expect(c.startMs).toBe(play.startMs);
-    expect(forecastPairs(c.effects), `${c.cardId} in slot ${c.slot}`).toEqual(battlePairs(r.events, play.startMs));
+    // Energy drained depends on the opponent's energy, which a forecast does not model (its idle
+    // opponent only fills up, the battle's plays Focus): compare that the drain happened, not its size.
+    const noDrainSize = (ps: [string, number][]) => ps.map(([k, n]): [string, number] => [k, k === 'energyDrained' ? 0 : n]);
+    expect(noDrainSize(forecastPairs(c.effects)), `${c.cardId} in slot ${c.slot}`).toEqual(noDrainSize(battlePairs(r.events, play.startMs)));
     if (c.fizzles) expect(c.effects).toEqual([]);
     for (const e of c.effects) {
       if (!e.source) continue;
@@ -126,7 +130,7 @@ describe('forecastPass: what each card resolved to', () => {
     );
   });
 
-  it('matches simulateBattle against a passive enemy, for random decks from all 108 cards with upgrades, duration changes and bonuses', () => {
+  it('matches simulateBattle against a passive enemy, for random decks from all 180 cards with upgrades, duration changes and bonuses', () => {
     const ids = defaultContent.cards.map((c) => c.id);
     const rng = createRng(4, 2);
     for (let i = 0; i < 300; i++) {

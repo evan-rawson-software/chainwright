@@ -113,6 +113,11 @@ export interface EngineOptions {
   safetyStop: boolean;
   /** Record an OpTrace for every op resolved (forecastPass). */
   trace?: boolean;
+  /**
+   * false: never end the fight on health (forecastPass, whose player may lose more health than it
+   * has: the forecast still shows every card). Default true.
+   */
+  deaths?: boolean;
 }
 
 interface Play {
@@ -128,6 +133,11 @@ interface Play {
   /** The deck position of the card played (for cardsBefore and nextCost). */
   slot: number;
   playIndex: number;
+  /**
+   * Whether this side was Primed when the card started (DESIGN.md 2.6: "your next Attack"). An
+   * Attack doubles only on a Primed it found; one it grants itself (Pincer) waits for the next.
+   */
+  primedAtStart: boolean;
 }
 
 interface Hit {
@@ -246,6 +256,12 @@ function refBase(ref: ValueRef, self: Side, enemy: Side, energySpent: number, sl
     case 'energySpent':
       base = energySpent;
       break;
+    case 'missingHealth':
+      // DESIGN.md 3.4: read when the amount is worked out, so it counts health this card just cost.
+      // Never below 0 or above the maximum: health below 0 (a forecast with deaths off, or a side
+      // already beaten in this millisecond) still reads as the whole maximum missing.
+      base = Math.min(self.maxHealth, Math.max(0, self.maxHealth - self.health));
+      break;
   }
   return base;
 }
@@ -265,6 +281,9 @@ function evalCondition(cond: Condition, self: Side, enemy: Side, slot: number, u
     case 'energyAtLeast':
       // Judged after this card's cost is paid (the caller pays first).
       return self.energy >= cond.amount * unit;
+    case 'bloodied':
+      // At or below half the maximum, in integers (an odd maximum's half is not rounded).
+      return self.health * 2 <= self.maxHealth;
   }
 }
 
@@ -459,6 +478,7 @@ export function runEngine(
         linkResult,
         slot,
         playIndex: play.index,
+        primedAtStart: s.primed,
       });
       // Advance the schedule.
       s.prev = { type: card.type, fizzled, resolved };
@@ -533,6 +553,12 @@ export function runEngine(
             break;
           }
           case 'prime':
+            // An Attack that started Primed and Primes again (Pincer as a Closer) uses up the old
+            // Primed first, so the log and the effects show the consume and then the fresh one.
+            if (p.card.type === 'attack' && p.primedAtStart && s.primed) {
+              s.primed = false;
+              emit(s, { kind: 'primed', primed: false, ...ref });
+            }
             s.primed = true;
             attach(traceOp(p, op, 0), emit(s, { kind: 'primed', primed: true, ...ref }));
             break;
@@ -588,10 +614,13 @@ export function runEngine(
       const s = p.side;
       const spent = p.resolved?.energySpent ?? 0;
       let doubled = false;
-      if (p.card.type === 'attack' && s.primed) {
+      if (p.card.type === 'attack' && p.primedAtStart) {
         doubled = true;
-        s.primed = false;
-        emit(s, { kind: 'primed', primed: false, cardId: p.card.id, ...p.tag });
+        // An Attack that Primes again (Pincer as a Closer) keeps that Primed for the next Attack.
+        if (!p.ops.some((o) => o.op === 'prime')) {
+          s.primed = false;
+          emit(s, { kind: 'primed', primed: false, cardId: p.card.id, ...p.tag });
+        }
       }
       let bonus = 0;
       for (const op of p.ops) {
@@ -645,8 +674,9 @@ export function runEngine(
     for (const thorns of deferredThorns) thorns();
 
     // 3. Deaths, once, at the end of the millisecond.
-    const aDown = a.health <= 0;
-    const bDown = b.health <= 0;
+    const deaths = opts.deaths !== false;
+    const aDown = deaths && a.health <= 0;
+    const bDown = deaths && b.health <= 0;
     if (aDown || bDown) {
       if (aDown) emit(a, { kind: 'defeated' });
       if (bDown) emit(b, { kind: 'defeated' });

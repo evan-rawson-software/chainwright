@@ -6,8 +6,17 @@
 // counting all of it. Deterministic (battle seed 1).
 
 import { rivalKey, type RivalSnapshot } from '../../src/run';
-import { defaultContent, simulateBattle, type Combatant, type Content } from '../../src/sim';
+import { defaultContent, simulateBattle, type CharacterId, type Combatant, type Content } from '../../src/sim';
 import { finalHealth } from './bots';
+
+/**
+ * The characters whose generated decks make the yardstick at each floor and row: the panel and the
+ * median the generated pool is chosen by (scripts/generate-rivals.ts) and the range a contributed
+ * deck is judged against (scripts/submissions/strength.ts). They are the characters the pool was
+ * first made for; characters added later are measured against the same yardstick, so adding them
+ * moves nothing already chosen or judged.
+ */
+export const REFERENCE_CHARACTERS: readonly CharacterId[] = ['kessa', 'orrin', 'nettle'];
 
 /** The panel's health (of 60) when it fights a candidate: about what players arrive at a Rival node with. */
 export const PANEL_HEALTH = 48;

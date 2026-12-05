@@ -1,7 +1,7 @@
 // The words for what a card's amounts read (DESIGN.md 3.4): counts and the next card, never amounts.
 import { describe, expect, it } from 'vitest';
 import { getCard, resolveCard } from '../../src/sim';
-import { cardsBeforeWords, nextCostWords, readRefsOfCard, readRefsOfOps, readWords, reloadsWords, thornsWords } from '../../src/ui/valueReads';
+import { cardsBeforeWords, missingHealthWords, nextCostWords, readRefsOfCard, readRefsOfOps, readWords, reloadsWords, thornsWords } from '../../src/ui/valueReads';
 
 describe('valueReads', () => {
   it('finds the four value sources a card reads, in a fixed order, and ignores the others', () => {
@@ -29,5 +29,15 @@ describe('valueReads', () => {
     expect(readWords(['reloads', 'cardsBefore', 'nextCost', 'thorns'], facts)).toEqual(['2 Reloads', '2 cards before it', 'next card costs 3']);
     expect(readWords(['thorns'], { ...facts, thorns: 3 })).toEqual(['3 Thorns']);
     expect(readWords([], facts)).toEqual([]);
+  });
+  it('the health you are missing: in words, and only when known', () => {
+    expect(missingHealthWords(0)).toBe('no health missing');
+    expect(missingHealthWords(12)).toBe('12 health missing');
+    expect(readRefsOfCard(getCard('hack'))).toEqual(['missingHealth']);
+    expect(readRefsOfCard(getCard('last-stand'))).toEqual(['missingHealth']);
+    const facts = { pass: 1, slot: 0, deck: ['hack'], thorns: null, missingHealth: 9 };
+    expect(readWords(['missingHealth'], facts)).toEqual(['9 health missing']);
+    expect(readWords(['missingHealth'], { ...facts, missingHealth: null })).toEqual([]);
+    expect(readWords(['missingHealth'], { pass: 1, slot: 0, deck: ['hack'], thorns: null })).toEqual([]);
   });
 });

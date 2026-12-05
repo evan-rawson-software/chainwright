@@ -86,7 +86,9 @@ All events at one millisecond resolve together, with neither side having priorit
 
 - A card's damage is one or more **hits**. Each hit is the stated amount plus the attacker's Might.
 - If the attacker is **Primed** and the card is an Attack, every hit of that card is doubled (after
-  adding Might) and Primed is removed. A fizzled Attack does not use up Primed.
+  adding Might) and Primed is removed. A fizzled Attack does not use up Primed. An Attack uses up
+  only the Primed it had when it started: if the card itself makes you Primed (Pincer), that is
+  kept for the Attack after it.
 - Block absorbs damage before health.
 - **Thorns:** each hit that lands makes the attacker take damage equal to the defender's Thorns.
   Thorns damage is absorbed by Block, is not affected by Might, and does not trigger Thorns.
@@ -163,6 +165,7 @@ A card may have one conditional line. Conditions are judged when the card starts
 | If you have Block | Your Block is above 0. |
 | If the enemy is Poisoned | The enemy's Poison is above 0. |
 | If you have N or more energy | Judged after this card's cost is paid. |
+| **Bloodied** | Your health is at or below half your maximum. |
 
 "Instead" replaces the card's base effect; otherwise the conditional effect is added to it.
 
@@ -184,6 +187,13 @@ A card may have one conditional line. Conditions are judged when the card starts
   0 for the last card or a card that costs "all". An Echo reads the card after itself.
 - **Your Thorns:** "your Thorns" is your Thorns when the card resolves, as "your Block" is your
   Block.
+- **Missing health:** "health you are missing" is your maximum health minus your health when the
+  card's amounts are worked out (section 2.5): never below 0 or above your maximum health, and it
+  counts health this same card has just made you lose. In a run it is real: a hurt character starts the fight already missing
+  health. The arrange screen's forecast uses the health the player has now, for this and for
+  Bloodied, and says so; it then follows what the player's own cards lose and heal along the pass.
+  If the player's own cards would take them to 0, the forecast says which card they would be
+  defeated before, and marks that card and those after it.
 
 ### 3.5 Where ordering combos come from
 
@@ -196,7 +206,8 @@ A card may have one conditional line. Conditions are judged when the card starts
 ## 4. Characters and card pools
 
 A run is played as one character. Draft offers draw from that character's pool and from the neutral
-pool. All numbers below are *tuning*.
+pool. All numbers below are *tuning*. There are six characters: Kessa, Orrin and Nettle (sections
+4.1 to 4.3), and Vex, Brakka and Odalys (sections 4.6 to 4.8, added in Stage 6).
 
 Cost "all" means every whole point of energy. Durations are in seconds.
 
@@ -336,8 +347,9 @@ Available to every character. They carry the shared grammar: basics, energy and 
 | Grand Overture | Rare | Skill | 0 | 1.5 | Gain 1 energy. Opener: gain 5 energy instead. |
 | Long Game | Rare | Attack | 1 | 1.0 | Deal 4 damage for each Reload. |
 
-Totals: 108 cards — 72 character cards (24 each: 11 common, 8 uncommon, 5 rare) and 36 neutral
-(17 common, 12 uncommon, 7 rare).
+Totals before Stage 6: 108 cards — 72 character cards (24 each: 11 common, 8 uncommon, 5 rare) and
+36 neutral (17 common, 12 uncommon, 7 rare). Stage 6 adds 72 more character cards (sections 4.6 to
+4.8), for 180.
 
 ### 4.5 Upgrades
 
@@ -455,6 +467,215 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Procession+ | 0 | 0.5 | Gain 1 energy, plus 1 for each 2 cards before this one. |
 | Grand Overture+ | 0 | 1.5 | Gain 1 energy. Opener: gain 6 energy instead. |
 | Long Game+ | 1 | 1.0 | Deal 5 damage for each Reload. |
+| Spark+ | 0 | 0.5 | Deal 3 damage. If you have 3 or more energy: deal 7 instead. |
+| Siphon+ | 1 | 1.0 | Deal 6 damage. The enemy loses 1 energy. |
+| Capacitor+ | 0 | 1.0 | Gain 2 energy. |
+| Static Guard+ | 1 | 1.0 | Gain 7 Block. If you have 3 or more energy: gain 12 Block instead. |
+| Discharge+ | all | 1.0 | Spend all your energy, up to 4. Deal 7 damage for each energy spent. |
+| Ground+ | all | 1.0 | Spend all your energy, up to 3. Gain 7 Block for each energy spent. |
+| Arc+ | 1 | 0.6 | Deal 6 damage. Link (after Skill): gain 1 energy. |
+| Trickle Charge+ | 0 | 0.6 | Gain 1 energy and 4 Block. |
+| Jolt+ | 2 | 0.8 | Deal 14 damage. |
+| Dampen+ | 1 | 0.8 | The enemy loses 4 energy. |
+| Insulate+ | 1 | 1.0 | Gain 8 Block and 1 energy. |
+| Overcharge+ | 0 | 1.0 | Gain 4 energy. |
+| Brownout+ | 2 | 1.0 | Deal 15 damage. The enemy loses 2 energy. |
+| Surge+ | all | 1.2 | Spend all your energy, up to 6. Deal 6 damage for each energy spent. |
+| Feedback+ | 1 | 1.0 | Deal 7 damage. If you have 3 or more energy: deal 15 instead. |
+| Null Field+ | 1 | 1.2 | Gain 12 Block. The enemy loses 1 energy. |
+| Short Fuse+ | 1 | 0.4 | Deal 8 damage. The enemy loses 1 energy. |
+| Stored Power+ | 0 | 1.0 | Gain 3 Block. If you have 5 or more energy: gain 16 Block instead. |
+| Residual Charge+ | 1 | 0.6 | Gain 1 energy. If you have 4 or more energy: gain 5 energy instead. |
+| Thunderhead+ | all | 2.0 | Spend all your energy, up to 8. Deal 7 damage for each energy spent. |
+| Blackout+ | 1 | 2.0 | The enemy loses 6 energy. |
+| Perpetual Engine+ | 0 | 1.5 | Gain 3 energy, plus 1 for each Reload. |
+| Chain Lightning+ | 3 | 1.0 | Deal 9 damage three times. |
+| Faraday Cage+ | all | 1.5 | Spend all your energy, up to 6. Gain 9 Block for each energy spent. |
+| Cleave+ | 1 | 1.0 | Deal 8 damage. Bloodied: deal 12 instead. |
+| Bloodletting+ | 0 | 0.6 | Lose 1 health. Gain 2 energy. |
+| Gash+ | 0 | 0.6 | Lose 1 health. Deal 7 damage. |
+| Scar Tissue+ | 1 | 1.0 | Gain 8 Block. Bloodied: gain 13 Block instead. |
+| Hack+ | 1 | 0.8 | Deal 3 damage, plus 1 for each 4 health you are missing. |
+| Lick Wounds+ | 1 | 1.2 | Heal 4. Bloodied: heal 7 instead. |
+| Grit+ | 1 | 1.2 | Gain 7 Block, plus 1 for each 6 health you are missing. |
+| Blood Price+ | 2 | 1.5 | Lose 3 health. Deal 23 damage. |
+| Leeching Strike+ | 1 | 1.0 | Deal 6 damage and heal 3. |
+| Brace for Pain+ | 0 | 0.5 | Lose 1 health. Gain 7 Block. |
+| Bare Teeth+ | 1 | 0.8 | Gain 1 Might. Bloodied: gain 2 Might instead. |
+| Frenzy+ | 2 | 1.0 | Deal 5 damage three times. Bloodied: deal 5 damage four times instead. |
+| Blood Pact+ | 0 | 1.0 | Lose 3 health. Gain 2 Might. |
+| Crimson Tide+ | 2 | 1.2 | Deal 9 damage, plus 1 for each 3 health you are missing. |
+| Second Skin+ | 2 | 2.0 | Gain 16 Block, plus 1 for each 3 health you are missing. |
+| Feast+ | 2 | 1.5 | Deal 13 damage and heal 5. |
+| Adrenaline+ | 0 | 0.5 | Gain 1 energy. Bloodied: gain 4 energy instead. |
+| Death Wish+ | 0 | 0.5 | Lose 1 health. Your next Attack deals double damage. |
+| Rend+ | 1 | 1.2 | Deal 5 damage twice. Bloodied: heal 3. |
+| Last Stand+ | 1 | 1.0 | Gain 9 Block, plus half the health you are missing. |
+| Executioner+ | 2 | 2.5 | Deal 17 damage, plus half the health you are missing. |
+| Blood Moon+ | 1 | 1.5 | Lose 4 health. Gain 5 Might. |
+| Undying+ | 1 | 2.0 | Heal 6. Bloodied: heal 16 instead. |
+| Berserk+ | 0 | 1.0 | Lose 4 health. Deal 9 damage three times. |
+| Opening Volley+ | 1 | 0.8 | Deal 5 damage twice. Opener: deal 5 damage four times instead. |
+| Closing Argument+ | 1 | 1.0 | Deal 7 damage. Closer: deal 17 instead. |
+| Drill+ | 1 | 0.8 | Deal 6 damage, plus 3 for each Reload. |
+| Formation+ | 1 | 1.0 | Gain 7 Block. Opener: gain 15 Block instead. |
+| Rearguard Action+ | 1 | 1.0 | Gain 7 Block. Closer: gain 16 Block instead. |
+| Briefing+ | 0 | 1.0 | Gain 1 energy and 3 Block. Opener: gain 3 energy and 6 Block instead. |
+| Rear Rank+ | 1 | 1.0 | Deal 7 damage, plus 1 for each card before this one. |
+| Mark Target+ | 1 | 0.8 | Your next Attack deals double damage. Opener: gain 2 energy. |
+| Probe+ | 0 | 0.5 | Deal 4 damage. Opener: deal 8 instead. |
+| Entrench+ | 1 | 1.5 | Gain 8 Block, plus 4 for each Reload. |
+| Countermarch+ | 1 | 0.8 | Gain 1 Might. Closer: gain 3 Might instead. |
+| Rehearse+ | 1 | 0.5 | Repeat the effect of the card before this one. |
+| Pincer+ | 1 | 1.0 | Deal 8 damage. Closer: your next Attack deals double damage. |
+| Final Push+ | 1 | 1.2 | Deal 6 damage. Closer: deal 6 damage three times instead. |
+| Attrition+ | 2 | 1.5 | Deal 10 damage, plus 6 for each Reload. |
+| Phalanx+ | 2 | 1.5 | Gain 8 Block. Closer: gain 8 Block, plus 3 for each card before this one, instead. |
+| Read the Field+ | 1 | 0.6 | Your next Attack deals double damage. Gain 1 energy for each Reload. |
+| Drilled Volley+ | 2 | 1.0 | Deal 4 damage, plus 1 for each Reload, three times. |
+| Hold the Line+ | 1 | 1.0 | Gain 7 Block. Link (after Skill): gain 14 Block instead. |
+| Encore+ | 1 | 0.1 | Repeat the effect of the card before this one. |
+| Campaign+ | 1 | 1.0 | Gain 1 Might, plus 3 for each Reload. |
+| Alpha Strike+ | 2 | 2.0 | Deal 12 damage. Opener: deal 12 damage three times instead. |
+| Curtain Call+ | 2 | 1.5 | Deal 6 damage. Closer: deal 6 damage for each card before this one instead. |
+| Master Plan+ | 0 | 1.0 | Gain 1 energy. Opener: gain 4 energy and your next Attack deals double damage instead. |
+
+### 4.6 Vex, the Conduit
+
+Energy. Banks it, spends it all at once, and starves the enemy of theirs. Starting health 60.
+
+Vex's cards use only rules that already exist: energy gain, energy drain, cost "all" and "if you
+have N or more energy". An enemy with no energy fizzles its cards (section 2.3), which is how Vex
+defends.
+
+| Card | Rarity | Type | Cost | Duration | Effect |
+|---|---|---|---|---|---|
+| Spark | Common | Attack | 0 | 0.5 | Deal 2 damage. If you have 3 or more energy: deal 5 instead. |
+| Siphon | Common | Attack | 1 | 1.0 | Deal 4 damage. The enemy loses 1 energy. |
+| Capacitor | Common | Skill | 0 | 1.4 | Gain 2 energy. |
+| Static Guard | Common | Guard | 1 | 1.0 | Gain 5 Block. If you have 3 or more energy: gain 9 Block instead. |
+| Discharge | Common | Attack | all | 1.0 | Spend all your energy, up to 3. Deal 7 damage for each energy spent. |
+| Ground | Common | Guard | all | 1.0 | Spend all your energy, up to 3. Gain 6 Block for each energy spent. |
+| Arc | Common | Attack | 1 | 0.6 | Deal 4 damage. Link (after Skill): gain 1 energy. |
+| Trickle Charge | Common | Skill | 0 | 0.6 | Gain 1 energy and 2 Block. |
+| Jolt | Common | Attack | 2 | 0.8 | Deal 10 damage. |
+| Dampen | Common | Skill | 1 | 0.8 | The enemy loses 3 energy. |
+| Insulate | Common | Guard | 1 | 1.0 | Gain 5 Block and 1 energy. |
+| Overcharge | Uncommon | Skill | 0 | 1.5 | Gain 4 energy. |
+| Brownout | Uncommon | Attack | 2 | 1.0 | Deal 12 damage. The enemy loses 2 energy. |
+| Surge | Uncommon | Attack | all | 1.2 | Spend all your energy, up to 5. Deal 6 damage for each energy spent. |
+| Feedback | Uncommon | Attack | 1 | 1.0 | Deal 7 damage. If you have 4 or more energy: deal 15 instead. |
+| Null Field | Uncommon | Guard | 1 | 1.2 | Gain 9 Block. The enemy loses 1 energy. |
+| Short Fuse | Uncommon | Attack | 1 | 0.4 | Deal 6 damage. The enemy loses 1 energy. |
+| Stored Power | Uncommon | Guard | 0 | 1.0 | Gain 3 Block. If you have 5 or more energy: gain 12 Block instead. |
+| Residual Charge | Uncommon | Skill | 1 | 0.6 | Gain 1 energy. If you have 4 or more energy: gain 4 energy instead. |
+| Thunderhead | Rare | Attack | all | 2.0 | Spend all your energy, up to 8. Deal 6 damage for each energy spent. |
+| Blackout | Rare | Skill | 2 | 2.0 | The enemy loses 6 energy. |
+| Perpetual Engine | Rare | Skill | 0 | 1.5 | Gain 2 energy, plus 1 for each Reload. |
+| Chain Lightning | Rare | Attack | 3 | 1.0 | Deal 8 damage three times. |
+| Faraday Cage | Rare | Guard | all | 1.5 | Spend all your energy, up to 6. Gain 7 Block for each energy spent. |
+
+### 4.7 Brakka, the Reaver
+
+Blood. Pays health for power, hits harder the more hurt they are, and takes some of it back.
+Starting health 63.
+
+Brakka uses two additions to the rules: the **Bloodied** condition (section 3.3) and the **missing
+health** value (section 3.4). Because health carries between fights, a hurt Brakka starts the next
+fight already stronger and already closer to death.
+
+| Card | Rarity | Type | Cost | Duration | Effect |
+|---|---|---|---|---|---|
+| Cleave | Common | Attack | 1 | 1.0 | Deal 6 damage. Bloodied: deal 9 instead. |
+| Bloodletting | Common | Skill | 0 | 0.6 | Lose 2 health. Gain 2 energy. |
+| Gash | Common | Attack | 0 | 0.6 | Lose 1 health. Deal 5 damage. |
+| Scar Tissue | Common | Guard | 1 | 1.0 | Gain 6 Block. Bloodied: gain 10 Block instead. |
+| Hack | Common | Attack | 1 | 0.8 | Deal 3 damage, plus 1 for each 5 health you are missing. |
+| Lick Wounds | Common | Skill | 1 | 1.2 | Heal 3. Bloodied: heal 5 instead. |
+| Grit | Common | Guard | 1 | 1.2 | Gain 5 Block, plus 1 for each 6 health you are missing. |
+| Blood Price | Common | Attack | 2 | 1.5 | Lose 3 health. Deal 18 damage. |
+| Leeching Strike | Common | Attack | 1 | 1.0 | Deal 5 damage and heal 2. |
+| Brace for Pain | Common | Guard | 0 | 0.5 | Lose 1 health. Gain 5 Block. |
+| Bare Teeth | Common | Skill | 1 | 1.2 | Gain 1 Might. Bloodied: gain 2 Might instead. |
+| Frenzy | Uncommon | Attack | 2 | 1.0 | Deal 4 damage three times. Bloodied: deal 4 damage four times instead. |
+| Blood Pact | Uncommon | Skill | 0 | 1.0 | Lose 4 health. Gain 2 Might. |
+| Crimson Tide | Uncommon | Attack | 2 | 1.2 | Deal 6 damage, plus 1 for each 3 health you are missing. |
+| Second Skin | Uncommon | Guard | 2 | 2.0 | Gain 12 Block, plus 1 for each 3 health you are missing. |
+| Feast | Uncommon | Attack | 2 | 1.5 | Deal 10 damage and heal 5. |
+| Adrenaline | Uncommon | Skill | 0 | 0.5 | Gain 1 energy. Bloodied: gain 3 energy instead. |
+| Death Wish | Uncommon | Skill | 0 | 0.5 | Lose 2 health. Your next Attack deals double damage. |
+| Rend | Uncommon | Attack | 1 | 1.2 | Deal 4 damage twice. Bloodied: heal 3. |
+| Last Stand | Rare | Guard | 1 | 1.0 | Gain 5 Block, plus half the health you are missing. |
+| Executioner | Rare | Attack | 3 | 2.5 | Deal 17 damage, plus half the health you are missing. |
+| Blood Moon | Rare | Skill | 1 | 1.5 | Lose 4 health. Gain 4 Might. |
+| Undying | Rare | Skill | 2 | 2.0 | Heal 6. Bloodied: heal 16 instead. |
+| Berserk | Rare | Attack | 0 | 1.0 | Lose 4 health. Deal 7 damage three times. |
+
+### 4.8 Odalys, the Tactician
+
+Sequence. Openers, Closers and repeats; her deck gets better every time it comes round. Starting
+health 60.
+
+Odalys's cards use only rules that already exist. Only one card can be first and one last, so her
+Openers and Closers compete for the same two places; Primed carries across the reload, so a Closer
+can set up the next pass's Opener.
+
+| Card | Rarity | Type | Cost | Duration | Effect |
+|---|---|---|---|---|---|
+| Opening Volley | Common | Attack | 1 | 0.8 | Deal 4 damage twice. Opener: deal 4 damage four times instead. |
+| Closing Argument | Common | Attack | 1 | 1.0 | Deal 6 damage. Closer: deal 14 instead. |
+| Drill | Common | Attack | 1 | 0.8 | Deal 5 damage, plus 2 for each Reload. |
+| Formation | Common | Guard | 1 | 1.0 | Gain 6 Block. Opener: gain 12 Block instead. |
+| Rearguard Action | Common | Guard | 1 | 1.0 | Gain 6 Block. Closer: gain 13 Block instead. |
+| Briefing | Common | Skill | 0 | 1.0 | Gain 1 energy and 3 Block. Opener: gain 2 energy and 6 Block instead. |
+| Rear Rank | Common | Attack | 1 | 1.0 | Deal 5 damage, plus 1 for each card before this one. |
+| Mark Target | Common | Skill | 1 | 0.8 | Your next Attack deals double damage. Opener: gain 1 energy. |
+| Probe | Common | Attack | 0 | 0.5 | Deal 3 damage. Opener: deal 6 instead. |
+| Entrench | Common | Guard | 1 | 1.5 | Gain 6 Block, plus 3 for each Reload. |
+| Countermarch | Common | Skill | 1 | 0.8 | Gain 1 Might. Closer: gain 2 Might instead. |
+| Rehearse | Uncommon | Skill | 2 | 0.5 | Repeat the effect of the card before this one. |
+| Pincer | Uncommon | Attack | 1 | 1.0 | Deal 6 damage. Closer: your next Attack deals double damage. |
+| Final Push | Uncommon | Attack | 1 | 1.2 | Deal 5 damage. Closer: deal 5 damage three times instead. |
+| Attrition | Uncommon | Attack | 2 | 1.5 | Deal 8 damage, plus 5 for each Reload. |
+| Phalanx | Uncommon | Guard | 2 | 1.5 | Gain 8 Block. Closer: gain 8 Block, plus 2 for each card before this one, instead. |
+| Read the Field | Uncommon | Skill | 1 | 1.0 | Your next Attack deals double damage. Gain 1 energy for each Reload. |
+| Drilled Volley | Uncommon | Attack | 2 | 1.0 | Deal 3 damage, plus 1 for each Reload, three times. |
+| Hold the Line | Uncommon | Guard | 1 | 1.0 | Gain 6 Block. Link (after Skill): gain 11 Block instead. |
+| Encore | Rare | Skill | 1 | 0.3 | Repeat the effect of the card before this one. |
+| Campaign | Rare | Skill | 1 | 1.0 | Gain 1 Might, plus 2 for each Reload. |
+| Alpha Strike | Rare | Attack | 2 | 2.0 | Deal 10 damage. Opener: deal 10 damage three times instead. |
+| Curtain Call | Rare | Attack | 2 | 1.5 | Deal 6 damage. Closer: deal 5 damage for each card before this one instead. |
+| Master Plan | Rare | Skill | 0 | 1.0 | Gain 1 energy. Opener: gain 3 energy and your next Attack deals double damage instead. |
+
+### 4.9 Adding the Stage 6 characters
+
+- Each new character has 24 cards (11 common, 8 uncommon, 5 rare), each with one upgrade listed in
+  section 4.5 under the same conventions as the existing ones.
+- The tables in 4.6 to 4.8 fix each card's name, type, rarity and what it does. Their numbers are
+  first drafts: they are tuned with the automated players until the targets below hold, and the
+  tables are then updated to the numbers shipped.
+- **Targets.** For each new character the sensible automated player's results (win the whole run,
+  reach floor 2, reach floor 3) fall inside the range the three existing characters span, widened
+  by 3 points each way. The automated player may not be given a way of playing that only one
+  character's decks can trigger in order to meet them: where it is, the character must be inside
+  the range with and without it. Existing characters' cards, the neutral pool and the enemies do not
+  change, so the existing characters' results move only as far as meeting the new characters'
+  decks at Rival nodes moves them (a point or two as measured, which is within the noise of the
+  samples). No single card may be the reason a
+  character meets its targets: with any one of its cards removed from the pool, the character's
+  whole-run win rate stays within 5 points.
+- **Order.** The new characters come after the existing three everywhere an order matters (lists,
+  data files, the encoding of run links), so every existing run link and every collected or
+  contributed rival still reads the same.
+- **Rivals.** The bundled pool gains generated decks for the new characters on every floor, chosen
+  the same way as the existing ones and measured against the same yardstick (section 6.1). The
+  decks already in the pool stay as they are.
+- **Saved runs.** A run saved before the new characters arrive must still open, or be refused with
+  the existing clear message; it must never open as a different run.
+- **Screens.** Character select shows six characters without crowding at any width. Wherever a
+  card can read missing health or be Bloodied, the screen showing it (the forecast, the fight's
+  detail panel and log) says what it read.
+- **How to play** gains Bloodied and missing health.
 
 ## 5. Run structure
 
@@ -474,7 +695,8 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 - **Ordering:** you can reorder your deck between battles at any time. You never see the enemy's
   deck before a fight, and nothing asks you to reorder for a particular opponent.
 - **Health:** carries over from battle to battle. One life: reaching 0 ends the run. Beating the
-  third boss wins it. Starting health is 60 (*tuning*).
+  third boss wins it. Starting health is 60 unless the character's section says otherwise
+  (*tuning*).
 - **Shops:** battles pay gold. Shops sell cards and card removal.
 - **Rest sites:** heal, or upgrade one card.
 - **Events:** a short choice with a trade-off.
@@ -683,9 +905,14 @@ adds submissions through GitHub. All numbers are *tuning*.
 
 **The bundled pool**
 
-- The game ships with a pool of snapshots covering every floor, rows 4 to 8, for all three
-  characters. Until players contribute, it is generated by automated players' runs and stored as a
+- The game ships with a pool of snapshots covering every floor, rows 4 to 8, for every
+  character. Until players contribute, it is generated by automated players' runs and stored as a
   content file.
+- **The yardstick.** How dangerous a deck is, both when the generated pool is chosen and when a
+  contributed deck is judged, is measured against the generated decks of the first three
+  characters (Kessa, Orrin, Nettle) at that floor and row. Characters added later are measured
+  against that same yardstick, so adding a character changes neither the decks already chosen nor
+  the verdict on a deck already judged.
 
 **Run links** (Part A)
 
@@ -726,12 +953,14 @@ Each stage is a playable release on the GitHub Pages site.
    run links. Part B: submissions through GitHub. Details in section 6.1.
 5. **Stage 5 — learning the game.** Training lessons, first-time tips on every run screen, and a
    How to play page. Details in section 9.
-6. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
+6. **Stage 6 — more classes.** Vex, Brakka and Odalys, each with 24 cards and upgrades, rival
+   decks and tuning. Details in sections 4.6 to 4.9.
+7. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
    between runs.
 
 ## 8. Screens (Stage 1)
 
-- **Character select:** the three characters, each with a one-line identity and a look at their
+- **Character select:** every character, each with a one-line identity and a look at their
   card pool.
 - **Opening draft:** three full-size cards to choose from, the pick count, and the deck so far.
 - **Arrange deck:** the cards in play order as a row whose widths follow duration, ending in the

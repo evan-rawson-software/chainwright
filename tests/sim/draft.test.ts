@@ -53,7 +53,7 @@ describe('seeded generator', () => {
 });
 
 describe('draft offers', () => {
-  const chars: CharacterId[] = ['kessa', 'orrin', 'nettle'];
+  const chars: CharacterId[] = ['kessa', 'orrin', 'nettle', 'vex', 'brakka', 'odalys'];
 
   it('six offers of three distinct cards from the character and neutral pools', () => {
     for (const ch of chars) {
@@ -75,33 +75,37 @@ describe('draft offers', () => {
   });
 
   it('roughly 60/40 character/neutral and 60/30/10 common/uncommon/rare', () => {
-    const rng = createRng(2024);
-    let total = 0;
-    let character = 0;
-    const rarity = { common: 0, uncommon: 0, rare: 0 };
-    for (let i = 0; i < 6000; i++) {
-      for (const id of generateOffer(rng, 'nettle')) {
-        const c = getCard(id);
-        total++;
-        if (c.owner === 'nettle') character++;
-        rarity[c.rarity]++;
+    for (const ch of chars) {
+      const rng = createRng(2024);
+      let total = 0;
+      let character = 0;
+      const rarity = { common: 0, uncommon: 0, rare: 0 };
+      for (let i = 0; i < 6000; i++) {
+        for (const id of generateOffer(rng, ch)) {
+          const c = getCard(id);
+          total++;
+          if (c.owner === ch) character++;
+          rarity[c.rarity]++;
+        }
       }
+      // Re-rolling duplicates within an offer skews these slightly toward the larger buckets.
+      expect(character / total, ch).toBeGreaterThan(0.55);
+      expect(character / total).toBeLessThan(0.63);
+      expect(rarity.common / total).toBeGreaterThan(0.56);
+      expect(rarity.common / total).toBeLessThan(0.64);
+      expect(rarity.uncommon / total).toBeGreaterThan(0.27);
+      expect(rarity.uncommon / total).toBeLessThan(0.33);
+      expect(rarity.rare / total).toBeGreaterThan(0.08);
+      expect(rarity.rare / total).toBeLessThan(0.12);
     }
-    // Re-rolling duplicates within an offer skews these slightly toward the larger buckets.
-    expect(character / total).toBeGreaterThan(0.55);
-    expect(character / total).toBeLessThan(0.63);
-    expect(rarity.common / total).toBeGreaterThan(0.56);
-    expect(rarity.common / total).toBeLessThan(0.64);
-    expect(rarity.uncommon / total).toBeGreaterThan(0.27);
-    expect(rarity.uncommon / total).toBeLessThan(0.33);
-    expect(rarity.rare / total).toBeGreaterThan(0.08);
-    expect(rarity.rare / total).toBeLessThan(0.12);
   });
 
   it('every card of the pool eventually appears', () => {
-    const seen = new Set<string>();
-    for (let seed = 0; seed < 300; seed++) for (const o of draftOffers(seed, 'orrin')) o.forEach((id) => seen.add(id));
-    expect(seen.size).toBe(60); // Orrin's 24 cards and the 36 neutral cards
+    for (const ch of chars) {
+      const seen = new Set<string>();
+      for (let seed = 0; seed < 300; seed++) for (const o of draftOffers(seed, ch)) o.forEach((id) => seen.add(id));
+      expect(seen.size, ch).toBe(60); // the character's 24 cards and the 36 neutral cards
+    }
   });
 
   it('respects a custom number of picks', () => {

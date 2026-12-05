@@ -77,9 +77,9 @@ describe('neither side has priority at one millisecond (2.5)', () => {
     expectMirror(ab, ba);
   });
 
-  it('random decks from all 108 cards, with upgrades, duration changes, bonuses and equal reloads, mirror event for event', () => {
+  it('random decks from all 180 cards, with upgrades, duration changes, bonuses and equal reloads, mirror event for event', () => {
     const ids = defaultContent.cards.map((c) => c.id);
-    expect(ids.length).toBe(108);
+    expect(ids.length).toBe(180);
     const rng = createRng(20261203, 7);
     const deck = (): DeckEntry[] => {
       const n = 3 + nextInt(rng, 6);
@@ -107,7 +107,7 @@ describe('neither side has priority at one millisecond (2.5)', () => {
       for (const e of ab.events) if ('cardId' in e) seen.add(e.cardId);
     }
     // The pairs exercise most of the pool.
-    expect(seen.size).toBeGreaterThan(90);
+    expect(seen.size).toBeGreaterThan(150);
   });
 
   it('every card against every card at the same millisecond, base and upgraded, mirrors event for event', () => {
@@ -123,8 +123,10 @@ describe('neither side has priority at one millisecond (2.5)', () => {
     let pairs = 0;
     for (let i = 0; i < instances.length; i++) {
       for (let j = i + 1; j < instances.length; j++) {
-        const x: Combatant = { deck: [instances[i]!], health: 60, maxHealth: 60, bonus };
-        const y: Combatant = { deck: [instances[j]!], health: 60, maxHealth: 60, bonus };
+        // Every other pair is hurt to half health, so Bloodied holds and missing health reads 30.
+        const health = (i + j) % 2 === 0 ? 60 : 30;
+        const x: Combatant = { deck: [instances[i]!], health, maxHealth: 60, bonus };
+        const y: Combatant = { deck: [instances[j]!], health, maxHealth: 60, bonus };
         const ab = simulateBattle({ seed: 1, a: x, b: y }, short);
         const ba = simulateBattle({ seed: 1, a: y, b: x }, short);
         // A cheap comparison first; the full one on a mismatch, for a readable diff.
@@ -132,6 +134,7 @@ describe('neither side has priority at one millisecond (2.5)', () => {
         pairs++;
       }
     }
-    expect(pairs).toBe((216 * 215) / 2);
-  });
+    expect(pairs).toBe((360 * 359) / 2);
+    // About 129,000 short fights: several seconds on a slow machine.
+  }, 60_000);
 });

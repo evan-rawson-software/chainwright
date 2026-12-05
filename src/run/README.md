@@ -243,7 +243,7 @@ test the card's current, resolved type, owner, rarity, duration and upgrade.
 
 ```ts
 playerExtras(run);           // { bonus?, reloadMs? }: what simulateBattle, forecastPass and passLengthMs need
-deckFizzles(run);            // first-pass fizzles of run.deck with the player's real extras
+deckFizzles(run);            // first-pass fizzles of run.deck with the player's real extras and current health
 firstPassFizzles(deck, extras); // the same for any deck (firstPassFizzles(deck) without extras)
 forecastPass(run.deck, playerExtras(run));   // the sim's forecast, matching the real fight
 passLengthMs(run.deck, playerExtras(run));   // pass length including the player's own reload
