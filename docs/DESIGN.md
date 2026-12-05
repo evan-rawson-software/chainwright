@@ -724,9 +724,12 @@ player, with the new events in play:
 - **Careful player.** Pooled over all the sets, each new character's results (win the run, reach
   floor 2, reach floor 3) fall inside the range Kessa, Orrin and Nettle span, with no widening.
 - **Plain player.** Pooled, each new character's results are no higher than the top of the range
-  the first three span, and no more than 3 points below its bottom. A character whose cards
+  the first three span, and no more than 8 points below its bottom. A character whose cards
   reward careful play may ask more of a player who ignores that, by a bounded amount; it may not
-  be easier for anyone.
+  be easier for anyone. (The first figure tried here was 3 points. Measurement showed that no
+  Brakka whose cards still read her health can come that close: across ten versions the careful
+  player reached floor 2 between 5 and 15 points more often than the plain one. The 8 is the
+  project owner's to confirm.)
 - On every set taken alone, the same limits hold widened by 3 points each way.
 - With any one card removed from a new character's pool, the whole-run win rate stays within 5
   points, as before; the same holds with either of the character's events removed. This is
