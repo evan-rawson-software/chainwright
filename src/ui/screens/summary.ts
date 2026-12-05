@@ -7,6 +7,7 @@ import { h } from '../dom';
 import { seedHref } from '../seed';
 import { runSummary, type FloorStat } from '../runView';
 import { deckSoFar } from './draft';
+import { fightRecap, tipWithRecap } from './fightRecap';
 import { sharePanel } from './share';
 
 function floorItem(f: FloorStat, endedHere: boolean): HTMLElement {
@@ -37,9 +38,13 @@ export function renderSummary(root: HTMLElement, app: App): () => void {
         ? `${s.character}'s run was ended by ${s.endedBy}, ${s.endedByRival}.`
         : `${s.character}'s run was ended by ${s.endedBy ?? 'an enemy'}.`;
   const share = sharePanel(app);
+  // After a loss or a draw, the fight that ended the run (there is no after-fight screen).
+  const recap = fightRecap(app);
 
   root.append(
     app.header('Run summary'),
+    tipWithRecap(app, null, recap) ?? '',
+    recap ?? '',
     h(
       'section',
       { class: `panel result result--${s.victory ? 'win' : 'loss'}` },

@@ -1,9 +1,10 @@
 // Event (DESIGN.md 5.2, 8): the scene and each choice with what it does (unavailable ones with the
 // reason); after choosing, the outcome and a running log, and each step in place: a card from the
 // deck (with a before/after preview, and a confirmation for a removal or a transform), one of
-// several offered cards, or the event's fight (which goes through the normal combat and after-fight
-// screens and comes back here). Then back to the map. Everything shown comes from eventView, which
-// reads currentEvent, pendingCardChoice and pendingCardOffer; nothing here is a rule.
+// several offered cards, or the event's fight (which goes through the normal combat screen and comes
+// back here, or to the reward first, opening with the fight's recap). Then back to the map.
+// Everything shown comes from eventView, which reads currentEvent, pendingCardChoice and
+// pendingCardOffer; nothing here is a rule.
 
 import { currentNode, deckFizzles } from '../../run';
 import type { App } from '../app';
@@ -15,6 +16,7 @@ import { createPickGuard, type PickGuard } from '../pickGuard';
 import { runBar } from '../runBar';
 import { fizzleFlag } from '../runView';
 import { deckSoFar } from './draft';
+import { fightRecap, tipWithRecap } from './fightRecap';
 
 export function renderEvent(root: HTMLElement, app: App): void {
   const content = app.content;
@@ -28,6 +30,8 @@ export function renderEvent(root: HTMLElement, app: App): void {
   const act = (action: Parameters<App['act']>[0], said = ''): void => {
     if (!guard.ready()) return;
     if (!app.act(action)) return;
+    // The event has gone on from its fight: the recap is about what came before.
+    recap?.remove();
     if (app.run?.phase !== 'event') {
       app.go();
       return;
@@ -208,6 +212,8 @@ export function renderEvent(root: HTMLElement, app: App): void {
 
   const run = app.run!;
   const node = currentNode(run)!;
-  root.append(app.header(`Floor ${run.floor} · Event, row ${node.row}`), app.tip('event') ?? '', barWrap, body, live);
+  // Back from the event's fight (one that gave no reward): its recap.
+  const recap = fightRecap(app);
+  root.append(app.header(`Floor ${run.floor} · Event, row ${node.row}`), tipWithRecap(app, 'event', recap) ?? '', recap ?? '', barWrap, body, live);
   render(false);
 }

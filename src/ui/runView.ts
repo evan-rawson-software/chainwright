@@ -1,4 +1,4 @@
-// Pure: the words and numbers the run screens show (top bar, title, node strip, after-fight, run
+// Pure: the words and numbers the run screens show (top bar, title, node strip, fight recap, run
 // summary). Every number comes from the run and simulation modules; nothing here is a rule.
 
 import {
@@ -34,7 +34,7 @@ import {
   type StartingBonus,
 } from '../sim';
 import { cardView, nameWithMarks } from './cardView';
-import { formatSeconds } from './format';
+import { formatClock, formatSeconds } from './format';
 
 /** "Row 4 of 9", "The boss", or "Not started" (row 0). */
 export function rowLabel(row: number, rows: number): string {
@@ -163,7 +163,7 @@ export function extrasSummary(run: RunState, content: Content): ExtrasSummary {
 }
 
 /**
- * The fight the after-fight screen (and "watch again") shows: currentFight, or, right after an
+ * The fight the recap (recapFight) and "watch again" show: currentFight, or, right after an
  * event's fight that offered no card (the run is back in the event), that event's fight. null when
  * there is none to show.
  */
@@ -174,6 +174,38 @@ export function shownFight(run: RunState): FightRecord | null {
   const last = run.history[run.history.length - 1];
   if (!last || last.eventId !== run.event.eventId || last.nodeId !== run.event.nodeId || last.floor !== run.floor) return null;
   return run.event.log.some((l) => l.kind === 'fight') ? last : null;
+}
+
+/**
+ * The fight a screen's recap shows (there is no after-fight screen; DESIGN.md 8): on the reward,
+ * the fight it rewards; back at an event, its fight when that gave no reward (one that did was
+ * recapped on the reward); on the run summary after a loss or a draw, the fight that ended the run
+ * (a won run's last fight was recapped on the boss's reward). null when there is none.
+ */
+export function recapFight(run: RunState): FightRecord | null {
+  switch (run.phase) {
+    case 'reward':
+      return shownFight(run);
+    case 'event': {
+      const f = shownFight(run);
+      return f && !f.cardReward ? f : null;
+    }
+    case 'over':
+      return run.outcome === 'victory' ? null : currentFight(run);
+    default:
+      return null;
+  }
+}
+
+/**
+ * Where a run's fight leads once it is finished, for the fight screen's button (known from the
+ * record before finishFight): the reward after a win that offers one, the event after an event's
+ * fight that offers none, the run summary after a loss or a draw.
+ */
+export function afterFightLabel(record: FightRecord): string {
+  if (record.winner !== 'a') return 'See the run summary';
+  if (record.cardReward) return record.nodeType === 'boss' ? "Claim the boss's reward" : 'Choose a reward';
+  return record.eventId !== null ? 'Back to the event' : 'Continue';
 }
 
 /** "41 / 60". */
@@ -298,9 +330,11 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
 export interface FightOutcome {
   verdict: 'Victory' | 'Defeat' | 'Draw';
   won: boolean;
-  line: string;
+  /** The outcome in a few words, for the fight recap: "You beat Rust Warden." */
+  recap: string;
+  /** How long the fight lasted: "0:09.4". */
+  length: string;
   enemyName: string;
-  healthBefore: number;
   healthAfter: number;
   maxHealth: number;
   /** Health lost in the fight (0 or more). */
@@ -315,19 +349,18 @@ export interface FightOutcome {
   enemyDeck: string[];
 }
 
-/** The after-fight screen's verdict and numbers for a recorded fight. */
+/** The fight recap's verdict and numbers for a recorded fight. */
 export function fightOutcome(record: FightRecord, rows: number, content: Content): FightOutcome {
   const enemy = fightOpponent(record, content);
   const won = record.winner === 'a';
   const verdict = won ? 'Victory' : record.winner === 'draw' ? 'Draw' : 'Defeat';
   const floors = floorCount(content);
-  const bossOfWhat = floors <= 1 ? 'the boss' : record.floor >= floors ? 'the last boss' : `the boss of floor ${record.floor}`;
-  const line = won
-    ? record.nodeType === 'boss'
-      ? `You beat ${enemy.name}, ${bossOfWhat}.`
-      : `You beat ${enemy.name}.`
+  // Short, to sit on one row with the figures (the recap's first row; the length is one of them):
+  // where the fight was, and for a boss which floor's, is in the opponent's details.
+  const recap = won
+    ? `You beat ${enemy.name}.`
     : record.winner === 'draw'
-      ? `Neither you nor ${enemy.name} came out ahead. A draw counts as a loss, so the run ends.`
+      ? `A draw with ${enemy.name}: it counts as a loss, so the run ends.`
       : `${enemy.name} beat you. The run ends.`;
   const kind = record.nodeType === 'boss' ? 'Boss' : record.nodeType === 'elite' ? 'Elite fight' : record.nodeType === 'rival' ? 'Rival fight' : 'Fight';
   const eventName = record.eventId ? getEvent(record.eventId, content).name : null;
@@ -336,9 +369,9 @@ export function fightOutcome(record: FightRecord, rows: number, content: Content
   return {
     verdict,
     won,
-    line,
+    recap,
+    length: formatClock(record.endMs),
     enemyName: enemy.name,
-    healthBefore: record.healthBefore,
     healthAfter: record.healthAfter,
     maxHealth: record.maxHealth,
     lost: Math.max(0, record.healthBefore - record.healthAfter),

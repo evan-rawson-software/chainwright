@@ -2,8 +2,10 @@
 // (harness.html?fight=chain|poison|overtime|big|defeat|timeout|lastgasp). Never imported by src/.
 //
 // Each scenario replaces one bundled enemy (Rust Warden) with its own deck, health and bonus and
-// mounts renderCombat with a stand-in for the app: "See result" shows a small panel with
-// "Watch again", which replays the same fight (review mode), as the real after-fight screen does.
+// mounts renderCombat with a stand-in for the app: as in a run, the fight moves on by itself once
+// it has played out (pause, or hold a card open, to stay on its final state; its button then moves
+// on), to a small panel with "Watch again", which replays the same fight (review mode), as the real
+// fight recap does; the replay's Back returns to that panel.
 
 import type { FightRecord, RunState } from '../src/run';
 import { defaultContent, loadContent, type CharacterId, type Content, type DeckEntry, type EnemyDef, type Rules, type StartingBonus } from '../src/sim';
@@ -143,7 +145,8 @@ export function mountFight(root: HTMLElement, name: string): void {
         middle ? h('div', { class: 'topbar__mid' }, middle) : null,
         right ? h('div', { class: 'topbar__right' }, right) : null,
       ),
-    showAfterFight: () =>
+    // Where the run would go next (the reward, with its recap): here, a small panel.
+    go: () =>
       show((el) => {
         el.append(
           h('h1', { text: 'After the fight (fight lab)' }),

@@ -1402,6 +1402,11 @@ a {
   /* Labels keep one line; a long value (where the run ended, a health change) wraps instead. */
   grid-template-columns: max-content minmax(0, 1fr);
 }
+.result__line,
+.result__stats dd {
+  /* A name with no break in it (a rival's, 20 wide letters) breaks rather than widen the page. */
+  overflow-wrap: anywhere;
+}
 .result__enemy {
   display: flex;
   flex-direction: column;
@@ -1418,6 +1423,117 @@ a {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* ----- fight recap (fightRecap.ts): the top of the screen after a run's fight ------------------ */
+
+.recap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 16px;
+  border-left: 3px solid #6fdcc0;
+}
+.recap--loss {
+  border-left-color: var(--bad-text);
+}
+.recap__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+}
+.recap__watch {
+  margin-left: auto;
+}
+@media (pointer: fine) {
+  .recap__watch {
+    height: 32px;
+  }
+}
+@media (min-width: 1200px) {
+  /* One row on a wide screen whatever the names: a long name is cut short with an ellipsis rather
+     than wrapping (the whole line is in its title, and read in full; the opponent is named in full
+     in the summary below), so the recap never pushes the screen's own content (the reward's cards)
+     below the fold. Narrower, the row wraps instead (the cards are below the fold there anyway). */
+  .recap__head {
+    flex-wrap: nowrap;
+  }
+  .recap__line {
+    flex: 1 1 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .recap__figs {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+  .recap__fig dd {
+    white-space: nowrap;
+  }
+  .recap__watch {
+    flex: none;
+  }
+}
+.recap__line {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.recap__line:focus:not(:focus-visible) {
+  outline: none;
+}
+.recap__verdict {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.2;
+  margin-right: 4px;
+}
+.recap--win .recap__verdict {
+  color: #6fdcc0;
+}
+.recap--loss .recap__verdict {
+  color: var(--bad-text);
+}
+.recap__figs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+}
+.recap__fig {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.recap__fig dt {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.recap__fig dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.recap__opponent > summary {
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.recap__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  min-width: 0;
 }
 
 /* ----- shared run pieces --------------------------------------------------------------------- */

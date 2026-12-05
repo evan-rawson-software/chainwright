@@ -241,7 +241,7 @@
     },
     {
       "id": "fight",
-      "text": "Your deck is the bottom row, your opponent's the top. The result was fixed when the fight started, so pause, speed up or skip to watch it your way."
+      "text": "Your deck is the bottom row, your opponent's the top. The result was fixed when the fight started, so pause or speed up to watch it your way, or skip to move straight on. Once the fight is over, the game moves on by itself."
     },
     {
       "id": "rivalFight",
