@@ -677,6 +677,48 @@ can set up the next pass's Opener.
   detail panel and log) says what it read.
 - **How to play** gains Bloodied and missing health.
 
+### 4.10 Finishing the Stage 6 characters (Stage 7)
+
+Stage 6 shipped the new characters inside their targets but near the edges, and without events of
+their own. Stage 7 finishes them. Existing characters' cards, the neutral pool, the enemies and
+the first 135 rival decks still do not change.
+
+**Events.** Each new character gets two events only they can meet, as Kessa, Orrin and Nettle
+have. Each offers a way to lean further into the character's theme at a real cost, a second use
+for the same place, and a way to walk on; every choice states exactly what it does, and no choice
+is so good or so bad that the decision is made for the player. The sketches below fix what each
+event is about; the numbers are *tuning*.
+
+| Event | Character | Choices |
+|---|---|---|
+| The Dead Substation | Vex | Wire yourself in: start every fight with 1 extra energy, lose maximum health. Strip the coils: lose health, choose 1 of 3 uncommon Vex cards. Sell the copper: gain gold. |
+| The Lightning Rod | Vex | Stand at the rod: a stated gamble, upgrade 2 random Vex cards or lose health. Retune a card: pay gold, a card of your choice takes less time to play. Step back: nothing happens. |
+| The Blood Altar | Brakka | Give blood: lose health, upgrade 2 random Brakka cards. Give more: lose maximum health, start every fight with 1 Might. Walk on: nothing happens. |
+| The Leech-Wife's Hut | Brakka | Be bled: lose health, remove a card of your choice. Be stitched: pay gold, heal. Trade scars: pay gold, gain maximum health. |
+| The War Table | Odalys | Redraw the plan: reload takes 0.5s less for the rest of the run, lose maximum health. Study old campaigns: pay gold, choose 1 of 3 uncommon Odalys cards. Leave the tent: nothing happens. |
+| The Drill Yard | Odalys | Drill it again: lose health, duplicate a card of your choice. Drill for speed: pay gold, a card of your choice takes less time to play. Dismiss the troops: gain gold. |
+
+- An event can only do what the event rules in section 5.2 already allow; no new kind of effect
+  is added for these.
+- A recorded deck of a new character may now carry what these events give, and is legal if these
+  events could have given it (section 6.1).
+
+**Tuning targets.** Measured with the sensible automated player over at least three separate sets
+of 1,000 runs per character, with the new events in play:
+
+- Pooled over all the sets, each new character's results (win the run, reach floor 2, reach
+  floor 3) fall inside the range Kessa, Orrin and Nettle span, with no widening.
+- On every set taken alone, they fall inside that set's range widened by 3 points each way.
+- Brakka meets both with the automated player's half-health practice on and off (section 4.9).
+- With any one card removed from a new character's pool, the whole-run win rate stays within 5
+  points, as before; the same holds with either of the character's events removed.
+- Kessa's, Orrin's and Nettle's results move only as far as meeting the retuned decks at Rival
+  nodes moves them.
+
+The new characters' generated rival decks are made again from the retuned cards and events; a run
+of a new character saved before this may be refused with the existing message, and a run of an
+existing character must open exactly as before.
+
 ## 5. Run structure
 
 - **Character:** choose one at the start of a run.
@@ -955,7 +997,9 @@ Each stage is a playable release on the GitHub Pages site.
    How to play page. Details in section 9.
 6. **Stage 6 — more classes.** Vex, Brakka and Odalys, each with 24 cards and upgrades, rival
    decks and tuning. Details in sections 4.6 to 4.9.
-7. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
+7. **Stage 7 — finishing the new classes.** Two events of their own for Vex, Brakka and Odalys,
+   and tuning to tighter targets. Details in section 4.10.
+8. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
    between runs.
 
 ## 8. Screens (Stage 1)
