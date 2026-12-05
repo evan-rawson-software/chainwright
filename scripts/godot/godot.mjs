@@ -8,7 +8,8 @@
 //
 // Godot is the GODOT environment variable when it is set (its version must be the pinned one), or
 // else the official build of the pinned version, downloaded once from the Godot releases on GitHub
-// into .cache/godot/<version>/ (git-ignored) and checked against the release's SHA512-SUMS.txt.
+// into .cache/godot/<version>/ (git-ignored), checked against the SHA-512 pinned in godot/.godot-sha512
+// when downloaded and again (zip and binary) before every use.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -50,6 +51,42 @@ function versionOf(bin) {
   return r.stdout.trim().split('\n').pop() ?? '';
 }
 
+/**
+ * The SHA-512 of each official build's zip, pinned in the repository next to the version
+ * (godot/.godot-sha512, in the release's SHA512-SUMS.txt format). Throws when the zip has none.
+ */
+export function pinnedSha512(zip) {
+  const sums = readFileSync(join(project, '.godot-sha512'), 'utf8');
+  const line = sums.split('\n').find((l) => l.trim().endsWith(`  ${zip}`));
+  const hash = line?.trim().split(/\s+/)[0];
+  if (!hash || !/^[0-9a-f]{128}$/.test(hash)) throw new Error(`godot/.godot-sha512 pins no SHA-512 for ${zip}: add the line from the release's SHA512-SUMS.txt`);
+  return hash;
+}
+
+const sha512 = (data) => createHash('sha512').update(data).digest('hex');
+
+/** The bytes of one file inside a zip (unzip on Linux and macOS, bsdtar on Windows). */
+function zipEntry(zipPath, entry) {
+  const r = platform() === 'win32'
+    ? spawnSync('tar', ['-xOf', zipPath, entry], { maxBuffer: 1 << 30 })
+    : spawnSync('unzip', ['-p', zipPath, entry], { maxBuffer: 1 << 30 });
+  if (r.error || r.status !== 0) throw new Error(`could not read ${entry} from ${zipPath}`);
+  return r.stdout;
+}
+
+/**
+ * A cached build is used only when its zip (kept in the cache) still has the pinned SHA-512 and
+ * the binary is byte for byte the one inside it; otherwise it is refused and downloaded again.
+ */
+export function cachedGodotProblem(dir, zip, bin, expected) {
+  const zipPath = join(dir, zip);
+  if (!existsSync(join(dir, bin))) return 'no binary';
+  if (!existsSync(zipPath)) return 'no zip to check it against';
+  if (sha512(readFileSync(zipPath)) !== expected) return `${zip} does not have the pinned SHA-512`;
+  if (sha512(readFileSync(join(dir, bin))) !== sha512(zipEntry(zipPath, bin))) return `${bin} is not the one in ${zip}`;
+  return null;
+}
+
 /** The Godot binary to use (fetching the pinned version when needed). */
 export function godot() {
   const want = VERSION.replace('-', '.');
@@ -59,29 +96,33 @@ export function godot() {
     return process.env.GODOT;
   }
   const { zip, bin } = asset();
+  const expected = pinnedSha512(zip);
   const dir = join(root, '.cache', 'godot', VERSION);
   const path = join(dir, bin);
-  if (existsSync(path)) return path;
+  const problem = cachedGodotProblem(dir, zip, bin, expected);
+  if (problem === null) return path;
+  if (existsSync(dir)) {
+    if (problem !== 'no binary') console.error(`The cached Godot in .cache/godot/ is refused (${problem}); downloading it again.`);
+    rmSync(dir, { recursive: true, force: true });
+  }
   mkdirSync(dir, { recursive: true });
   const base = `https://github.com/godotengine/godot/releases/download/${VERSION}`;
   console.error(`Downloading Godot ${VERSION} (${zip}) into .cache/godot/ ...`);
   const zipPath = join(dir, zip);
-  const sumsPath = join(dir, 'SHA512-SUMS.txt');
   download(`${base}/${zip}`, `${zipPath}.part`);
-  download(`${base}/SHA512-SUMS.txt`, sumsPath);
-  const line = readFileSync(sumsPath, 'utf8').split('\n').find((l) => l.trim().endsWith(` ${zip}`));
-  const expected = line?.trim().split(/\s+/)[0];
-  const actual = createHash('sha512').update(readFileSync(`${zipPath}.part`)).digest('hex');
-  if (!expected || expected !== actual) {
+  const actual = sha512(readFileSync(`${zipPath}.part`));
+  if (actual !== expected) {
     rmSync(`${zipPath}.part`, { force: true });
-    throw new Error(`${zip}: checksum ${expected ? 'mismatch' : 'not listed in SHA512-SUMS.txt'}`);
+    throw new Error(`${zip}: SHA-512 ${actual} is not the one pinned in godot/.godot-sha512`);
   }
   renameSync(`${zipPath}.part`, zipPath);
   const x = platform() === 'linux' ? run('unzip', ['-o', '-q', zipPath, '-d', dir]) : run('tar', ['-xf', zipPath, '-C', dir]);
   if (x.error || x.status !== 0) throw new Error(`could not unpack ${zip}`);
-  rmSync(zipPath, { force: true });
+  // The zip stays: every later use checks the binary against it (cachedGodotProblem).
   if (platform() !== 'win32') chmodSync(path, 0o755);
   writeFileSync(join(dir, 'VERSION'), `${VERSION}\n`);
+  const after = cachedGodotProblem(dir, zip, bin, expected);
+  if (after !== null) throw new Error(`the Godot just unpacked is refused: ${after}`);
   return path;
 }
 

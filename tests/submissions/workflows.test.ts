@@ -87,6 +87,7 @@ const GUARDED_ALLOWED = new Set([
   'outputs.pages_artifact | github.run_attempt',
   'outputs.changed | steps.collect.outputs.changed',
   "with.actions/cache@v4.key | hashFiles('godot/.godot-version')",
+  "with.actions/cache@v4.key | hashFiles('godot/.godot-sha512')",
 ]);
 
 /** Every expression in a guarded location of a workflow, as "location | expression". */

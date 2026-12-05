@@ -80,7 +80,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/godot
-          key: godot-${{ hashFiles('godot/.godot-version') }}
+          key: godot-${{ hashFiles('godot/.godot-version') }}-${{ hashFiles('godot/.godot-sha512') }}
       - name: Self-check (the main scene, headless)
         run: npm run godot:check
       - name: Parity tests
