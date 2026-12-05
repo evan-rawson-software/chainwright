@@ -1147,6 +1147,42 @@ function suiteSaves(runSaves: string[]): void {
   ];
   if (actions.length > 3) bad.push(edit((r) => (r.actions = [(r.actions as unknown[])[1], (r.actions as unknown[])[0], ...(r.actions as unknown[]).slice(2)])));
   bad.forEach((t, i) => load(`refused ${i}`, t));
+  // Hostile saves (the Stage 9 review): deep nesting (JSON.parse takes it; the port must too, and
+  // refuse it as the reference does), subnormal numbers, a byte-order mark, lone surrogates, a
+  // newer version.
+  const deep = (n: number): string => '['.repeat(n) + ']'.repeat(n);
+  const swap = (from: RegExp, to: string): string => text.replace(from, to);
+  const hostile: [string, string][] = [
+    ['deep arrays 1000', deep(1000)],
+    ['deep arrays 5000', deep(5000)],
+    ['deep arrays 100000', deep(100_000)],
+    ['deep objects 20000', '{"a":'.repeat(20_000) + '1' + '}'.repeat(20_000)],
+    ['deep in actions 3000', edit((r) => ((r.actions as unknown[])[0] = JSON.parse(deep(3000))))],
+    ['deep in rivals 3000', edit((r) => (r.rivals = JSON.parse(deep(3000))))],
+    ['deep unclosed', '['.repeat(50_000)],
+    ['seed 5e-324', swap(/"seed":\d+/, '"seed":5e-324')],
+    ['seed -5e-324', swap(/"seed":\d+/, '"seed":-5e-324')],
+    ['seed 1e-400', swap(/"seed":\d+/, '"seed":1e-400')],
+    ['seed 2.5e-324', swap(/"seed":\d+/, '"seed":2.5e-324')],
+    ['seed 1e-310', swap(/"seed":\d+/, '"seed":1e-310')],
+    ['version 5e-324', swap(/"version":\d+/, '"version":5e-324')],
+    ['version 1.5e-310', swap(/"version":\d+/, '"version":1.5e-310')],
+    ['index 5e-324', swap(/"index":\d+/, '"index":5e-324')],
+    ['version 6', edit((r) => (r.version = 6))],
+    ['version 999', edit((r) => (r.version = 999))],
+    ['byte-order mark', `﻿${text}`],
+    ['unknown key lone surrogate', text.replace('"format"', String.raw`"\ud800":1,"format"`)],
+    ['unknown keys two lone surrogates', text.replace('"format"', String.raw`"\ud800":1,"\ud801":2,"format"`)],
+    ['character lone surrogate', swap(/"characterId":"[a-z]+"/, String.raw`"characterId":"\udc00"`)],
+  ];
+  for (const name of [String.raw`a\ud800b`, String.raw`\udfff`, String.raw`x\ud83d`, String.raw`😀 ok`]) {
+    hostile.push([`name ${name}`, text.replace(/("snapshot":\{[^}]*?"name":)"[^"]*"/, `$1"${name}"`)]);
+  }
+  for (const [id, t] of hostile) load(`hostile ${id}`, t);
+  // Display names read from JSON text with lone surrogates (rivals.json, a save): the port cannot
+  // hold a lone surrogate, so the strict parser's stand-in must sanitise as JavaScript does.
+  const names = [String.raw`"a\ud800b"`, String.raw`"\udc00"`, String.raw`"\ud800"`, String.raw`"x😀y"`, String.raw`"\ud83d😀"`, String.raw`"a\ud800\ud801b"`, String.raw`"\ud800́e"`];
+  for (const json of names) s.add(`json name ${json}`, 'json.name', { json }, call(() => sanitizeRivalName(JSON.parse(json))));
 }
 
 // ---------------------------------------------------------------------------

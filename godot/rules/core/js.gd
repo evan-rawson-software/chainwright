@@ -541,7 +541,7 @@ static func _stringify(v, parts: PackedStringArray) -> void:
 
 
 static func quote(s: String) -> String:
-	if re("[\\x00-\\x1f\"\\\\]").search(s) == null:
+	if re("[\\x00-\\x1f\"\\\\\\x{F0000}-\\x{F07FF}]").search(s) == null:
 		return "\"" + s + "\""
 	var out := PackedStringArray()
 	out.append("\"")
@@ -563,6 +563,10 @@ static func quote(s: String) -> String:
 			out.append("\\t")
 		elif c < 0x20:
 			out.append("\\u%04x" % c)
+		elif c >= 0xF0000 and c <= 0xF07FF:
+			# The strict parser's stand-in for a lone surrogate (_JsonParser.lone_surrogate) is
+			# written as JSON.stringify writes the lone surrogate itself.
+			out.append("\\u%04x" % (0xD800 + c - 0xF0000))
 		else:
 			out.append(String.chr(c))
 	out.append("\"")
@@ -614,6 +618,7 @@ static func parse_strict(text: String) -> Array:
 
 
 class _JsonParser:
+	const MAX_DEPTH := 128
 	var s: String
 	var i := 0
 	var n := 0
@@ -635,66 +640,108 @@ class _JsonParser:
 		bad = true
 		return null
 
+	## A value, without recursion: nested arrays and objects are kept on a stack of their own, so
+	## any depth parses (JavaScript's JSON.parse takes deep nesting too) and never overflows the
+	## script's call stack. Past MAX_DEPTH a container is still read to its end (the text must be
+	## valid JSON) but kept as an empty one of its kind: Godot frees nested values recursively, so a
+	## very deep value would crash the engine when dropped, and nothing in the rules ever looks that
+	## deep (a save or a stored rival is a few levels deep; deeper input is refused by its shape).
 	func value():
-		if bad:
-			return null
-		if i >= n:
-			return fail()
-		var c := s.unicode_at(i)
-		if c == 0x7B:
-			return object()
-		if c == 0x5B:
-			return array()
-		if c == 0x22:
-			return string()
-		if c == 0x2D or (c >= 0x30 and c <= 0x39):
-			return number()
-		if s.substr(i, 4) == "true":
-			i += 4
-			return true
-		if s.substr(i, 5) == "false":
-			i += 5
-			return false
-		if s.substr(i, 4) == "null":
-			i += 4
-			return null
-		return fail()
-
-	func object():
-		i += 1
-		var out := {}
-		skip_ws()
-		if i < n and s.unicode_at(i) == 0x7D:
-			i += 1
-			return out
+		# Open containers: [container, key (objects) or null, is_object].
+		var stack := []
 		while true:
-			skip_ws()
-			if i >= n or s.unicode_at(i) != 0x22:
-				return fail()
-			var k = string()
 			if bad:
 				return null
-			skip_ws()
-			if i >= n or s.unicode_at(i) != 0x3A:
-				return fail()
-			i += 1
-			skip_ws()
-			var v = value()
-			if bad:
-				return null
-			out[k] = v
-			skip_ws()
 			if i >= n:
 				return fail()
 			var c := s.unicode_at(i)
-			if c == 0x2C:
+			var v = null
+			if c == 0x7B:
 				i += 1
-				continue
-			if c == 0x7D:
+				skip_ws()
+				if i < n and s.unicode_at(i) == 0x7D:
+					i += 1
+					v = {}
+				else:
+					var k = _key()
+					if bad:
+						return null
+					stack.append([{} if stack.size() < MAX_DEPTH else null, k, true])
+					continue
+			elif c == 0x5B:
 				i += 1
-				return _js_key_order(out)
-			return fail()
+				skip_ws()
+				if i < n and s.unicode_at(i) == 0x5D:
+					i += 1
+					v = []
+				else:
+					stack.append([[] if stack.size() < MAX_DEPTH else null, null, false])
+					continue
+			elif c == 0x22:
+				v = string()
+			elif c == 0x2D or (c >= 0x30 and c <= 0x39):
+				v = number()
+			elif s.substr(i, 4) == "true":
+				i += 4
+				v = true
+			elif s.substr(i, 5) == "false":
+				i += 5
+				v = false
+			elif s.substr(i, 4) == "null":
+				i += 4
+				v = null
+			else:
+				return fail()
+			if bad:
+				return null
+			# Put the value in its container; close every container that ends here.
+			while true:
+				if stack.is_empty():
+					return v
+				var top: Array = stack[stack.size() - 1]
+				if top[2]:
+					if top[0] != null:
+						top[0][top[1]] = v
+				else:
+					if top[0] != null:
+						top[0].append(v)
+				skip_ws()
+				if i >= n:
+					return fail()
+				var d := s.unicode_at(i)
+				if d == 0x2C:
+					i += 1
+					skip_ws()
+					if top[2]:
+						top[1] = _key()
+						if bad:
+							return null
+					break
+				if (top[2] and d == 0x7D) or (not top[2] and d == 0x5D):
+					i += 1
+					stack.pop_back()
+					if top[0] == null:
+						v = {} if top[2] else []
+					else:
+						v = _js_key_order(top[0]) if top[2] else top[0]
+					continue
+				return fail()
 		return null
+
+	## An object's key and its colon, and the space after: the next value starts at i.
+	func _key():
+		skip_ws()
+		if i >= n or s.unicode_at(i) != 0x22:
+			return fail()
+		var k = string()
+		if bad:
+			return null
+		skip_ws()
+		if i >= n or s.unicode_at(i) != 0x3A:
+			return fail()
+		i += 1
+		skip_ws()
+		return k
 
 	## JavaScript objects list array-index keys ("0", "17", ...) first, ascending, then the rest in
 	## insertion order.
@@ -727,32 +774,6 @@ class _JsonParser:
 				return false
 		return k.to_int() < 4294967295
 
-	func array():
-		i += 1
-		var out := []
-		skip_ws()
-		if i < n and s.unicode_at(i) == 0x5D:
-			i += 1
-			return out
-		while true:
-			skip_ws()
-			var v = value()
-			if bad:
-				return null
-			out.append(v)
-			skip_ws()
-			if i >= n:
-				return fail()
-			var c := s.unicode_at(i)
-			if c == 0x2C:
-				i += 1
-				continue
-			if c == 0x5D:
-				i += 1
-				return out
-			return fail()
-		return null
-
 	func string():
 		i += 1
 		var start := i
@@ -773,7 +794,7 @@ class _JsonParser:
 			var c := s.unicode_at(i)
 			if c == 0x22:
 				if pending_high >= 0:
-					parts.append(String.chr(pending_high))
+					parts.append(lone_surrogate(pending_high))
 				i += 1
 				return "".join(parts)
 			if c < 0x20:
@@ -819,21 +840,28 @@ class _JsonParser:
 					pending_high = -1
 					continue
 				if pending_high >= 0:
-					parts.append(String.chr(pending_high))
+					parts.append(lone_surrogate(pending_high))
 					pending_high = -1
 				if ch >= 0xD800 and ch <= 0xDBFF:
 					pending_high = ch
 				else:
 					# A Godot String cannot hold U+0000: "\u0000" reads as U+0001, another control
 					# character, which the rules treat alike (names drop both, ids refuse both).
-					parts.append(String.chr(ch if ch != 0 else 1))
+					parts.append(lone_surrogate(ch) if ch >= 0xDC00 and ch <= 0xDFFF else String.chr(ch if ch != 0 else 1))
 				continue
 			if pending_high >= 0:
-				parts.append(String.chr(pending_high))
+				parts.append(lone_surrogate(pending_high))
 				pending_high = -1
 			parts.append(String.chr(c))
 			i += 1
 		return fail()
+
+	## A Godot String cannot hold a lone surrogate (it would become U+FFFD, a visible character that
+	## the name rules keep). It reads as one of 2048 private-use characters (U+F0000 + its offset)
+	## instead: still distinct from every other text, refused wherever an id is expected, and dropped
+	## from display names as JavaScript drops the lone surrogate (both are in the dropped classes).
+	static func lone_surrogate(c: int) -> String:
+		return String.chr(0xF0000 + c - 0xD800)
 
 	func number():
 		var start := i
@@ -870,9 +898,41 @@ class _JsonParser:
 		if not is_float and text.length() <= 15:
 			return text.to_int()
 		var f := text.to_float()
+		if f == 0.0:
+			f = _tiny(text)
 		if is_finite(f) and f == floor(f) and absf(f) <= float(MAX_SAFE):
 			return int(f)
 		return f
+
+	## Godot reads a number below the smallest normal double as 0, where JavaScript keeps the
+	## subnormal value (5e-324 is not 0 there, and not a whole number). Rebuilt by arithmetic, which
+	## keeps subnormals: the digits as a number, scaled in two steps.
+	static func _tiny(text: String) -> float:
+		var neg := text.begins_with("-")
+		var body := text.substr(1) if neg else text
+		var exp := 0
+		var e_at := body.findn("e")
+		if e_at >= 0:
+			exp = body.substr(e_at + 1).to_int()
+			body = body.substr(0, e_at)
+		var dot := body.find(".")
+		if dot >= 0:
+			exp -= body.length() - dot - 1
+			body = body.substr(0, dot) + body.substr(dot + 1)
+		var k := 0
+		while k < body.length() and body.unicode_at(k) == 0x30:
+			k += 1
+		body = body.substr(k)
+		if body == "":
+			return -0.0 if neg else 0.0
+		if body.length() > 17:
+			exp += body.length() - 17
+			body = body.substr(0, 17)
+		# log10 of the value: below JavaScript's halfway point to 5e-324 it is 0 there too.
+		if float(exp) + log(body.to_float()) / log(10.0) < -323.6072:
+			return -0.0 if neg else 0.0
+		var v := body.to_float() * pow(10.0, exp + 300) * 1e-300
+		return -v if neg else v
 
 	func _digit(c: int) -> bool:
 		return c >= 0x30 and c <= 0x39

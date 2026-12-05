@@ -54,9 +54,23 @@ Godot is the `GODOT` environment variable when set (it must be the pinned versio
 - **A difference** prints the suite, the case, the step (for runs: the action), the path of the
   first differing value and both values; the whole expected and actual values go to
   `godot/golden/report/`. `-- --suite battles,runs` replays only some suites.
-- **Known differences.** A Godot string cannot hold a lone UTF-16 surrogate or U+0000, and Godot
-  reads numbers below about 2.2e-308 as 0; the rules never produce these, so the goldens leave out
-  JSON text that contains them (a U+0000 in a run link's name is read as U+0001, which the name
-  sanitiser drops the same way). The Unicode classes of the name sanitiser and the tutorial's number
+- **Hostile input.** Saves and stored rivals are read by a strict JSON parser of the port's own
+  (`JS.parse_strict`) that takes any nesting depth without recursion (past 128 levels a container
+  is checked to its end but kept empty: nothing in the rules looks that deep, and Godot frees deep
+  values recursively). Godot reads numbers below about 2.2e-308 as 0, so the parser rebuilds such a
+  number by arithmetic, as JavaScript keeps it (5e-324 is refused as a seed or an index, as on the
+  web). A byte-order mark at the start of a file is kept, so the save is refused as `JSON.parse`
+  refuses it. The goldens (`saves`, "hostile" and "json name" cases) and the play-through check all
+  of this.
+- **Known differences.** A Godot string cannot hold a lone UTF-16 surrogate or U+0000. The strict
+  parser reads a lone surrogate escape as one of 2048 private-use characters (U+F0000 plus its
+  offset), which the name sanitiser drops as JavaScript drops the lone surrogate, every id check
+  refuses, and `JS.stringify` writes back as the same `\ud800` escape; what still differs is that a
+  genuine U+F0000–U+F07FF character in a message is written as that escape too, and a lone
+  surrogate counts as two UTF-16 units instead of one when a name is cut at 800 units. U+0000 is
+  read as U+0001 (another control character, which names drop and ids refuse the same way), so an
+  error message naming such a field shows `\u0001`. Raw lone surrogates in a file's UTF-8 (rather
+  than as JSON escapes) are read as U+FFFD; the web version never meets those, as it stores text as
+  UTF-16. The Unicode classes of the name sanitiser and the tutorial's number
   check come from `godot/rules/core/unicode_classes.gd`, generated from Node's own tables by
   `node scripts/godot/unicode-classes.mjs` (Godot's regex library has an older Unicode).

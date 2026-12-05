@@ -245,6 +245,9 @@ static func run(p: String, a, c: Dictionary) -> Dictionary:
 				return {"limits": l, "budget": Legality.depth_budget(a["characterId"], a["floor"], a["row"], c)})
 		"rival.name":
 			return call_(func(): return Rivals.sanitize_rival_name(arg(a["raw"])))
+		"json.name":
+			# The JSON text is read with the strict parser (as saves and stored rivals are).
+			return call_(func(): return Rivals.sanitize_rival_name(JS.parse_strict(a["json"])[1]))
 		"rival.key":
 			return call_(func(): return [Rivals.rival_key(a["s"]), Rivals.rival_slot_key(a["s"])])
 		"rival.list":

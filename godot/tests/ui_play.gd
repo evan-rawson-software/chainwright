@@ -572,6 +572,10 @@ func _save_cases(runs: Array, folder: String) -> bool:
 		"outdated": good.replace("\"version\":%d" % Save.RUN_SAVE_VERSION, "\"version\":0"),
 		"refused": good.replace("\"actions\":[]", "\"actions\":[{\"type\":\"draftPick\",\"index\":99}]"),
 		"not json": "nothing like a save",
+		# The Stage 9 review: a byte-order mark (refused, as JSON.parse refuses it) and deep nesting
+		# (refused cleanly, never a stack overflow).
+		"byte-order mark": String.chr(0xFEFF) + good,
+		"deep nesting": "[".repeat(100000) + "]".repeat(100000),
 	}
 	for name in cases:
 		_clear(folder)
@@ -583,7 +587,7 @@ func _save_cases(runs: Array, folder: String) -> bool:
 		if app.screen_name != "select" or not notice.begins_with(prefix):
 			ok = _fail("saves", name, "expected character select with the notice, got %s: \"%s\"" % [app.screen_name, notice])
 			continue
-		if FileAccess.get_file_as_string(folder.path_join("run-unreadable.json")) != cases[name]:
+		if Files.read_text(folder.path_join("run-unreadable.json")) != cases[name]:
 			ok = _fail("saves", name, "the unreadable save was not kept aside")
 			continue
 		print("ok   ui | save %s | %s" % [name, notice])

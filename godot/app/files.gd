@@ -19,7 +19,7 @@ static func write_text(path: String, text: String) -> bool:
 	f.flush()
 	var ok := f.get_error() == OK
 	f.close()
-	if not ok or FileAccess.get_file_as_string(tmp) != text:
+	if not ok or FileAccess.get_file_as_bytes(tmp) != text.to_utf8_buffer():
 		DirAccess.remove_absolute(tmp)
 		return false
 	if DirAccess.rename_absolute(tmp, path) != OK:
@@ -35,7 +35,13 @@ static func read_text(path: String):
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return null
-	return f.get_as_text()
+	var bytes := f.get_buffer(f.get_length())
+	var text := bytes.get_string_from_utf8()
+	# Godot's UTF-8 reading drops a leading byte-order mark; JSON.parse in the web version refuses a
+	# text that starts with one, so it is kept here and the strict parser refuses it the same way.
+	if bytes.size() >= 3 and bytes[0] == 0xEF and bytes[1] == 0xBB and bytes[2] == 0xBF and not text.begins_with(String.chr(0xFEFF)):
+		text = String.chr(0xFEFF) + text
+	return text
 
 
 static func remove(path: String) -> bool:
