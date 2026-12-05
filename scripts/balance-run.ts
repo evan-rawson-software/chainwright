@@ -18,7 +18,8 @@
 // JSON, for offline enemy tuning), RIVALS (default "bundled": runs get the bundled rival pool;
 // "none": no rivals, so every Rival node fights an elite), RULES (a JSON object deep-merged into
 // content/rules.json for this report only, e.g. RULES='{"run":{"rivals":{"minPerFloor":0},
-// "nodeWeights":{"rival":0}}}', to measure a rules change before making it).
+// "nodeWeights":{"rival":0}}}', to measure a rules change before making it), HURT_PRACTICE (set to
+// 0 to turn off the sensible bot's extra half-health practice for decks that read health; see bots.ts).
 // Deterministic: the same RUNS and SEED give the same report on any machine and thread count.
 
 import { writeFileSync } from 'node:fs';
@@ -30,7 +31,7 @@ import enemiesJson from '../content/enemies.json';
 import rulesJson from '../content/rules.json';
 import { defaultContent as bundledContent, getCard, loadContent, type CharacterId, type Content } from '../src/sim';
 import { defaultEvents, defaultRivals, type RivalPools } from '../src/run';
-import { ALL_BOTS, BOTS, CHARACTERS as ALL_CHARACTERS, cardIdOf, playBotRun, runSeed, type BotName, type FightSummary, type RunSummary } from './lib/bots';
+import { ALL_BOTS, BOTS, HURT_PRACTICE, CHARACTERS as ALL_CHARACTERS, cardIdOf, playBotRun, runSeed, type BotName, type FightSummary, type RunSummary } from './lib/bots';
 
 /** The characters to play (CHARS: a comma list, default all six). */
 const CHARACTERS: CharacterId[] = process.env.CHARS ? (process.env.CHARS.split(',').map((c) => c.trim()) as CharacterId[]) : ALL_CHARACTERS;
@@ -115,6 +116,7 @@ async function main(): Promise<void> {
     `Chainwright whole-run balance: ${runs} runs per character per bot, seeds from ${firstSeed} (${results.length} runs, ${floors} floors, ${threads} threads, ${secs}s); rivals: ${process.env.RIVALS ?? 'bundled'}`,
   );
   if (process.env.RULES) console.log(`Rules changed for this report: ${process.env.RULES}`);
+  if (!HURT_PRACTICE) console.log('Hurt practice off (HURT_PRACTICE=0): decks that read health practise at full health only, like every other deck.');
   console.log('Targets (DESIGN.md 5.2 Part B, sensible bot): win the whole run ~15% (12-18%), reach floor 2 ~60% and floor 3 ~35%;');
   console.log('whole-run win rates within ~5 points of each other, floor-1 clear rates within ~8; on every floor a normal fight is');
   console.log('nearly always won at a modest cost, an elite costs noticeably more, and the boss is the largest single cause of death;');

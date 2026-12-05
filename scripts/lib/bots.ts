@@ -156,6 +156,12 @@ export function finalHealth(r: BattleResult): { a: number; b: number } {
 
 const PRACTICE_SEED = 7;
 const PRACTICE_HEALTH = 60;
+/**
+ * Whether decks whose cards read the player's health also practise hurt (practiceScore). On unless
+ * the environment sets HURT_PRACTICE=0, so a balance report can be reproduced either way (DESIGN.md
+ * 4.9: a character must meet the targets with and without a way of playing only its decks trigger).
+ */
+export const HURT_PRACTICE = (typeof process === 'undefined' ? undefined : process.env.HURT_PRACTICE) !== '0';
 
 /**
  * Whether a deck holds a card that reads the player's health (Bloodied, or health you are missing:
@@ -196,7 +202,7 @@ function practiceFight(deck: readonly DeckEntry[], enemy: EnemyDef, content: Con
  * a full-health practice alone would never see Bloodied trigger early in a fight.
  */
 function practiceScore(deck: readonly DeckEntry[], panel: readonly EnemyDef[], content: Content, extras: CombatantExtras = {}): number {
-  const hurt = readsHealth(deck, content);
+  const hurt = HURT_PRACTICE && readsHealth(deck, content);
   let s = 0;
   for (const enemy of panel) {
     s += practiceFight(deck, enemy, content, extras, PRACTICE_HEALTH);
