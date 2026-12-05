@@ -93,8 +93,10 @@ func _main() -> int:
 		return 2
 	var manifest = JSON.parse_string(manifest_text)
 	var rdir := (ProjectSettings.globalize_path(dir) if dir.begins_with("res://") else dir).path_join("report")
-	for f in DirAccess.get_files_at(rdir):
-		DirAccess.remove_absolute(rdir.path_join(f))
+	# Reports from an earlier run (the folder does not exist on a fresh checkout).
+	if DirAccess.dir_exists_absolute(rdir):
+		for f in DirAccess.get_files_at(rdir):
+			DirAccess.remove_absolute(rdir.path_join(f))
 	var files := DirAccess.get_files_at(dir)
 	var names := []
 	for f in files:
@@ -110,6 +112,17 @@ func _main() -> int:
 		printerr("parity: the bundled content does not load: ", Err.take())
 		return 3
 	print("parity: golden set \"%s\" from %s" % [manifest["set"], dir])
+	# An unknown suite name, or nothing to run, is an error (never "0 cases, 0 failed").
+	var known := []
+	for entry in manifest["suites"]:
+		known.append(entry["name"])
+	for name in only:
+		if not known.has(name):
+			printerr("parity: unknown suite \"%s\" (the goldens have: %s)" % [name, ", ".join(PackedStringArray(known))])
+			return 2
+	if known.is_empty():
+		printerr("parity: the golden manifest lists no suites")
+		return 2
 
 	var total := 0
 	var total_failed := 0
@@ -143,6 +156,9 @@ func _main() -> int:
 	if errors.count > 0:
 		print("parity: %d engine or script errors while replaying; the first: %s" % [errors.count, errors.first])
 		total_failed += 1
+	if total == 0:
+		printerr("parity: no cases were run")
+		return 2
 	print("parity: %d cases, %d failed, %.1fs" % [total, total_failed, (Time.get_ticks_msec() - t0) / 1000.0])
 	return 0 if total_failed == 0 else 1
 
@@ -189,6 +205,7 @@ func _file(path: String) -> bool:
 		case_us.append(Time.get_ticks_usec() - t)
 		if ok == null:
 			Err.clear()
+			failed += 1
 			_fail(h["id"], "", "the case stopped on a script error (see above)", null, null)
 		elif not ok:
 			failed += 1

@@ -95,6 +95,9 @@ function main() {
       console.log(bin);
       return 0;
     case 'test':
+      // Every run starts as a fresh checkout does, with no report folder from an earlier run (one
+      // left behind once hid the runner failing without it).
+      rmSync(join(project, 'golden', 'report'), { recursive: true, force: true });
       r = run(bin, ['--headless', '--path', project, '--script', 'res://tests/parity.gd', '--', ...extra]);
       break;
     case 'ui':
