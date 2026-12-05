@@ -209,12 +209,12 @@ describe('sanitizeRivalName (plain text, 20 characters as a reader sees them, "A
 });
 
 describe('the bundled pool (content/rivals.json and content/rivals-contributed.json)', () => {
-  it('is valid content and covers every floor, rows 4 to 8, for all three characters', () => {
+  it('is valid content and covers every floor, rows 4 to 8, for all six characters', () => {
     expect(validateRivalPool(rivalsJson).ok).toBe(true);
     expect(defaultRivals.length).toBeGreaterThanOrEqual(45);
     for (let floor = 1; floor <= 3; floor++) {
       for (let row = 4; row <= 8; row++) {
-        for (const c of ['kessa', 'orrin', 'nettle']) {
+        for (const c of defaultContent.characters.map((ch) => ch.id)) {
           expect(defaultRivals.some((s) => s.floor === floor && s.row === row && s.characterId === c), `${c} f${floor} r${row}`).toBe(true);
         }
       }

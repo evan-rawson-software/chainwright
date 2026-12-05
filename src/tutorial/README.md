@@ -31,7 +31,8 @@ a card not in a deck, a task answer that is not a reordering of the lesson deck,
 Every text can hold placeholders, filled by `fillText(text, content)` from the rules and cards so a
 retuned number never leaves a stale claim: `{reload}`, `{startingEnergy}`, `{energyPerSecond}`,
 `{pulseInterval}`, `{blockDecay}`, `{poisonDecay}`, `{overtimeStart}`, `{safetyStop}`,
-`{openingPicks}`, `{offerSize}`, `{floors}`, `{restHealPercent}`, `{startingHealth}`,
+`{openingPicks}`, `{offerSize}`, `{floors}`, `{restHealPercent}`, `{startingHealth}` (defined only
+while every character starts with the same health, so unknown while Brakka's differs),
 `{cost:<card>}`, `{duration:<card>}`. An unknown one throws `TutorialTextError`
 (`placeholderProblems` lists them without throwing). No number is written by hand:
 `writtenNumbers(text)` lists every digit and every number word (`NUMBER_WORDS`: two, three, …,

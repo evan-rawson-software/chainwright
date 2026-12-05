@@ -32,7 +32,7 @@
     "name": "Brakka",
     "title": "the Reaver",
     "identity": "Blood. Pays health for power, hits harder the more hurt they are, and takes some of it back.",
-    "startingHealth": 70
+    "startingHealth": 63
   },
   {
     "id": "odalys",

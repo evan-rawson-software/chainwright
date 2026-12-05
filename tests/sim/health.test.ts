@@ -34,6 +34,8 @@ const SCAB: CardDef = {
   upgrade: up('Lose 3 health. Gain Block equal to the health you are missing.'),
 };
 const TEST = withCards(BLEED, GAMBLE, SCAB);
+/** Hack's fixed part ("Deal N damage, plus 1 for each 5 health you are missing"). */
+const HACK_ADD = ((defaultContent.cardById.get('hack')!.effect[0] as { amount: { add: number } }).amount).add;
 
 describe('Bloodied (DESIGN.md 3.3)', () => {
   it('holds at or below half the maximum health, judged exactly in integers', () => {
@@ -86,15 +88,16 @@ describe('Bloodied (DESIGN.md 3.3)', () => {
 
 describe('health you are missing (DESIGN.md 3.4)', () => {
   it('reads maximum minus health, never below 0, in steps', () => {
-    // Hack: 4 damage, plus 1 for each 5 health missing.
+    // Hack: HACK_ADD damage, plus 1 for each 5 health missing.
     const hack = (health: number, max: number) => hitsOn(fight(['hack'], IDLE, { aHealth: health, aMax: max }), 'b')[0];
-    expect(hack(70, 70)).toBe(4);
-    expect(hack(66, 70)).toBe(4);
-    expect(hack(65, 70)).toBe(5);
-    expect(hack(21, 70)).toBe(13);
-    // Last Stand: Block equal to half the health missing (rounded down).
+    expect(hack(70, 70)).toBe(HACK_ADD);
+    expect(hack(66, 70)).toBe(HACK_ADD);
+    expect(hack(65, 70)).toBe(HACK_ADD + 1);
+    expect(hack(21, 70)).toBe(HACK_ADD + 9);
+    // Last Stand: its fixed Block plus half the health missing (21, rounded down to 10).
+    const lsAdd = ((defaultContent.cardById.get('last-stand')!.effect[0] as { amount: { add: number } }).amount).add;
     const ls = fight(['last-stand'], IDLE, { aHealth: 49, aMax: 70 });
-    expect(evs(ls, 'gainBlock', 'a')[0]!.amount).toBe(10);
+    expect(evs(ls, 'gainBlock', 'a')[0]!.amount).toBe(lsAdd + 10);
   });
 
   it('counts health the same card has just made you lose (damage and self effects alike)', () => {
@@ -107,12 +110,12 @@ describe('health you are missing (DESIGN.md 3.4)', () => {
   });
 
   it('does not count the enemy damage landing in the same millisecond, and an Echo reads it afresh', () => {
-    // At 0 the enemy's Strike (6) and the player's Hack (at 60/70: 10 missing, 4 + 2) land
-    // together; Hack read 10 missing. The Echo at 0.8s reads 16 missing: 4 + 3.
+    // At 0 the enemy's Strike (6) and the player's Hack (at 60/70: 10 missing, HACK_ADD + 2) land
+    // together; Hack read 10 missing. The Echo at 0.8s reads 16 missing: HACK_ADD + 3.
     const r = fight(['hack', 'echo'], ['strike', 'focus', 'focus'], { aHealth: 60, aMax: 70 });
-    expect(hitsOn(r, 'b', 0)).toEqual([6]);
+    expect(hitsOn(r, 'b', 0)).toEqual([HACK_ADD + 2]);
     expect(hitsOn(r, 'a', 0)).toEqual([6]);
-    expect(hitsOn(r, 'b', 800)).toEqual([7]);
+    expect(hitsOn(r, 'b', 800)).toEqual([HACK_ADD + 3]);
     expect(plays(r, 'a')[1]!.echo?.cardId).toBe('hack');
   });
 
@@ -135,9 +138,9 @@ describe('health you are missing (DESIGN.md 3.4)', () => {
       a: { deck: ['hack', 'cleave'], health: 50, maxHealth: 70 },
       b: { deck: ['hack', 'cleave'], health: 30, maxHealth: 70 },
     });
-    // Hack: a misses 20 (4 + 4), b misses 40 (4 + 8); neither counts the other's hit.
-    expect(hitsOn(r, 'b', 0)).toEqual([8]);
-    expect(hitsOn(r, 'a', 0)).toEqual([12]);
+    // Hack: a misses 20 (HACK_ADD + 4), b misses 40 (HACK_ADD + 8); neither counts the other's hit.
+    expect(hitsOn(r, 'b', 0)).toEqual([HACK_ADD + 4]);
+    expect(hitsOn(r, 'a', 0)).toEqual([HACK_ADD + 8]);
     // At 0.8s: a is at 38 of 70 (not Bloodied), b at 22 (Bloodied).
     expect(plays(r, 'a')[1]!.conditionMet).toBe(false);
     expect(plays(r, 'b')[1]!.conditionMet).toBe(true);
@@ -152,19 +155,43 @@ describe('Primed from an Attack waits for the next Attack (Pincer, DESIGN.md 2.6
     // A Primed Pincer doubles and, as a Closer, Primes again for the next Attack.
     const p = fight(['prime', 'pincer'], IDLE);
     expect(hitsOn(p, 'b').slice(0, 2)).toEqual([12, 12]);
+    // Its events say so: the old Primed is used up, then a fresh one is set, both as Pincer's own.
+    const pin = plays(p, 'a')[1]!;
+    const primed = evs(p, 'primed', 'a').filter((e) => e.t === pin.startMs);
+    expect(primed.map((e) => [e.primed, e.cardId])).toEqual([[false, 'pincer'], [true, 'pincer']]);
+  });
+});
+
+describe('missing health stays within 0..maximum (DESIGN.md 3.4)', () => {
+  it('reads the whole maximum, no more, once health is below 0', () => {
+    // Nothing dies in a forecast: two Berserks take a player at 1 of 70 to -7, and Hack then reads
+    // 70 missing, not 77; the arrange screen says plainly the player would be defeated first.
+    const f = forecastPass(['berserk', 'berserk', 'hack'], { health: 1, maxHealth: 70 });
+    const lose = (defaultContent.cardById.get('berserk')!.effect[0] as { op: 'loseHealth'; amount: number }).amount;
+    expect(1 - 2 * lose).toBeLessThan(0);
+    expect(f.cards.map((c) => c.healthBefore)).toEqual([1, 1 - lose, 1 - 2 * lose]);
+    expect(f.cards[2]!.effects[0]!.source).toEqual({ ref: 'missingHealth', read: 70, adds: 14 });
+    // In a fight the same deck is cut short by the defeat: the missing health read never exceeds the maximum.
+    const r = simulateBattle({ seed: 1, a: { deck: ['test-bleed', 'test-bleed'], health: 15, maxHealth: 20 }, b: { deck: ['guard'], health: 500, maxHealth: 500 } }, TEST);
+    expect(r.winner).toBe('b');
+    expect(hitsOn(r, 'b')).toEqual([15, 20]);
+  });
+
+  it('without the player’s health, the forecast gives no health before a card', () => {
+    expect(forecastPass(['berserk', 'hack']).cards.every((c) => c.healthBefore === undefined)).toBe(true);
   });
 });
 
 describe('forecastPass reads the health it is given', () => {
   it('without health, a player at full health: nothing missing, not Bloodied', () => {
     const f = forecastPass(['hack', 'cleave']);
-    expect(f.cards[0]!.effects).toEqual([{ op: 'damage', amount: 4, hits: 1, source: { ref: 'missingHealth', read: 0, adds: 0 } }]);
+    expect(f.cards[0]!.effects).toEqual([{ op: 'damage', amount: HACK_ADD, hits: 1, source: { ref: 'missingHealth', read: 0, adds: 0 } }]);
     expect(f.cards[1]!.conditionMet).toBe(false);
   });
 
   it('with the player’s health now: Bloodied and missing health read what a fight would', () => {
     const f = forecastPass(['hack', 'cleave', 'bloodletting', 'hack'], { health: 31, maxHealth: 70 });
-    expect(f.cards[0]!.effects[0]).toEqual({ op: 'damage', amount: 11, hits: 1, source: { ref: 'missingHealth', read: 39, adds: 7 } });
+    expect(f.cards[0]!.effects[0]).toEqual({ op: 'damage', amount: HACK_ADD + 7, hits: 1, source: { ref: 'missingHealth', read: 39, adds: 7 } });
     expect(f.cards[1]!.conditionMet).toBe(true);
     // Bloodletting's 2 health is counted by the Hack after it.
     expect(f.cards[3]!.effects[0]!.source).toEqual({ ref: 'missingHealth', read: 41, adds: 8 });

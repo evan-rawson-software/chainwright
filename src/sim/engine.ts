@@ -258,7 +258,9 @@ function refBase(ref: ValueRef, self: Side, enemy: Side, energySpent: number, sl
       break;
     case 'missingHealth':
       // DESIGN.md 3.4: read when the amount is worked out, so it counts health this card just cost.
-      base = Math.max(0, self.maxHealth - self.health);
+      // Never below 0 or above the maximum: health below 0 (a forecast with deaths off, or a side
+      // already beaten in this millisecond) still reads as the whole maximum missing.
+      base = Math.min(self.maxHealth, Math.max(0, self.maxHealth - self.health));
       break;
   }
   return base;
@@ -551,6 +553,12 @@ export function runEngine(
             break;
           }
           case 'prime':
+            // An Attack that started Primed and Primes again (Pincer as a Closer) uses up the old
+            // Primed first, so the log and the effects show the consume and then the fresh one.
+            if (p.card.type === 'attack' && p.primedAtStart && s.primed) {
+              s.primed = false;
+              emit(s, { kind: 'primed', primed: false, ...ref });
+            }
             s.primed = true;
             attach(traceOp(p, op, 0), emit(s, { kind: 'primed', primed: true, ...ref }));
             break;

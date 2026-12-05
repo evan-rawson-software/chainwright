@@ -221,7 +221,8 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
       t.el.classList.toggle('is-fizzle', !!n.fizzle);
       t.el.classList.toggle('is-selected', it.key === selected);
       t.el.setAttribute('aria-pressed', String(it.key === selected));
-      if (n.fizzle) t.setMarker(`Has ${formatEnergy(n.fizzle.hadUnits)}, needs ${energyAmount(n.fizzle.needUnits)}`, 'off');
+      if (n.defeated) t.setMarker('Defeated before it', 'off');
+      else if (n.fizzle) t.setMarker(`Has ${formatEnergy(n.fizzle.hadUnits)}, needs ${energyAmount(n.fizzle.needUnits)}`, 'off');
       else if (n.condition) t.setMarker(n.condition.label, n.condition.met ? 'on' : 'off');
       else if (n.echo) t.setMarker(n.value && !n.value.ok ? n.value.marker : n.echo, n.why ? 'off' : 'on');
       else if (n.value) t.setMarker(n.value.marker, n.value.ok ? 'on' : 'off');
@@ -299,14 +300,16 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
     if (n.why) {
       noteBox.hidden = false;
       noteBox.className = 'notebox notebox--bad';
-      const title = n.fizzle
+      const title = n.defeated
+        ? 'You would be defeated before this card'
+        : n.fizzle
         ? 'Will fizzle on the first pass'
         : n.condition && !n.condition.met
           ? `${n.condition.label} on the first pass`
           : n.value && !n.value.ok
             ? n.value.label
             : n.echo
-              ? 'Nothing to repeat on the first pass'
+              ? (n.echo === 'Echoes nothing' ? 'Nothing to repeat on the first pass' : n.echo)
               : 'On the first pass';
       noteBox.replaceChildren(h('h3', { class: 'notebox__title', text: title }), h('p', { text: n.why }));
     } else if (n.condition?.met || (n.echo && !n.why) || n.value?.ok) {

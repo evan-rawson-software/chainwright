@@ -62,6 +62,12 @@ export interface ForecastCard extends CardRef {
   echo: EchoInfo | null;
   /** What the card resolved to on the first pass, per effect ([] for a fizzle or an empty Echo). */
   effects: ForecastEffect[];
+  /**
+   * Only when the forecast was given the player's health (ForecastExtras): the player's health when
+   * the card starts, after what the cards before it lost or healed. Nothing dies in a forecast, so
+   * it can be 0 or below: the player's own cards would defeat them before this card.
+   */
+  healthBefore?: number;
 }
 
 export interface EnergyPoint {
@@ -161,6 +167,16 @@ export function forecastPass(
     return e;
   };
 
+  // Health of side a after everything before a given millisecond.
+  const healthBeforeAt = (t: number): number => {
+    let hp = out.initial.a.health;
+    for (const ev of out.events) {
+      if (ev.t >= t) break;
+      if (ev.side === 'a') hp = ev.after.health;
+    }
+    return hp;
+  };
+
   const regen = content.rules.energyRegenPerMs;
   const energyCap = content.rules.statCap * content.rules.energyUnitsPerEnergy;
   const curve: EnergyPoint[] = [{ t: 0, energy: out.initial.a.energy }];
@@ -189,6 +205,7 @@ export function forecastPass(
       echo: p.echo,
       effects: effectsOf(p.index),
       ...(p.instance ? { instance: p.instance } : {}),
+      ...(extras.health !== undefined ? { healthBefore: healthBeforeAt(p.startMs) } : {}),
     };
   });
   const last = curve[curve.length - 1]!;

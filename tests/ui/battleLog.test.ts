@@ -85,6 +85,12 @@ describe('buildLog', () => {
       expect(mine(bare, 'Wind-Up')[0]!.reads).toEqual([]);
       expect(mine(bare, 'Tempo Cut')[0]!.reads).toEqual(['1 card before it']);
     });
+    it('a Primed Pincer as a Closer says it used the Primed, and sets a fresh one', () => {
+      const { log } = withDecks(['prime', 'pincer'], ['focus']);
+      const p = mine(log, 'Pincer');
+      expect(p[0]!.text).toMatch(/^Pincer, Closer, Primed: \d+ damage, next Attack deals double$/);
+      expect(p[1]!.text).toMatch(/^Pincer, Closer, Primed: /);
+    });
     it('an Echo reads its own place with the repeated card’s effect', () => {
       const { log } = withDecks(['jab', 'tempo-cut', 'echo'], ['focus']);
       expect(mine(log, 'Echo')[0]!.text).toMatch(/^Echo \(repeats Tempo Cut; 2 cards before it\): \d+ damage$/);
@@ -333,6 +339,40 @@ describe('forecast notes', () => {
     expect(readsHealth(d)).toBe(true);
     expect(readsHealth(['strike', 'guard'])).toBe(false);
   });
+  it('a repeat of a card that reads health says what it read, and whether it is Bloodied (DESIGN.md 3.3, 3.4)', () => {
+    // Extra energy so Rehearse (cost 2) does not fizzle.
+    const hurt = { health: 30, maxHealth: 70, bonus: { energy: 2 } };
+    for (const rep of ['echo', 'rehearse', 'encore']) {
+      const d = ['hack', rep];
+      const n = forecastNotes(d.map((id) => getCard(id)), forecastPass(d, hurt), undefined, hurt);
+      expect(n[1]).toMatchObject({ echo: 'Echoes Hack', value: { label: `40 health missing: adds ${Math.floor(40 / 5)} damage`, ok: true }, why: null });
+      expect(n[1]!.value!.detail).toMatch(/^It repeats Hack, reading the health you are missing when the repeat plays\. .*30 of 70.*40 health missing/);
+      // Cleave's Bloodied line is repeated as Cleave played: on at 30 of 70, off at full health.
+      const c = ['cleave', rep];
+      const on = forecastNotes(c.map((id) => getCard(id)), forecastPass(c, hurt), undefined, hurt);
+      expect(on[1]).toMatchObject({ echo: 'Echoes Cleave, Bloodied', why: null });
+      const off = forecastNotes(c.map((id) => getCard(id)), forecastPass(c, { bonus: hurt.bonus }), undefined, { bonus: hurt.bonus });
+      expect(off[1]!.echo).toBe('Echoes Cleave, not Bloodied');
+      expect(off[1]!.why).toMatch(/^It repeats Cleave as it played: Cleave was not Bloodied when it started \(the forecast starts from full health\)/);
+    }
+  });
+  it('says plainly when your own cards would defeat you before a card', () => {
+    const d = ['berserk', 'berserk', 'hack'];
+    // Berserk loses 4: 4 of 70 is 0 before the second Berserk.
+    const at = { health: 4, maxHealth: 70 };
+    const n = forecastNotes(d.map((id) => getCard(id)), forecastPass(d, at), undefined, at);
+    expect(n.map((x) => x.defeated)).toEqual([false, true, true]);
+    expect(n[1]!.why).toBe('Starting from your current health, 4 of 70, the health your own cards before it cost takes you to 0: you would be defeated before this card.');
+    expect(n[2]!.why).toBe('You would be defeated before Berserk, earlier in the pass, so this card would not play.');
+    // Once defeated, every later card is too, even after a heal brings the forecast above 0 again.
+    const healed = ['berserk', 'leeching-strike', 'strike'];
+    const at3 = { health: 3, maxHealth: 70 };
+    const f = forecastPass(healed, at3);
+    expect(f.cards[2]!.healthBefore).toBeGreaterThan(0);
+    expect(forecastNotes(healed.map((id) => getCard(id)), f, undefined, at3).map((x) => x.defeated)).toEqual([false, true, true]);
+    // At full health (or with no health given) no one is defeated.
+    expect(forecastNotes(d.map((id) => getCard(id)), forecastPass(d)).some((x) => x.defeated)).toBe(false);
+  });
   it('a tile’s accessible label says every flag, and an unflagged reading only when it is the only note', () => {
     const e = ['cumulative-dose', 'echo'];
     const cards = e.map((id) => getCard(id));
@@ -352,11 +392,13 @@ describe('forecast notes', () => {
     expect(tileAriaLabel(2, 3, dc[2]!, n[2]!)).toBe('3 of 3: Echo, skill. Echoes Tempo Cut.');
     expect(tileAriaLabel(1, 3, dc[1]!, n[1]!)).toBe(`2 of 3: Tempo Cut, attack. ${n[1]!.value!.label}.`);
     // A condition line with a flagged reading says both; a fizzle says only that.
-    const note = { slot: 0, fizzle: null, echo: null, why: 'x', condition: { met: true, label: 'Link on' },
+    const note = { slot: 0, fizzle: null, echo: null, defeated: false, why: 'x', condition: { met: true, label: 'Link on' },
       value: { label: 'No next card', ok: false, detail: 'x', marker: 'No next card' } };
     expect(tileAriaLabel(0, 1, { name: 'X', type: 'attack' }, note)).toBe('1 of 1: X, attack. Link on. No next card.');
     expect(tileAriaLabel(0, 1, { name: 'X', type: 'attack' }, { ...note, fizzle: { needUnits: 2, hadUnits: 1 } })).toBe(
       '1 of 1: X, attack. Will fizzle.',
     );
+    // Defeated before the card by the player's own cards says only that.
+    expect(tileAriaLabel(0, 1, { name: 'X', type: 'attack' }, { ...note, defeated: true })).toBe('1 of 1: X, attack. Defeated before this card.');
   });
 });

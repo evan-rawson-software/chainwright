@@ -344,7 +344,7 @@ describe('characters and enemies', () => {
       ['orrin', 'Orrin', 'the Warden', 60],
       ['nettle', 'Nettle', 'the Apothecary', 60],
       ['vex', 'Vex', 'the Conduit', 60],
-      ['brakka', 'Brakka', 'the Reaver', 70],
+      ['brakka', 'Brakka', 'the Reaver', 63],
       ['odalys', 'Odalys', 'the Tactician', 60],
     ]);
     // Sections 4.6 to 4.8 give each new character's identity and starting health together.

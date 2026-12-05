@@ -15,6 +15,11 @@ export interface SlotNote {
   /** For Echo: what it will repeat. */
   echo: string | null;
   /**
+   * The player's own cards before this one take them to 0 health or below on the first pass (only
+   * when the forecast is worked out at the player's health): they would be defeated before it.
+   */
+  defeated: boolean;
+  /**
    * For a card whose amounts read its place in the deck, the passes so far, your Thorns or your
    * health (DESIGN.md 3.4: "for each card before this one", "the next card's cost", "for each
    * Reload", "your Thorns", "the health you are missing"): what that reads on the first pass and what it adds there, from the forecast's
@@ -100,7 +105,12 @@ function valueNote(
   echoOf: string | null = null,
 ): { value: SlotNote['value']; why: string | null } {
   // An Echo repeating a card that reads its place reads it from the Echo's own place (DESIGN.md 3.4).
-  const pre = echoOf ? `It repeats ${echoOf} from its own place. ` : '';
+  // One repeating a card that reads the health you are missing reads it when the repeat plays.
+  const pre = !echoOf
+    ? ''
+    : refs.includes('missingHealth')
+      ? `It repeats ${echoOf}, reading the health you are missing when the repeat plays. `
+      : `It repeats ${echoOf} from its own place. `;
   const off = (label: string, why: string, marker = label) => ({ value: { label, ok: false, detail: pre + why, marker }, why: pre + why });
   const on = (label: string, detail: string, marker = label) => ({ value: { label, ok: true, detail: pre + detail, marker }, why: null });
   /** "Adds 2 Poison": what the source adds, short enough for a tile (the label has the reading). */
@@ -182,10 +192,22 @@ const article = (word: string): string => (/^[AEIOU]/i.test(word) ? `an ${word}`
 
 /** The arrange screen's notes for each card of the first pass. `extras` are the player's (playerExtras). */
 export function forecastNotes(deck: readonly CardDef[], f: PassForecast, content?: Content, extras: ForecastExtras = {}): SlotNote[] {
+  // The first card the player's own health costs would not live to play; every card after it is
+  // out too, even if a heal in between brings the forecast's health back above 0.
+  const fallen = f.cards.findIndex((c) => c.healthBefore !== undefined && c.healthBefore <= 0);
   return deck.map((card, slot) => {
     const fc = f.cards[slot];
-    const note: SlotNote = { slot, fizzle: null, condition: null, echo: null, value: null, why: null };
+    const note: SlotNote = { slot, fizzle: null, condition: null, echo: null, defeated: false, value: null, why: null };
     if (!fc) return note;
+    if (fallen >= 0 && slot >= fallen) {
+      // Nothing dies in a forecast, so the cards after it still show; say so plainly first.
+      note.defeated = true;
+      note.why =
+        slot === fallen
+          ? `Starting from ${forecastHealthWords(extras)}, the health your own cards before it cost takes you to 0: you would be defeated before this card.`
+          : `You would be defeated before ${deck[fallen]!.name}, earlier in the pass, so this card would not play.`;
+      return note;
+    }
     if (fc.fizzles) {
       note.fizzle = { needUnits: costUnits(card.cost), hadUnits: fc.energyAvailable };
       const need = card.cost === 'all' ? 'at least 1 energy' : `${card.cost} energy`;
@@ -194,13 +216,19 @@ export function forecastNotes(deck: readonly CardDef[], f: PassForecast, content
     }
     if (card.effect.some((op) => op.op === 'repeatPrevious')) {
       const echoed = fc.echo ? resolveCard(playedEntry(fc.echo), content) : null;
-      note.echo = echoed ? `Echoes ${echoed.name}` : 'Echoes nothing';
+      const bloodied = echoed?.conditional?.condition.kind === 'bloodied' ? fc.echo!.conditionMet : null;
+      note.echo = !echoed ? 'Echoes nothing' : bloodied === null ? `Echoes ${echoed.name}` : `Echoes ${echoed.name}, ${bloodied ? 'Bloodied' : 'not Bloodied'}`;
       if (echoed) {
-        // The repeated card's amounts that read a place are counted from the Echo's own place.
-        const refs = readRefsOfCard(echoed).filter((r) => r === 'cardsBefore' || r === 'nextCost');
+        // The repeated card's amounts that read a place are counted from the repeat's own place, and
+        // the health you are missing is read when the repeat plays (DESIGN.md 3.4).
+        const refs = readRefsOfCard(echoed).filter((r) => r === 'cardsBefore' || r === 'nextCost' || r === 'missingHealth');
         const v = valueNote(deck, slot, refs, extras, fc.effects, echoed.name);
         note.value = v.value;
         note.why = v.why;
+        if (bloodied === false) {
+          // The repeat copies whether the card's condition held when that card started.
+          note.why ??= `It repeats ${echoed.name} as it played: ${echoed.name} was not Bloodied when it started (the forecast starts from ${forecastHealthWords(extras)}), so its Bloodied line is not repeated.`;
+        }
       }
       if (!fc.echo) {
         // Echo copies the previous card's resolved effect: none if it is first, the previous card
@@ -242,7 +270,8 @@ export function tileAriaLabel(
   marks = '',
 ): string {
   const lines: string[] = [];
-  if (n.fizzle) lines.push('Will fizzle');
+  if (n.defeated) lines.push('Defeated before this card');
+  else if (n.fizzle) lines.push('Will fizzle');
   else {
     if (n.condition) lines.push(n.condition.label);
     else if (n.echo) lines.push(n.echo);
