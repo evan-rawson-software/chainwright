@@ -166,10 +166,10 @@ describe('fightOutcome', () => {
     const run = advanceTo(advanceTo(createRun(3, 'orrin', WEAK), 'encounter', WEAK), 'reward', WEAK);
     const f = currentFight(run)!;
     const o = fightOutcome(f, 9, WEAK);
-    expect(o).toMatchObject({ verdict: 'Victory', won: true, healthBefore: f.healthBefore, healthAfter: f.healthAfter, maxHealth: 60, where: 'Fight, row 1 of 9' });
+    expect(o).toMatchObject({ verdict: 'Victory', won: true, healthAfter: f.healthAfter, maxHealth: 60, where: 'Fight, row 1 of 9' });
     expect(o.lost).toBe(f.healthBefore - f.healthAfter);
-    expect(o.line).toBe(`You beat ${WEAK.enemyById.get(f.enemyId)!.name}.`);
-    expect(o.recap).toBe(`You beat ${WEAK.enemyById.get(f.enemyId)!.name} in ${formatClock(f.endMs)}.`);
+    expect(o.recap).toBe(`You beat ${WEAK.enemyById.get(f.enemyId)!.name}.`);
+    expect(o.length).toBe(formatClock(f.endMs));
   });
   it('a loss and a draw', () => {
     const run = playRun(3, 'orrin', STRONG).state;
@@ -178,10 +178,13 @@ describe('fightOutcome', () => {
     expect(o.won).toBe(false);
     expect(o.verdict).toBe('Defeat');
     expect(o.healthAfter).toBe(f.healthAfter);
-    expect(o.recap).toBe(`${o.enemyName} beat you in ${formatClock(f.endMs)}. The run ends.`);
+    expect(o.recap).toBe(`${o.enemyName} beat you. The run ends.`);
     expect(fightOutcome({ ...f, winner: 'draw' }, 9, STRONG)).toMatchObject({ verdict: 'Draw', won: false });
-    expect(fightOutcome({ ...f, winner: 'draw' }, 9, STRONG).recap).toMatch(/came out ahead in \d+:\d\d\.\d\. A draw counts as a loss/);
-    expect(fightOutcome({ ...f, nodeType: 'boss', row: 10 }, 9, STRONG).where).toBe('Boss');
+    expect(fightOutcome({ ...f, winner: 'draw' }, 9, STRONG).recap).toBe(`A draw with ${o.enemyName}: it counts as a loss, so the run ends.`);
+    // A boss's recap is as short as any other (it shares a row with the figures); where says it was the boss.
+    const boss = fightOutcome({ ...f, winner: 'a', nodeType: 'boss', row: 10 }, 9, STRONG);
+    expect(boss.where).toBe('Boss');
+    expect(boss.recap).toBe(`You beat ${o.enemyName}.`);
   });
   it("lists the enemy's deck by name, an upgraded card with its plus sign (DESIGN.md 5.1)", () => {
     const content = oneFloorWith((e) => ({ ...e, health: 1, deck: ['focus', { cardId: 'strike', upgraded: true }, 'jab'] }));
@@ -284,16 +287,14 @@ describe('a run of several floors', () => {
     expect(describeNode(run, getNode(run, 'boss'), THREE).text).toBe('Beat the boss to clear floor 1 of 3 and climb to floor 2.');
     expect(describeNode({ ...run, floor: 3 }, getNode(run, 'boss'), THREE).text).toBe('The last boss: beat it to win the run.');
   });
-  it('fightOutcome puts the floor in where, and names which boss was beaten', () => {
+  it("fightOutcome puts the floor in where (a boss fight says which floor's boss it was)", () => {
     const run = advanceTo(advanceTo(createRun(3, 'orrin', THREE), 'encounter', THREE), 'reward', THREE);
     const f = currentFight(run)!;
     expect(fightOutcome(f, 9, THREE).where).toBe('Floor 1 · Fight, row 1 of 9');
     const boss = { ...f, nodeType: 'boss' as const, row: 10, enemyId: run.bossIds[0]! };
     expect(fightOutcome(boss, 9, THREE).where).toBe('Floor 1 · Boss');
-    expect(fightOutcome(boss, 9, THREE).line).toBe(`You beat ${THREE.enemyById.get(run.bossIds[0]!)!.name}, the boss of floor 1.`);
-    expect(fightOutcome({ ...boss, floor: 3 }, 9, THREE).line).toMatch(/, the last boss\.$/);
+    expect(fightOutcome({ ...boss, floor: 3 }, 9, THREE).where).toBe('Floor 3 · Boss');
     const one = currentFight(advanceTo(advanceTo(createRun(3, 'orrin', WEAK), 'encounter', WEAK), 'reward', WEAK))!;
-    expect(fightOutcome({ ...one, nodeType: 'boss', row: 10 }, 9, WEAK).line).toMatch(/, the boss\.$/);
     expect(fightOutcome(one, 9, WEAK).where).toBe('Fight, row 1 of 9');
   });
   it('floorClearedView: health from the boss fight to full, the next boss, and what carries over', () => {

@@ -1,8 +1,10 @@
 // The fight recap (DESIGN.md 8, "After a fight"): there is no screen between a run's fight and
 // what follows it, so the screen the game lands on (the reward, the event, the run summary) opens
-// with this. The outcome and length, health lost and health now, gold earned, the event it was part
-// of, a button to watch the fight again, and the opponent's details folded away (for a rival, DESIGN.md
-// 6.1: name, character and deck, named in the fold's summary line).
+// with this: one row with the outcome, then the length, health lost and health now, gold earned
+// and a button to watch the fight again; under it, the opponent's details folded away (for a rival,
+// DESIGN.md 6.1: name, character and deck, named in the fold's summary line, which also says when
+// the fight was part of an event). Two rows on a wide screen, so the screen's own content (the
+// reward's cards) stays in view.
 
 import { battleOf, fightOpponent, type FightRecord, type RivalView } from '../../run';
 import type { TipId } from '../../tutorial';
@@ -35,7 +37,9 @@ export function fightRecap(app: App): HTMLElement | null {
       { class: 'recap__head' },
       h(
         'p',
-        { class: 'recap__line', attrs: { tabindex: '-1', ...(focus ? { 'data-autofocus': '' } : {}) } },
+        // On a wide screen the line never wraps: a long name is cut short (ellipsis, the whole line in
+        // its title, and read in full); the opponent is named in full in the summary line below.
+        { class: 'recap__line', attrs: { tabindex: '-1', title: `${o.verdict}. ${o.recap}`, ...(focus ? { 'data-autofocus': '' } : {}) } },
         h('span', { class: 'recap__verdict', text: o.verdict }),
         ' ',
         h('span', { class: 'recap__text', text: o.recap }),
@@ -43,16 +47,21 @@ export function fightRecap(app: App): HTMLElement | null {
       h(
         'dl',
         { class: 'recap__figs' },
+        figure('Length', o.length),
         figure('Health lost', String(o.lost)),
         figure('Health now', healthLine(o.healthAfter, o.maxHealth)),
         o.won ? figure('Gold earned', o.gold > 0 ? `${o.gold} (you have ${run.gold})` : 'None from this fight') : null,
       ),
       h('button', { class: 'btn btn--small recap__watch', text: 'Watch the fight again', attrs: { type: 'button' }, on: { click: () => app.watchAgain() } }),
     ),
-    o.eventName && o.won && run.phase !== 'over'
-      ? h('p', { class: 'muted small', text: `This fight was part of ${o.eventName}. ${run.phase === 'reward' ? 'After the reward, the event goes on.' : 'The event goes on.'}` })
-      : null,
-    opponentDetails(app, record, o.where),
+    opponentDetails(
+      app,
+      record,
+      o.where,
+      o.eventName && o.won && run.phase !== 'over'
+        ? ` · Part of ${o.eventName}: ${run.phase === 'reward' ? 'after the reward, the event goes on' : 'the event goes on'}.`
+        : '',
+    ),
   );
 }
 
@@ -65,8 +74,8 @@ export function tipWithRecap(app: App, own: TipId | null, recap: HTMLElement | n
   return tip ?? (recap ? app.tip('afterFight') : null);
 }
 
-/** The opponent, folded away until asked for. */
-function opponentDetails(app: App, record: FightRecord, where: string): HTMLElement {
+/** The opponent, folded away until asked for; `eventNote` ends the summary line. */
+function opponentDetails(app: App, record: FightRecord, where: string, eventNote: string): HTMLElement {
   const whereLine = h('p', { class: 'muted small', text: `Where: ${where}.` });
   const content = app.content;
   const enemy = fightOpponent(record, content);
@@ -75,7 +84,7 @@ function opponentDetails(app: App, record: FightRecord, where: string): HTMLElem
     return h(
       'details',
       { class: 'recap__opponent result__rival' },
-      h('summary', null, 'Your opponent: ', h('bdi', { text: v.name }), `, a rival playing ${v.character} — see their deck`),
+      h('summary', null, 'Your opponent: ', h('bdi', { text: v.name }), `, a rival playing ${v.character} — see their deck${eventNote}`),
       rivalBody(app, enemy.rival, whereLine),
     );
   }
@@ -85,7 +94,7 @@ function opponentDetails(app: App, record: FightRecord, where: string): HTMLElem
   return h(
     'details',
     { class: 'recap__opponent' },
-    h('summary', null, `Your opponent: ${enemy.name} — their plan and deck`),
+    h('summary', null, `Your opponent: ${enemy.name} — their plan and deck${eventNote}`),
     h(
       'div',
       { class: 'recap__body' },

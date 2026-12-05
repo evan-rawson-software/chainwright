@@ -26,7 +26,7 @@ import { advanceClock, planEffects, type FxMode } from '../combatFx';
 import { createFxStage, type ChipKind, type FxLaneAnchor, type FxSideAnchor, type FxStage } from '../combatFxStage';
 import { h, PARK_EVENT, prefersReducedMotion, setText, UNPARK_EVENT } from '../dom';
 import { FX_MODES, loadFxMode, saveFxMode } from '../fxSetting';
-import { moveHeld, newResultMove, openedByHand, restartBeat, tickResultMove } from '../resultMove';
+import { createResultMover, letGo, noPoint, pointAt, type Pick, type PointHow } from '../resultMove';
 import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
 import { clampLabelX, followScroll, layoutRow, playsByPass, pxPerMsWithMinimum } from '../layout';
 import { missingHealthWords, readRefsOfCard, readWords } from '../valueReads';
@@ -46,12 +46,6 @@ const minCardPx = (): number => (typeof matchMedia === 'function' && matchMedia(
 /** After the player scrolls a row by hand, it does not follow the playhead for this long. */
 const HAND_SCROLL_MS = 2500;
 
-type Pick = { side: SideId; slot: number };
-/**
- * How a card was pointed at: a mouse over it, focus on it (from a click or tap; or `keyfocus`, from
- * the keyboard), or a click or tap that holds it open in the detail panel.
- */
-type PointHow = 'hover' | 'focus' | 'keyfocus' | 'pin';
 
 /** Focus the browser would show a ring for (the keyboard), as opposed to focus from a click or tap. */
 const keyboardFocus = (el: Element): boolean => {
@@ -345,8 +339,9 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     finishShown: opts.review,
     autoFinish: !opts.review,
     onFinish: finish,
-    // DESIGN.md 9.2: the fight's tip, or a Rival node's fight's.
-    pre: [app.tip(enemy.rival ? 'rivalFight' : 'fight') ?? null],
+    // DESIGN.md 9.2: the fight's tip, or a Rival node's fight's; a tip is about the live fight (it
+    // says the game moves on by itself), so a replay has none.
+    pre: [opts.review ? null : (app.tip(enemy.rival ? 'rivalFight' : 'fight') ?? null)],
   });
 }
 
@@ -487,21 +482,13 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
   const announce = h('p', { class: 'visually-hidden', attrs: { 'aria-live': 'polite' } });
 
   // ----- detail -----
-  let hover: Pick | null = null;
-  let pinned: Pick | null = null;
-  /** The card with keyboard focus: like a pinned card, it holds the result back (resultMove.ts). */
-  let keyFocus: Pick | null = null;
+  /** The cards under the mouse or focused, held open, and with keyboard focus (resultMove.ts). */
+  let point = noPoint();
   let detailKey = '';
   const detailBody = h('div', { class: 'detail-wrap' });
   const detailStatus = h('p', { class: 'detail__status' });
-  const samePick = (x: Pick | null, y: Pick | null): boolean => !!x && !!y && x.side === y.side && x.slot === y.slot;
   const onPoint = (p: Pick | null, how: PointHow): void => {
-    // A click or tap on the card held open lets it go.
-    if (how === 'pin') pinned = samePick(p, pinned) ? null : p;
-    else {
-      hover = p;
-      if (how !== 'hover') keyFocus = how === 'keyfocus' ? p : null;
-    }
+    point = pointAt(point, p, how);
     renderDetail(stateAt(result, t, content));
   };
 
@@ -688,7 +675,7 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
   };
 
   const renderDetail = (v: ReturnType<typeof stateAt>): void => {
-    let p = hover ?? pinned;
+    let p = point.hover ?? point.pinned;
     if (!p) p = { side: 'a', slot: v.a.position.slot };
     const card = cardView(result.input[p.side].deck[p.slot]!, content);
     const key = `${p.side}:${p.slot}`;
@@ -857,23 +844,13 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
       fx((s) => s.render(ft, v, ended));
       settle();
     }
-    if (auto) {
-      const held = moveHeld({ paused, pinned: pinned !== null || keyFocus !== null, parked: parkedAway });
-      const r = tickResultMove(move, playedOut(), held, dt);
-      move = r.state;
-      if (r.open) moveOn();
-    }
+    if (auto) mover.frame(playedOut(), { paused, point, parked: parkedAway, hidden: document.hidden }, dt);
   };
 
   // ----- moving on (autoFinish) -----
-  let move = newResultMove();
-  let disposed = false;
-  /** The button, Skip (in a fight that moves on by itself) or the beat: move on (onFinish). */
-  const moveOn = (): void => {
-    if (disposed) return;
-    move = openedByHand(move);
-    src.onFinish();
-  };
+  /** The beat, the button and Skip (in a fight that moves on by itself) all move on through this. */
+  const mover = createResultMover(() => src.onFinish());
+  const moveOn = (): void => mover.now();
 
   const setPaused = (p: boolean): void => {
     paused = p;
@@ -928,7 +905,7 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
     if (!parkedAway) return;
     parkedAway = false;
     last = null; // the time away is not fight time
-    move = restartBeat(move); // and the beat before moving on starts afresh
+    mover.restart(); // and the beat before moving on starts afresh
     fx((s) => {
       s.setAway(false);
       s.setPaused(paused || held);
@@ -941,14 +918,24 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
   root.addEventListener(UNPARK_EVENT, onUnpark);
   // Escape lets go of the card held open in the detail panel.
   const onKey = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape' || !pinned || e.defaultPrevented) return;
-    pinned = null;
+    if (e.key !== 'Escape' || !point.pinned || e.defaultPrevented) return;
+    point = letGo(point);
     renderDetail(stateAt(result, t, content));
   };
   root.addEventListener('keydown', onKey);
+  // Back from a hidden tab: the time away is not fight time (a frame's step is capped, but it should
+  // be none), and the beat before moving on starts afresh rather than finishing the instant the
+  // player looks again.
+  const onVisible = (): void => {
+    if (document.hidden) return;
+    last = null;
+    mover.restart();
+  };
+  document.addEventListener('visibilitychange', onVisible);
 
   return () => {
-    disposed = true;
+    mover.dispose();
+    document.removeEventListener('visibilitychange', onVisible);
     root.removeEventListener('keydown', onKey);
     root.removeEventListener(PARK_EVENT, onPark);
     root.removeEventListener(UNPARK_EVENT, onUnpark);

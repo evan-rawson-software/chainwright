@@ -330,11 +330,11 @@ export function describeNode(run: RunState, node: MapNode, content: Content): No
 export interface FightOutcome {
   verdict: 'Victory' | 'Defeat' | 'Draw';
   won: boolean;
-  line: string;
-  /** The line with the fight's length, for the fight recap: "You beat Rust Warden in 0:09.4." */
+  /** The outcome in a few words, for the fight recap: "You beat Rust Warden." */
   recap: string;
+  /** How long the fight lasted: "0:09.4". */
+  length: string;
   enemyName: string;
-  healthBefore: number;
   healthAfter: number;
   maxHealth: number;
   /** Health lost in the fight (0 or more). */
@@ -355,22 +355,13 @@ export function fightOutcome(record: FightRecord, rows: number, content: Content
   const won = record.winner === 'a';
   const verdict = won ? 'Victory' : record.winner === 'draw' ? 'Draw' : 'Defeat';
   const floors = floorCount(content);
-  const bossOfWhat = floors <= 1 ? 'the boss' : record.floor >= floors ? 'the last boss' : `the boss of floor ${record.floor}`;
-  const line = won
-    ? record.nodeType === 'boss'
-      ? `You beat ${enemy.name}, ${bossOfWhat}.`
-      : `You beat ${enemy.name}.`
-    : record.winner === 'draw'
-      ? `Neither you nor ${enemy.name} came out ahead. A draw counts as a loss, so the run ends.`
-      : `${enemy.name} beat you. The run ends.`;
-  const clock = formatClock(record.endMs);
+  // Short, to sit on one row with the figures (the recap's first row; the length is one of them):
+  // where the fight was, and for a boss which floor's, is in the opponent's details.
   const recap = won
-    ? record.nodeType === 'boss'
-      ? `You beat ${enemy.name}, ${bossOfWhat}, in ${clock}.`
-      : `You beat ${enemy.name} in ${clock}.`
+    ? `You beat ${enemy.name}.`
     : record.winner === 'draw'
-      ? `Neither you nor ${enemy.name} came out ahead in ${clock}. A draw counts as a loss, so the run ends.`
-      : `${enemy.name} beat you in ${clock}. The run ends.`;
+      ? `A draw with ${enemy.name}: it counts as a loss, so the run ends.`
+      : `${enemy.name} beat you. The run ends.`;
   const kind = record.nodeType === 'boss' ? 'Boss' : record.nodeType === 'elite' ? 'Elite fight' : record.nodeType === 'rival' ? 'Rival fight' : 'Fight';
   const eventName = record.eventId ? getEvent(record.eventId, content).name : null;
   const row = rowLabel(record.row, rows).toLowerCase();
@@ -378,10 +369,9 @@ export function fightOutcome(record: FightRecord, rows: number, content: Content
   return {
     verdict,
     won,
-    line,
     recap,
+    length: formatClock(record.endMs),
     enemyName: enemy.name,
-    healthBefore: record.healthBefore,
     healthAfter: record.healthAfter,
     maxHealth: record.maxHealth,
     lost: Math.max(0, record.healthBefore - record.healthAfter),

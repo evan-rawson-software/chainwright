@@ -1,7 +1,21 @@
 // A run's fight moves on by itself after a short beat, held while the player uses the screen, and
 // only once (src/ui/resultMove.ts; DESIGN.md 8, Combat).
 import { describe, expect, it } from 'vitest';
-import { moveHeld, newResultMove, openedByHand, RESULT_BEAT_MS, restartBeat, tickResultMove, type ResultMove } from '../../src/ui/resultMove';
+import {
+  createResultMover,
+  letGo,
+  moveHeld,
+  newResultMove,
+  noPoint,
+  openedByHand,
+  pointAt,
+  RESULT_BEAT_MS,
+  restartBeat,
+  tickResultMove,
+  type MoveHolds,
+  type Pick,
+  type ResultMove,
+} from '../../src/ui/resultMove';
 
 /** Run frames of `dt` ms with the given inputs; how many times the result opened, and the state. */
 function run(s: ResultMove, frames: number, dt: number, over: boolean, held: boolean): { state: ResultMove; opens: number } {
@@ -45,12 +59,79 @@ describe("a run's fight moving on by itself", () => {
     expect(run(s, Math.ceil(RESULT_BEAT_MS / 16), 16, true, false).opens).toBe(1);
   });
 
-  it('pausing, a card held open, or the screen set aside each hold it; pointing alone does not', () => {
-    const none = { paused: false, pinned: false, parked: false };
+  it('pausing, a card held open or focused from the keyboard, the screen set aside or the page hidden each hold it; the mouse over a card does not', () => {
+    const a0: Pick = { side: 'a', slot: 0 };
+    const none: MoveHolds = { paused: false, point: noPoint(), parked: false, hidden: false };
     expect(moveHeld(none)).toBe(false);
     expect(moveHeld({ ...none, paused: true })).toBe(true);
-    expect(moveHeld({ ...none, pinned: true })).toBe(true);
     expect(moveHeld({ ...none, parked: true })).toBe(true);
+    expect(moveHeld({ ...none, hidden: true })).toBe(true);
+    // The mouse over a card, or focus from a click, follows the card in the detail panel but does not hold.
+    expect(moveHeld({ ...none, point: pointAt(noPoint(), a0, 'hover') })).toBe(false);
+    expect(moveHeld({ ...none, point: pointAt(noPoint(), a0, 'focus') })).toBe(false);
+    // Clicked or tapped (held open), or focused from the keyboard: held.
+    expect(moveHeld({ ...none, point: pointAt(noPoint(), a0, 'pin') })).toBe(true);
+    expect(moveHeld({ ...none, point: pointAt(noPoint(), a0, 'keyfocus') })).toBe(true);
+  });
+
+  it('a card held open is let go by a click on it, or Escape; keyboard focus lets go when focus leaves', () => {
+    const a0: Pick = { side: 'a', slot: 0 };
+    const b1: Pick = { side: 'b', slot: 1 };
+    let p = pointAt(noPoint(), a0, 'pin');
+    expect(p.pinned).toEqual(a0);
+    expect(pointAt(p, b1, 'pin').pinned).toEqual(b1); // another card: it is held open instead
+    expect(pointAt(p, { ...a0 }, 'pin').pinned).toBeNull(); // the same card again: let go
+    expect(letGo(p).pinned).toBeNull();
+    // Hover leaves the held card held.
+    expect(pointAt(p, null, 'hover').pinned).toEqual(a0);
+    p = pointAt(noPoint(), a0, 'keyfocus');
+    expect(p).toMatchObject({ hover: a0, keyFocus: a0 });
+    expect(pointAt(p, null, 'focus')).toMatchObject({ hover: null, keyFocus: null }); // blur
+    expect(pointAt(p, null, 'hover').keyFocus).toEqual(a0); // the mouse leaving does not end keyboard focus
+  });
+
+  it('the mover: once only, by the beat, the button or Skip; nothing after the screen has gone', () => {
+    const none: MoveHolds = { paused: false, point: noPoint(), parked: false, hidden: false };
+    let moves = 0;
+    const m = createResultMover(() => moves++);
+    m.frame(false, none, 5000); // not played out yet
+    expect(moves).toBe(0);
+    for (let i = 0; i < 200; i++) m.frame(true, none, 16);
+    expect(moves).toBe(1);
+    // A beat already done does not move on again.
+    for (let i = 0; i < 200; i++) m.frame(true, none, 16);
+    expect(moves).toBe(1);
+
+    // Skip or the button during the beat: once, and the beat does not follow it up.
+    let n = 0;
+    const b = createResultMover(() => n++);
+    for (let i = 0; i < 30; i++) b.frame(true, none, 16);
+    b.now();
+    for (let i = 0; i < 200; i++) b.frame(true, none, 16);
+    expect(n).toBe(1);
+
+    // Disposed (the screen's cleanup, or the screen was left): nothing, whatever comes next.
+    let d = 0;
+    const c = createResultMover(() => d++);
+    for (let i = 0; i < 30; i++) c.frame(true, none, 16);
+    c.dispose();
+    c.now();
+    for (let i = 0; i < 200; i++) c.frame(true, none, 16);
+    expect(d).toBe(0);
+  });
+
+  it('back from a hidden page, the beat starts afresh', () => {
+    const none: MoveHolds = { paused: false, point: noPoint(), parked: false, hidden: false };
+    let moves = 0;
+    const m = createResultMover(() => moves++);
+    for (let i = 0; i < 60; i++) m.frame(true, none, 16); // most of the beat
+    m.frame(true, { ...none, hidden: true }, 16);
+    m.restart();
+    // The capped first frame back (100 ms) is nowhere near a whole beat.
+    m.frame(true, none, 100);
+    expect(moves).toBe(0);
+    for (let i = 0; i < Math.ceil(RESULT_BEAT_MS / 16); i++) m.frame(true, none, 16);
+    expect(moves).toBe(1);
   });
 
   it('starts the beat afresh on return from being set aside', () => {
