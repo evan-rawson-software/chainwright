@@ -219,8 +219,10 @@ static func js_str(v) -> String:
 
 
 ## A number as JavaScript prints it (Number.prototype.toString): the shortest digits that read
-## back as the same double (Godot's String.num_scientific gives them), laid out by JavaScript's
-## rules: plain digits for 1e-7 <= |v| < 1e21, else "1.5e+21" / "1e-7".
+## back as the same double, laid out by JavaScript's rules: plain digits for 1e-7 <= |v| < 1e21,
+## else "1.5e+21" / "1e-7". Godot's String.num_scientific gives the shortest digits except
+## sometimes when it needs 16 or 17 (5400.599999999999 comes out as 5400.5999999999995), so those
+## are worked out exactly (_shortest_digits).
 static func num_str(v: float) -> String:
 	if is_nan(v):
 		return "NaN"
@@ -250,6 +252,11 @@ static func num_str(v: float) -> String:
 		n -= 1
 	while digits.length() > 1 and digits.ends_with("0"):
 		digits = digits.substr(0, digits.length() - 1)
+	if digits.length() >= 16:
+		var exact = _shortest_digits(absf(v))
+		if exact != null:
+			digits = exact[0]
+			n = exact[1]
 	var k := digits.length()
 	var out := ""
 	if k <= n and n <= 21:
@@ -262,6 +269,132 @@ static func num_str(v: float) -> String:
 		var e := n - 1
 		out = digits.substr(0, 1) + ("." + digits.substr(1) if k > 1 else "") + "e" + ("+" if e >= 0 else "-") + str(absi(e))
 	return ("-" if neg else "") + out
+
+
+## The shortest digits that read back as v (a positive normal double), the closest to v when
+## several do: [digits, n] with v ~ 0.<digits> x 10^n. Exact integer arithmetic on decimal digit
+## strings: v = m * 2^e2, scaled by 10^f to the integer V; a candidate reads back as v when it is
+## nearer than half the gap to the next double (above) or the previous one (below). Null when
+## v is subnormal or so small that the exact digits would be very long.
+static func _shortest_digits(v: float):
+	var bytes := PackedByteArray()
+	bytes.resize(8)
+	bytes.encode_double(0, v)
+	var bits := bytes.decode_s64(0)
+	var exp_bits := (bits >> 52) & 0x7ff
+	if exp_bits == 0 or exp_bits == 0x7ff:
+		return null
+	var m := (bits & ((1 << 52) - 1)) | (1 << 52)
+	var e2 := exp_bits - 1075
+	if e2 < -200:
+		return null
+	var f := maxi(1, 2 - e2)
+	# 5^f, then V = m * 2^(e2+f) * 5^f, half gaps H = 2^(e2+f-1) * 5^f and (just above a power of
+	# two, where the gap below is half as wide) 2^(e2+f-2) * 5^f.
+	var five := _dec_pow([1], 5, f)
+	var big_v := _dec_pow(_dec_mul(five, m), 2, e2 + f)
+	var half := _dec_pow(five, 2, e2 + f - 1)
+	var half_below := _dec_pow(five, 2, e2 + f - 2) if m == (1 << 52) and exp_bits > 1 else half
+	var vs := _dec_str(big_v)
+	var hs := _dec_str(half)
+	var hbs := _dec_str(half_below)
+	var even := m % 2 == 0
+	var l := vs.length()
+	for k in range(1, mini(17, l) + 1):
+		var c := vs.substr(0, k)
+		var carry := 0
+		if k < l and vs.unicode_at(k) >= 53:  # "5"
+			c = _dec_str_inc(c)
+			carry = c.length() - k
+		var cand := c + "0".repeat(l - k)
+		var above := _dec_cmp(cand, vs) > 0
+		var diff := _dec_sub(cand, vs) if above else _dec_sub(vs, cand)
+		var lim := hs if above else hbs
+		var cmp := _dec_cmp(diff, lim)
+		if cmp < 0 or (cmp == 0 and even):
+			while c.length() > 1 and c.ends_with("0"):
+				c = c.substr(0, c.length() - 1)
+			return [c, l - f + carry]
+	return null
+
+
+## Little-endian decimal digit arrays.
+static func _dec_mul(a: Array, x: int) -> Array:
+	var out := []
+	var carry := 0
+	for d in a:
+		var t: int = d * x + carry
+		out.append(t % 10)
+		carry = t / 10
+	while carry > 0:
+		out.append(carry % 10)
+		carry /= 10
+	return out
+
+
+static func _dec_pow(a: Array, base: int, times: int) -> Array:
+	var out := a
+	var left := times
+	# Multiply by base^chunk at a time while it stays small.
+	while left > 0:
+		var chunk := mini(left, 20 if base == 2 else 8)
+		out = _dec_mul(out, int(pow(base, chunk)))
+		left -= chunk
+	return out
+
+
+static func _dec_str(a: Array) -> String:
+	var i := a.size() - 1
+	while i > 0 and a[i] == 0:
+		i -= 1
+	var s := ""
+	while i >= 0:
+		s += char(48 + a[i])
+		i -= 1
+	return s
+
+
+static func _dec_str_inc(s: String) -> String:
+	var d := s.to_ascii_buffer()
+	var i := d.size() - 1
+	while i >= 0:
+		if d[i] == 57:
+			d[i] = 48
+			i -= 1
+		else:
+			d[i] += 1
+			return d.get_string_from_ascii()
+	return "1" + d.get_string_from_ascii()
+
+
+## Compare two digit strings without leading zeros.
+static func _dec_cmp(a: String, b: String) -> int:
+	if a.length() != b.length():
+		return -1 if a.length() < b.length() else 1
+	return -1 if a < b else (1 if a > b else 0)
+
+
+## a - b for digit strings with a >= b.
+static func _dec_sub(a: String, b: String) -> String:
+	var x := a.to_ascii_buffer()
+	var y := b.to_ascii_buffer()
+	var out := PackedByteArray()
+	out.resize(x.size())
+	var borrow := 0
+	var j := y.size() - 1
+	for i in range(x.size() - 1, -1, -1):
+		var t: int = x[i] - 48 - borrow - (y[j] - 48 if j >= 0 else 0)
+		j -= 1
+		borrow = 0
+		if t < 0:
+			t += 10
+			borrow = 1
+		out[i] = 48 + t
+	var s := out.get_string_from_ascii()
+	var z := 0
+	while z < s.length() - 1 and s.unicode_at(z) == 48:
+		z += 1
+	return s.substr(z)
 
 
 ## Math.round(a / b) for integers: halves round up (toward +Infinity), as JavaScript does.

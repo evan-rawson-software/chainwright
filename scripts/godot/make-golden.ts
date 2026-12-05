@@ -265,7 +265,9 @@ function suiteJs(): void {
   });
   const spaces = [' a ', '\t\n x \r\n', ' y ', ' z　', '﻿q﻿', '​w​', ' r᠎', ' s ', '\u0085t\u0085'];
   spaces.forEach((w, i) => s.add(`trim ${i}`, 'js.trim', { s: w }, call(() => w.trim())));
-  const numTexts = ['1', '-0', '0.1', '1.5', '2.25', '1e21', '1e-7', '123.456', '0.3', '100', '-2.5', '1234567.125', '0.000001'];
+  const numTexts = ['1', '-0', '0.1', '1.5', '2.25', '1e21', '1e-7', '123.456', '0.3', '100', '-2.5', '1234567.125', '0.000001',
+    // Shortest digits that need 16 or 17 (String.num_scientific gave 17 for some 16).
+    '5400.599999999999', '4167.599999999999', '0.30000000000000004', '50.099999999999994', '1.0000000000000002', '9007199254740993', '0.1', '2.220446049250313e-16', '1.7976931348623157e308', '4.35'];
   numTexts.forEach((t, i) => s.add(`num ${i}`, 'js.num', { text: t }, call(() => [String(Number(t)), JSON.stringify(Number(t)), (Number(t) / 1000).toString()])));
 }
 
