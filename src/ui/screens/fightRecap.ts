@@ -37,9 +37,10 @@ export function fightRecap(app: App): HTMLElement | null {
       { class: 'recap__head' },
       h(
         'p',
-        // On a wide screen the line never wraps: a long name is cut short (ellipsis, the whole line in
-        // its title, and read in full); the opponent is named in full in the summary line below.
-        { class: 'recap__line', attrs: { tabindex: '-1', title: `${o.verdict}. ${o.recap}`, ...(focus ? { 'data-autofocus': '' } : {}) } },
+        // On a wide screen the line never wraps: a long name is cut short on screen (a screen reader
+        // still reads it in full), and the opponent is named in full in the summary line below. No
+        // title: on the focused line it would be read a second time, as its description.
+        { class: 'recap__line', attrs: { tabindex: '-1', ...(focus ? { 'data-autofocus': '' } : {}) } },
         h('span', { class: 'recap__verdict', text: o.verdict }),
         ' ',
         h('span', { class: 'recap__text', text: o.recap }),

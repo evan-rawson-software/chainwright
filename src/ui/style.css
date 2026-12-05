@@ -1402,6 +1402,11 @@ a {
   /* Labels keep one line; a long value (where the run ended, a health change) wraps instead. */
   grid-template-columns: max-content minmax(0, 1fr);
 }
+.result__line,
+.result__stats dd {
+  /* A name with no break in it (a rival's, 20 wide letters) breaks rather than widen the page. */
+  overflow-wrap: anywhere;
+}
 .result__enemy {
   display: flex;
   flex-direction: column;
