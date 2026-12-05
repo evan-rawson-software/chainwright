@@ -26,7 +26,6 @@ import { tipNote } from './tips';
 import { renderHowToPlay } from './screens/howToPlay';
 import { startTraining } from './screens/training';
 import { beforeWrite, confirmStillApplies, onStorageChange, seenAfterSave, type Seen } from './sync';
-import { renderAfterFight } from './screens/afterFight';
 import { renderArrange } from './screens/arrange';
 import { renderCombat } from './screens/combat';
 import { renderDraft } from './screens/draft';
@@ -76,8 +75,13 @@ export interface App {
   start(): void;
   /** Apply an action to the run and save it. False (with a notice) if the run refused it. */
   act(action: RunAction): boolean;
-  /** Show the screen for the run's current phase (the title when there is no run). */
-  go(): void;
+  /**
+   * Show the screen for the run's current phase (the title when there is no run). `fromFight`: the
+   * run has just left its fight (there is no after-fight screen): the screen opens at its fight recap.
+   */
+  go(opts?: { fromFight?: boolean }): void;
+  /** True while drawing a screen reached by go({ fromFight: true }): its recap's outcome line takes focus. */
+  readonly arrivedFromFight: boolean;
   showTitle(): void;
   showSelect(): void;
   /** Start a new run as this character (replacing any saved run). */
@@ -94,9 +98,7 @@ export interface App {
   confirm(opts: ConfirmOptions, stillValid?: () => boolean): Promise<boolean>;
   /** The deck screen; Back returns to the phase's screen. */
   showDeck(): void;
-  /** The after-fight screen for the fight just finished. */
-  showAfterFight(): void;
-  /** Replay the last fight again, then come back to the after-fight screen. */
+  /** Replay the fight just finished (from its recap); Back returns to the run's current screen. */
   watchAgain(): void;
   /** A brief message above the next (or current) screen. */
   notify(text: string): void;
@@ -173,6 +175,8 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
   const learn = opts.learn ?? createLearnStore(browserStorage);
   /** True while a learning screen (Training, How to play) is shown: catching up with another tab does not leave it either. */
   let onLearning = false;
+  /** See App.arrivedFromFight. */
+  let fromFight = false;
   /** Whether the screen being drawn gets the How to play button in its top bar. */
   let helpInHeader = true;
   /** The screen on show now: its title, seed line and options (what parking it keeps). */
@@ -415,6 +419,47 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     if (next !== null) replaceUrl(next);
   };
 
+  /** App.go without the arrival flag. */
+  const goNow = (): void => {
+    if (!run) {
+      app.showSelect();
+      return;
+    }
+    const r = run;
+    switch (r.phase) {
+      case 'draft':
+        show((el) => renderDraft(el, app), 'Opening draft');
+        return;
+      case 'map':
+        show((el) => renderMap(el, app), 'Floor map');
+        return;
+      case 'encounter':
+        show((el) => renderEncounter(el, app), 'Before the fight');
+        return;
+      case 'fight':
+        show((el) => renderCombat(el, app, { review: false }), 'Fight');
+        return;
+      case 'reward':
+        show((el) => renderReward(el, app), 'Reward');
+        return;
+      case 'rest':
+        show((el) => renderRest(el, app), 'Rest site');
+        return;
+      case 'shop':
+        show((el) => renderShop(el, app), 'Shop');
+        return;
+      case 'event':
+        show((el) => renderEvent(el, app), 'Event');
+        return;
+      case 'floorCleared':
+        show((el) => renderFloorCleared(el, app), 'Floor cleared');
+        return;
+      case 'over':
+        show((el) => renderSummary(el, app), r.outcome === 'victory' ? 'Victory' : 'Run over');
+        return;
+    }
+  };
+
   const app: App = {
     content,
     get run() {
@@ -481,43 +526,15 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       commit(r.state);
       return true;
     },
-    go() {
-      if (!run) {
-        app.showSelect();
-        return;
-      }
-      const r = run;
-      switch (r.phase) {
-        case 'draft':
-          show((el) => renderDraft(el, app), 'Opening draft');
-          return;
-        case 'map':
-          show((el) => renderMap(el, app), 'Floor map');
-          return;
-        case 'encounter':
-          show((el) => renderEncounter(el, app), 'Before the fight');
-          return;
-        case 'fight':
-          show((el) => renderCombat(el, app, { review: false }), 'Fight');
-          return;
-        case 'reward':
-          show((el) => renderReward(el, app), 'Reward');
-          return;
-        case 'rest':
-          show((el) => renderRest(el, app), 'Rest site');
-          return;
-        case 'shop':
-          show((el) => renderShop(el, app), 'Shop');
-          return;
-        case 'event':
-          show((el) => renderEvent(el, app), 'Event');
-          return;
-        case 'floorCleared':
-          show((el) => renderFloorCleared(el, app), 'Floor cleared');
-          return;
-        case 'over':
-          show((el) => renderSummary(el, app), r.outcome === 'victory' ? 'Victory' : 'Run over');
-          return;
+    get arrivedFromFight() {
+      return fromFight;
+    },
+    go(opts) {
+      fromFight = !!opts?.fromFight;
+      try {
+        goNow();
+      } finally {
+        fromFight = false;
       }
     },
     showTitle() {
@@ -595,9 +612,6 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     },
     showDeck() {
       show((el) => renderArrange(el, app), 'Your deck');
-    },
-    showAfterFight() {
-      show((el) => renderAfterFight(el, app), 'After the fight');
     },
     watchAgain() {
       show((el) => renderCombat(el, app, { review: true }), 'Fight replay');

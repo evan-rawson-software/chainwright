@@ -1,4 +1,5 @@
-// Reward after a win: take one of three cards (it goes at the end of the deck) or skip.
+// Reward after a win: take one of three cards (it goes at the end of the deck) or skip. It opens
+// with the recap of the fight it rewards (fightRecap.ts): there is no after-fight screen.
 
 import { floorCount, getNode } from '../../run';
 import type { App } from '../app';
@@ -8,6 +9,7 @@ import { h } from '../dom';
 import { createPickGuard } from '../pickGuard';
 import { runBar } from '../runBar';
 import { deckSoFar } from './draft';
+import { fightRecap, tipWithRecap } from './fightRecap';
 
 export function renderReward(root: HTMLElement, app: App): void {
   const run = app.run!;
@@ -18,7 +20,8 @@ export function renderReward(root: HTMLElement, app: App): void {
   const atBoss = node.type === 'boss';
   const floors = floorCount(content);
   const lastFloor = run.floor >= floors;
-  // The offer appears where the after-fight button was: a double-click must not take a card.
+  // The offer appears straight after the fight (where a click meant for the fight screen's button
+  // may land): a double-click must not take a card.
   const guard = createPickGuard(() => performance.now());
 
   const done = (ok: boolean): void => {
@@ -33,10 +36,12 @@ export function renderReward(root: HTMLElement, app: App): void {
     done(app.act({ type: 'skipReward' }));
   };
 
+  const recap = fightRecap(app);
   const kind = atBoss ? 'The boss drops three rare cards.' : node.type === 'elite' ? 'Elites offer rarer cards.' : node.type === 'rival' ? "A Rival node gives an elite's reward, with rarer cards." : '';
   root.append(
     app.header(`Reward · ${floors > 1 ? `Floor ${run.floor}, ` : ''}${atBoss ? 'the boss' : `row ${node.row}`}`.replace('· the', '· The'), null, h('span', { class: 'muted small hint', text: 'Take one card, or skip.' })),
-    app.tip('reward') ?? '',
+    tipWithRecap(app, 'reward', recap) ?? '',
+    recap ?? '',
     runBar(app),
     h(
       'p',

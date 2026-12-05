@@ -116,6 +116,8 @@ export const TIP_IDS = [
   'encounter',
   'fight',
   'rivalFight',
+  // With the fight recap (there is no after-fight screen): on the screen after a fight, when that
+  // screen's own tip is not showing (src/ui/screens/fightRecap.ts, tipWithRecap).
   'afterFight',
   'reward',
   'rest',

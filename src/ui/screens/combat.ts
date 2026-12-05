@@ -20,12 +20,13 @@ import type { App } from '../app';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { cardView, type CardView } from '../cardView';
 import { opponentRole } from '../rivalView';
-import { bonusWords, shownFight } from '../runView';
+import { afterFightLabel, bonusWords, shownFight } from '../runView';
 import { buildLog, floatsFor, visibleLog, type FloatLabel, type LogEntry } from '../battleLog';
 import { advanceClock, planEffects, type FxMode } from '../combatFx';
 import { createFxStage, type ChipKind, type FxLaneAnchor, type FxSideAnchor, type FxStage } from '../combatFxStage';
 import { h, PARK_EVENT, prefersReducedMotion, setText, UNPARK_EVENT } from '../dom';
 import { FX_MODES, loadFxMode, saveFxMode } from '../fxSetting';
+import { moveHeld, newResultMove, openedByHand, restartBeat, tickResultMove } from '../resultMove';
 import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
 import { clampLabelX, followScroll, layoutRow, playsByPass, pxPerMsWithMinimum } from '../layout';
 import { missingHealthWords, readRefsOfCard, readWords } from '../valueReads';
@@ -46,6 +47,20 @@ const minCardPx = (): number => (typeof matchMedia === 'function' && matchMedia(
 const HAND_SCROLL_MS = 2500;
 
 type Pick = { side: SideId; slot: number };
+/**
+ * How a card was pointed at: a mouse over it, focus on it (from a click or tap; or `keyfocus`, from
+ * the keyboard), or a click or tap that holds it open in the detail panel.
+ */
+type PointHow = 'hover' | 'focus' | 'keyfocus' | 'pin';
+
+/** Focus the browser would show a ring for (the keyboard), as opposed to focus from a click or tap. */
+const keyboardFocus = (el: Element): boolean => {
+  try {
+    return el.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+};
 
 interface Lane {
   root: HTMLElement;
@@ -61,7 +76,7 @@ function makeLane(
   side: SideId,
   result: BattleResult,
   label: string,
-  onPoint: (p: Pick | null, pin: boolean) => void,
+  onPoint: (p: Pick | null, how: PointHow) => void,
   content: Content,
 ): Lane {
   const deck: CardView[] = result.input[side].deck.map((entry) => cardView(entry, content));
@@ -113,14 +128,14 @@ function makeLane(
   tiles.forEach((t, slot) => {
     const pick = { side, slot };
     t.el.addEventListener('pointerenter', (e) => {
-      if (e.pointerType === 'mouse') onPoint(pick, false);
+      if (e.pointerType === 'mouse') onPoint(pick, 'hover');
     });
     t.el.addEventListener('pointerleave', (e) => {
-      if (e.pointerType === 'mouse') onPoint(null, false);
+      if (e.pointerType === 'mouse') onPoint(null, 'hover');
     });
-    t.el.addEventListener('focus', () => onPoint(pick, false));
-    t.el.addEventListener('blur', () => onPoint(null, false));
-    t.el.addEventListener('click', () => onPoint(pick, true));
+    t.el.addEventListener('focus', () => onPoint(pick, keyboardFocus(t.el) ? 'keyfocus' : 'focus'));
+    t.el.addEventListener('blur', () => onPoint(null, 'focus'));
+    t.el.addEventListener('click', () => onPoint(pick, 'pin'));
   });
 
   const lane: Lane = {
@@ -303,8 +318,10 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
 }
 
 /**
- * Replay the run's current fight (stored at startFight). In a live fight the end button sends
- * finishFight and moves on; in review (watching again after the fight) it just goes back.
+ * Replay the run's current fight (stored at startFight). A live fight sends finishFight and moves
+ * on by itself once it has played out (or at once on Skip; its button is the way on while something
+ * holds that back), straight to where the run goes next, which opens with the fight's recap
+ * (fightRecap.ts); in review (watching again from that recap) the button goes back to that screen.
  */
 export function renderCombat(root: HTMLElement, app: App, opts: { review: boolean }): () => void {
   const run = app.run!;
@@ -315,15 +332,18 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
   const record = shownFight(run)!;
   const enemy = fightOpponent(record, content);
   const finish = (): void => {
-    if (opts.review) app.showAfterFight();
-    else if (app.act({ type: 'finishFight' })) app.showAfterFight();
+    if (opts.review) app.go();
+    // The run moved on meanwhile (another tab): show where it is, never finish a fight twice.
+    else if (app.run !== run) app.go();
+    else if (app.act({ type: 'finishFight' })) app.go({ fromFight: true });
   };
   return renderFight(root, app, {
     result: battleOf(record, content),
     title: `${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}${enemy.rival ? ' (rival)' : ''}`,
     opponent: { name: enemy.name, role: opponentRole(enemy), kind: enemy.rival ? 'Rival' : 'Enemy' },
-    finishLabel: opts.review ? 'Back' : 'See result',
+    finishLabel: opts.review ? 'Back' : afterFightLabel(record),
     finishShown: opts.review,
+    autoFinish: !opts.review,
     onFinish: finish,
     // DESIGN.md 9.2: the fight's tip, or a Rival node's fight's.
     pre: [app.tip(enemy.rival ? 'rivalFight' : 'fight') ?? null],
@@ -347,6 +367,13 @@ export interface FightSource {
   finishLabel: string;
   /** Show that button from the start (watching a fight again). */
   finishShown: boolean;
+  /**
+   * Call onFinish by itself (resultMove.ts): a short beat after the fight has played out, unless
+   * the player has paused or holds a card open (the button stays the way on meanwhile); and at once
+   * on Skip. Only a run's live fight sets this; a replay or a lesson never moves on by itself.
+   */
+  autoFinish?: boolean;
+  /** Leave the screen (its cleanup runs), or do nothing and leave the button to try again. */
   onFinish(): void;
   /** Shown under the top bar (a tip, the Training bar). Nulls are skipped. */
   pre?: readonly (Node | null)[];
@@ -437,8 +464,14 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
   const pauseBtn = h('button', { class: 'btn', text: 'Pause', attrs: { type: 'button' }, on: { click: () => setPaused(!paused) } });
   const speed1 = h('button', { class: 'btn btn--toggle', text: '1×', attrs: { type: 'button', 'aria-label': 'Normal speed', 'aria-pressed': 'true' }, on: { click: () => setSpeed(1) } });
   const speed2 = h('button', { class: 'btn btn--toggle', text: '2×', attrs: { type: 'button', 'aria-label': 'Double speed', 'aria-pressed': 'false' }, on: { click: () => setSpeed(2) } });
-  const skipBtn = h('button', { class: 'btn', text: 'Skip', attrs: { type: 'button', 'aria-label': 'Skip to the end of the fight' }, on: { click: () => skip() } });
-  const resultBtn = h('button', { class: 'btn btn--primary', text: src.finishLabel, attrs: { type: 'button' }, on: { click: () => src.onFinish() } });
+  const auto = !!src.autoFinish;
+  const skipBtn = h('button', {
+    class: 'btn',
+    text: 'Skip',
+    attrs: { type: 'button', 'aria-label': auto ? 'Skip to the end of the fight and move on' : 'Skip to the end of the fight' },
+    on: { click: () => skip() },
+  });
+  const resultBtn = h('button', { class: 'btn btn--primary', text: src.finishLabel, attrs: { type: 'button' }, on: { click: () => moveOn() } });
   resultBtn.hidden = !src.finishShown;
   // Effects: full / reduced / off, defaulting from the system's reduced-motion setting (fxSetting.ts).
   const fxNames: Record<FxMode, string> = { full: 'Full', reduced: 'Reduced', off: 'Off' };
@@ -456,12 +489,19 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
   // ----- detail -----
   let hover: Pick | null = null;
   let pinned: Pick | null = null;
+  /** The card with keyboard focus: like a pinned card, it holds the result back (resultMove.ts). */
+  let keyFocus: Pick | null = null;
   let detailKey = '';
   const detailBody = h('div', { class: 'detail-wrap' });
   const detailStatus = h('p', { class: 'detail__status' });
-  const onPoint = (p: Pick | null, pin: boolean): void => {
-    if (pin) pinned = p;
-    else hover = p;
+  const samePick = (x: Pick | null, y: Pick | null): boolean => !!x && !!y && x.side === y.side && x.slot === y.slot;
+  const onPoint = (p: Pick | null, how: PointHow): void => {
+    // A click or tap on the card held open lets it go.
+    if (how === 'pin') pinned = samePick(p, pinned) ? null : p;
+    else {
+      hover = p;
+      if (how !== 'hover') keyFocus = how === 'keyfocus' ? p : null;
+    }
     renderDetail(stateAt(result, t, content));
   };
 
@@ -493,7 +533,7 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
     h('h2', { class: 'eyebrow', text: 'Card detail' }),
     detailBody,
     detailStatus,
-    h('p', { class: 'muted small detail__hint', text: 'Point at, focus or tap any card in either row to read it here.' }),
+    h('p', { class: 'muted small detail__hint', text: 'Point at, focus or tap any card in either row to read it here. Tap it again, or press Escape, to let it go.' }),
   );
 
   const pre = (src.pre ?? []).filter((n): n is Node => n !== null);
@@ -698,9 +738,14 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
     fx((s) => s.render(ft, v, ended));
     settle();
   };
-  /** Once the clock has stopped after the end, there is nothing left to pause. */
+  /** The fight has played out: its end reached and its last effects over. */
+  const playedOut = (): boolean => ended && ft >= stopAt();
+  /**
+   * Once the clock has stopped after the end, there is nothing left to pause, except in a fight
+   * that moves on by itself: there Pause holds that move (resultMove.ts).
+   */
   const settle = (): void => {
-    if (ended && ft >= stopAt() && !pauseBtn.disabled) {
+    if (!auto && playedOut() && !pauseBtn.disabled) {
       setPaused(false);
       pauseBtn.disabled = true;
     }
@@ -729,6 +774,9 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
     resultPill.textContent = winner === 'a' ? 'Victory' : winner === 'b' ? 'Defeat' : 'Draw';
     resultPill.dataset.tone = winner === 'a' ? 'win' : winner === 'b' ? 'loss' : 'draw';
     resultPill.hidden = false;
+    // A fight that moves on by itself leaves focus be: moving it to the button would cut off the
+    // outcome's announcement just before the next screen takes focus anyway (on its verdict).
+    if (auto) return;
     const active = document.activeElement;
     if (!active || active === document.body || active === skipBtn || active === pauseBtn) resultBtn.focus();
   };
@@ -809,6 +857,22 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
       fx((s) => s.render(ft, v, ended));
       settle();
     }
+    if (auto) {
+      const held = moveHeld({ paused, pinned: pinned !== null || keyFocus !== null, parked: parkedAway });
+      const r = tickResultMove(move, playedOut(), held, dt);
+      move = r.state;
+      if (r.open) moveOn();
+    }
+  };
+
+  // ----- moving on (autoFinish) -----
+  let move = newResultMove();
+  let disposed = false;
+  /** The button, Skip (in a fight that moves on by itself) or the beat: move on (onFinish). */
+  const moveOn = (): void => {
+    if (disposed) return;
+    move = openedByHand(move);
+    src.onFinish();
   };
 
   const setPaused = (p: boolean): void => {
@@ -837,6 +901,8 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
     ft = stopAt();
     t = endAt;
     render();
+    // A run's fight: Skip moves straight on (its outcome was just announced).
+    if (auto) moveOn();
   };
 
   const ro = new ResizeObserver(() => relayout());
@@ -862,6 +928,7 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
     if (!parkedAway) return;
     parkedAway = false;
     last = null; // the time away is not fight time
+    move = restartBeat(move); // and the beat before moving on starts afresh
     fx((s) => {
       s.setAway(false);
       s.setPaused(paused || held);
@@ -872,8 +939,17 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
   };
   root.addEventListener(PARK_EVENT, onPark);
   root.addEventListener(UNPARK_EVENT, onUnpark);
+  // Escape lets go of the card held open in the detail panel.
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape' || !pinned || e.defaultPrevented) return;
+    pinned = null;
+    renderDetail(stateAt(result, t, content));
+  };
+  root.addEventListener('keydown', onKey);
 
   return () => {
+    disposed = true;
+    root.removeEventListener('keydown', onKey);
     root.removeEventListener(PARK_EVENT, onPark);
     root.removeEventListener(UNPARK_EVENT, onUnpark);
     cancelAnimationFrame(raf);

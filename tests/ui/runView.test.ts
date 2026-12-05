@@ -15,12 +15,15 @@ import {
   type RunState,
 } from '../../src/run';
 import { defaultContent, loadContent, passLengthMs } from '../../src/sim';
+import { formatClock } from '../../src/ui/format';
 import {
   deckLine,
   deckMakeup,
   describeNode,
   draftProgress,
+  afterFightLabel,
   fightOutcome,
+  recapFight,
   fizzleFlag,
   floorClearedView,
   healthLine,
@@ -132,6 +135,32 @@ describe('describeNode', () => {
   });
 });
 
+describe('after a fight: where it leads, and which screen recaps it (no after-fight screen)', () => {
+  it('a win with a reward: the reward recaps it, and the button says so', () => {
+    const fight = advanceTo(advanceTo(createRun(3, 'orrin', WEAK), 'encounter', WEAK), 'fight', WEAK);
+    const f = currentFight(fight)!;
+    expect(afterFightLabel(f)).toBe('Choose a reward');
+    expect(afterFightLabel({ ...f, nodeType: 'boss' })).toBe("Claim the boss's reward");
+    expect(afterFightLabel({ ...f, cardReward: false, eventId: null })).toBe('Continue');
+    expect(recapFight(fight)).toBeNull(); // during the fight, nothing to recap yet
+    const reward = advanceTo(fight, 'reward', WEAK);
+    expect(recapFight(reward)).toBe(currentFight(reward));
+    // Once the reward is taken, the recap is gone.
+    expect(recapFight(advanceTo(reward, 'map', WEAK))).toBeNull();
+  });
+  it('a loss: the button leads to the run summary, which recaps the last fight', () => {
+    const over = playRun(3, 'orrin', STRONG).state;
+    const f = currentFight(over)!;
+    expect(afterFightLabel(f)).toBe('See the run summary');
+    expect(afterFightLabel({ ...f, winner: 'draw' })).toBe('See the run summary');
+    expect(over.outcome).toBe('defeat');
+    expect(recapFight(over)).toBe(f);
+  });
+  it('a won run: the summary has no recap (the boss fight was recapped on its reward)', () => {
+    expect(recapFight({ ...playRun(3, 'orrin', STRONG).state, outcome: 'victory' })).toBeNull();
+  });
+});
+
 describe('fightOutcome', () => {
   it('a win', () => {
     const run = advanceTo(advanceTo(createRun(3, 'orrin', WEAK), 'encounter', WEAK), 'reward', WEAK);
@@ -140,6 +169,7 @@ describe('fightOutcome', () => {
     expect(o).toMatchObject({ verdict: 'Victory', won: true, healthBefore: f.healthBefore, healthAfter: f.healthAfter, maxHealth: 60, where: 'Fight, row 1 of 9' });
     expect(o.lost).toBe(f.healthBefore - f.healthAfter);
     expect(o.line).toBe(`You beat ${WEAK.enemyById.get(f.enemyId)!.name}.`);
+    expect(o.recap).toBe(`You beat ${WEAK.enemyById.get(f.enemyId)!.name} in ${formatClock(f.endMs)}.`);
   });
   it('a loss and a draw', () => {
     const run = playRun(3, 'orrin', STRONG).state;
@@ -148,7 +178,9 @@ describe('fightOutcome', () => {
     expect(o.won).toBe(false);
     expect(o.verdict).toBe('Defeat');
     expect(o.healthAfter).toBe(f.healthAfter);
+    expect(o.recap).toBe(`${o.enemyName} beat you in ${formatClock(f.endMs)}. The run ends.`);
     expect(fightOutcome({ ...f, winner: 'draw' }, 9, STRONG)).toMatchObject({ verdict: 'Draw', won: false });
+    expect(fightOutcome({ ...f, winner: 'draw' }, 9, STRONG).recap).toMatch(/came out ahead in \d+:\d\d\.\d\. A draw counts as a loss/);
     expect(fightOutcome({ ...f, nodeType: 'boss', row: 10 }, 9, STRONG).where).toBe('Boss');
   });
   it("lists the enemy's deck by name, an upgraded card with its plus sign (DESIGN.md 5.1)", () => {

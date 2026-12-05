@@ -1420,6 +1420,102 @@ a {
   flex-wrap: wrap;
 }
 
+/* ----- fight recap (fightRecap.ts): the top of the screen after a run's fight ------------------ */
+
+.recap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 16px;
+  border-left: 3px solid #6fdcc0;
+}
+.recap--loss {
+  border-left-color: var(--bad-text);
+}
+.recap__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 24px;
+}
+.recap__watch {
+  margin-left: auto;
+}
+@media (min-width: 900px) {
+  /* One row on a wide screen: a long line wraps in its own space rather than pushing the button
+     onto a row of its own (which would push the screen's own content down). */
+  .recap__head {
+    flex-wrap: nowrap;
+  }
+  .recap__line {
+    flex: 1 1 0;
+  }
+  .recap__figs {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+  .recap__watch {
+    flex: none;
+  }
+}
+.recap__line {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.recap__line:focus:not(:focus-visible) {
+  outline: none;
+}
+.recap__verdict {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 20px;
+  margin-right: 4px;
+}
+.recap--win .recap__verdict {
+  color: #6fdcc0;
+}
+.recap--loss .recap__verdict {
+  color: var(--bad-text);
+}
+.recap__figs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+}
+.recap__fig {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.recap__fig dt {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.recap__fig dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.recap__opponent > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.recap__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  min-width: 0;
+}
+
 /* ----- shared run pieces --------------------------------------------------------------------- */
 
 .btn--big {

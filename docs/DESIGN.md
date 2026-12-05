@@ -973,7 +973,10 @@ Each stage is a playable release on the GitHub Pages site.
   the end of the row. Each side shows health, Block, energy and statuses. The middle shows a
   running list of what just happened and a detail panel for the card being pointed at, since thin
   cards cannot show their text. Playback controls: pause, 1×, 2×, skip. They change how the fight
-  is watched, not its outcome.
+  is watched, not its outcome. When a run's fight ends, the game moves on by itself after a short
+  beat; skip moves on at once. The move waits while the player has paused or has a card held open
+  in the detail panel, and a button to move on is always shown once the fight is over. Watching a
+  fight again and Training's fights never move on by themselves.
 - **Result:** who won, how long it took, and a button to start again.
 
 Added in Stage 2:
@@ -1019,6 +1022,14 @@ Added in Stage 5:
   panel that points at one thing at a time.
 - **Tips:** a one-time note at the top of each run screen (section 9.2).
 - **How to play:** the rules in brief, and the way back into Training (section 9.3).
+
+Changed after Stage 6:
+
+- **After a fight** there is no screen of its own. The game goes on to the reward after a win, back
+  to the event for a fight inside an event, or to the run summary after a loss or a draw. That
+  screen opens with a short recap of the fight: the outcome and how long it took, health lost and
+  health now, gold earned, a way to watch the fight again, and the opponent's details (for a rival:
+  name, character and deck) folded away until asked for.
 
 ## 9. Learning the game (Stage 5)
 

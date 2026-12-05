@@ -20,7 +20,7 @@ import {
 import { resolveCard, type Content, type DeckEntry } from '../../src/sim';
 import { eventLogLine, eventScreen, fightWords } from '../../src/ui/eventView';
 import { eventPickRows, pickWords, removalRows, upgradeRows } from '../../src/ui/pickerView';
-import { bonusWords, extrasSummary, fightOutcome, shownFight } from '../../src/ui/runView';
+import { afterFightLabel, bonusWords, extrasSummary, fightOutcome, recapFight, shownFight } from '../../src/ui/runView';
 import { advanceTo, multiFloor } from '../run/helpers';
 // One-floor wording on explicit one-floor content; the floor-prefixed wording on multiFloor(3).
 import { WEAK1 as WEAK } from './oneFloor';
@@ -144,12 +144,14 @@ describe('eventScreen', () => {
     expect(shownFight(s)).toBeNull();
     s = applyAction(s, { type: 'startFight' }, content);
     expect(shownFight(s)).toBe(s.history[s.history.length - 1]);
+    expect(afterFightLabel(s.history[s.history.length - 1]!)).toBe('Back to the event');
     s = applyAction(s, { type: 'finishFight' }, content);
-    // No card reward: the run is back in the event, and the after-fight screen still has the fight.
+    // No card reward: the run is back in the event, which opens with the fight's recap.
     expect(s.phase).toBe('event');
     const f = shownFight(s)!;
     expect(f).toBe(s.history[s.history.length - 1]);
     expect(f.eventId).toBe('ui-test');
+    expect(recapFight(s)).toBe(f);
     const o = fightOutcome(f, s.map.rows, content);
     expect(o.eventName).toBe('The Test Yard');
     expect(o.where).toMatch(/^The Test Yard, row 2/);
@@ -163,6 +165,7 @@ describe('eventScreen', () => {
     expect(done.log[1]).toBe('Gained 30 gold.');
     // Once the player leaves the event, there is no fight to show.
     expect(shownFight(applyAction(s, { type: 'leaveEvent' }, content))).toBeNull();
+    expect(recapFight(applyAction(s, { type: 'leaveEvent' }, content))).toBeNull();
   });
 
   it('a removal confirms; permanent extras are described from playerExtras', () => {
