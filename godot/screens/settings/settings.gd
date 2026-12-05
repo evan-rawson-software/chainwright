@@ -99,7 +99,7 @@ func _show_name() -> void:
 		note = TEXT["nameEmpty"] % Rivals.RIVAL_NAME_FALLBACK
 	elif name != trimmed:
 		note = TEXT["nameRules"] % Rivals.MAX_RIVAL_NAME_LENGTH
-	_shown.text = (TEXT["nameNote"] % name) + ((" " + note) if note != "" else "")
+	_shown.text = (TEXT["nameNote"] % name) + (("\n" + note) if note != "" else "")
 
 
 func _save_name() -> void:

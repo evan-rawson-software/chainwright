@@ -63,7 +63,7 @@ func build() -> void:
 	_offers = UI.hbox([], T.S4)
 	for i in reward["offer"].size():
 		var card := CardView.card_view(reward["offer"][i], c)
-		_offers.add_child(UI.full_card(card, {"action": {"label": TEXT["take"] % card["name"], "cb": _take.bind(i), "act": {"type": "takeReward", "index": i}}}))
+		_offers.add_child(UI.full_card(card, {"size": "small", "action": {"label": TEXT["take"] % card["name"], "cb": _take.bind(i), "act": {"type": "takeReward", "index": i}}}))
 	b.add_child(_offers)
 	var skip_text: String = (TEXT["skipFinish"] if last_floor else TEXT["skipFloor"] % (run["floor"] + 1)) if at_boss else TEXT["skip"]
 	var skip := UI.button(skip_text, _skip, "", true)

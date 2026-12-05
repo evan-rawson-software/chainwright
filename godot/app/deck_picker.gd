@@ -22,6 +22,8 @@ const TEXT := {
 	"unavailable": "Unavailable: %s",
 }
 
+const LIST_HEIGHT := 380
+
 var opts: Dictionary
 var rows: Array
 var chosen := -1
@@ -49,7 +51,18 @@ func _build(o: Dictionary) -> void:
 		b.set_meta("pick", row["slot"])
 		buttons[row["slot"]] = b
 		list.add_child(b.get_parent())
-	add_child(list)
+	# The list scrolls in its own box, so the preview and its action stay in view beside it.
+	var box := ScrollContainer.new()
+	box.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.follow_focus = true
+	box.custom_minimum_size.y = LIST_HEIGHT
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_right", T.S3)
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_child(list)
+	box.add_child(pad)
+	add_child(box)
 	preview = UI.vbox([], T.S3)
 	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview.custom_minimum_size.x = 420
@@ -80,6 +93,14 @@ func _render_preview() -> void:
 		preview.add_child(UI.label(opts.get("empty_text", TEXT["empty"]), "Muted"))
 		return
 	preview.add_child(UI.label(TEXT["title"] % [row["slot"] + 1, row["card"]["name"], TEXT["arrow"] % row["after"]["name"] if row["after"] != null else ""], "Title"))
+	# The action sits under the title (the web has it under the cards) so it stays in view at 720.
+	var go := UI.button(opts["action_label"].call(row), _go.bind(row), "PrimaryButton", true)
+	go.name = "Go"
+	if opts.has("act"):
+		go.set_meta("act", opts["act"].call(row))
+	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	go.focus_neighbor_left = buttons[row["slot"]].get_path()
+	preview.add_child(go)
 	if row["after"] != null:
 		var now := UI.vbox([UI.label(TEXT["now"].to_upper(), "Eyebrow", false), UI.full_card(row["card"], {"size": "small"})], T.S1)
 		var after := UI.vbox([UI.label(TEXT["after"].to_upper(), "Eyebrow", false), UI.full_card(row["after"], {"size": "small"})], T.S1)
@@ -93,13 +114,6 @@ func _render_preview() -> void:
 		one.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		one.custom_minimum_size.x = 260
 		preview.add_child(one)
-	var go := UI.button(opts["action_label"].call(row), _go.bind(row), "PrimaryButton", true)
-	go.name = "Go"
-	if opts.has("act"):
-		go.set_meta("act", opts["act"].call(row))
-	go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	go.focus_neighbor_left = buttons[row["slot"]].get_path()
-	preview.add_child(go)
 
 
 func go_button() -> Button:
