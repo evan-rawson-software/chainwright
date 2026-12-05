@@ -467,53 +467,53 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Procession+ | 0 | 0.5 | Gain 1 energy, plus 1 for each 2 cards before this one. |
 | Grand Overture+ | 0 | 1.5 | Gain 1 energy. Opener: gain 6 energy instead. |
 | Long Game+ | 1 | 1.0 | Deal 5 damage for each Reload. |
-| Spark+ | 0 | 0.5 | Deal 3 damage. If you have 3 or more energy: deal 7 instead. |
-| Siphon+ | 1 | 1.0 | Deal 6 damage. The enemy loses 1 energy. |
+| Spark+ | 0 | 0.5 | Deal 3 damage. If you have 3 or more energy: deal 8 instead. |
+| Siphon+ | 1 | 1.0 | Deal 7 damage. The enemy loses 1 energy. |
 | Capacitor+ | 0 | 1.0 | Gain 2 energy. |
-| Static Guard+ | 1 | 1.0 | Gain 7 Block. If you have 3 or more energy: gain 12 Block instead. |
-| Discharge+ | all | 1.0 | Spend all your energy, up to 4. Deal 7 damage for each energy spent. |
-| Ground+ | all | 1.0 | Spend all your energy, up to 3. Gain 7 Block for each energy spent. |
+| Static Guard+ | 1 | 1.0 | Gain 8 Block. If you have 3 or more energy: gain 13 Block instead. |
+| Discharge+ | all | 1.0 | Spend all your energy, up to 4. Deal 8 damage for each energy spent. |
+| Ground+ | all | 1.0 | Spend all your energy, up to 3. Gain 8 Block for each energy spent. |
 | Arc+ | 1 | 0.6 | Deal 6 damage. Link (after Skill): gain 1 energy. |
 | Trickle Charge+ | 0 | 0.6 | Gain 1 energy and 4 Block. |
-| Jolt+ | 2 | 0.8 | Deal 14 damage. |
+| Jolt+ | 2 | 0.8 | Deal 15 damage. |
 | Dampen+ | 1 | 0.8 | The enemy loses 4 energy. |
 | Insulate+ | 1 | 1.0 | Gain 8 Block and 1 energy. |
 | Overcharge+ | 0 | 1.0 | Gain 4 energy. |
-| Brownout+ | 2 | 1.0 | Deal 15 damage. The enemy loses 2 energy. |
-| Surge+ | all | 1.2 | Spend all your energy, up to 6. Deal 6 damage for each energy spent. |
-| Feedback+ | 1 | 1.0 | Deal 7 damage. If you have 3 or more energy: deal 15 instead. |
+| Brownout+ | 2 | 1.0 | Deal 18 damage. The enemy loses 2 energy. |
+| Surge+ | all | 1.2 | Spend all your energy, up to 6. Deal 7 damage for each energy spent. |
+| Feedback+ | 1 | 1.0 | Deal 7 damage. If you have 3 or more energy: deal 16 instead. |
 | Null Field+ | 1 | 1.2 | Gain 12 Block. The enemy loses 1 energy. |
-| Short Fuse+ | 1 | 0.4 | Deal 8 damage. The enemy loses 1 energy. |
+| Short Fuse+ | 1 | 0.4 | Deal 9 damage. The enemy loses 1 energy. |
 | Stored Power+ | 0 | 1.0 | Gain 3 Block. If you have 5 or more energy: gain 16 Block instead. |
 | Residual Charge+ | 1 | 0.6 | Gain 1 energy. If you have 4 or more energy: gain 5 energy instead. |
-| Thunderhead+ | all | 2.0 | Spend all your energy, up to 8. Deal 7 damage for each energy spent. |
+| Thunderhead+ | all | 2.0 | Spend all your energy, up to 8. Deal 8 damage for each energy spent. |
 | Blackout+ | 1 | 2.0 | The enemy loses 6 energy. |
 | Perpetual Engine+ | 0 | 1.5 | Gain 3 energy, plus 1 for each Reload. |
-| Chain Lightning+ | 3 | 1.0 | Deal 9 damage three times. |
+| Chain Lightning+ | 3 | 1.0 | Deal 10 damage three times. |
 | Faraday Cage+ | all | 1.5 | Spend all your energy, up to 6. Gain 9 Block for each energy spent. |
-| Cleave+ | 1 | 1.0 | Deal 8 damage. Bloodied: deal 12 instead. |
-| Bloodletting+ | 0 | 0.6 | Lose 1 health. Gain 2 energy. |
-| Gash+ | 0 | 0.6 | Lose 1 health. Deal 7 damage. |
-| Scar Tissue+ | 1 | 1.0 | Gain 8 Block. Bloodied: gain 13 Block instead. |
-| Hack+ | 1 | 0.8 | Deal 3 damage, plus 1 for each 4 health you are missing. |
-| Lick Wounds+ | 1 | 1.2 | Heal 4. Bloodied: heal 7 instead. |
-| Grit+ | 1 | 1.2 | Gain 7 Block, plus 1 for each 6 health you are missing. |
-| Blood Price+ | 2 | 1.5 | Lose 3 health. Deal 23 damage. |
-| Leeching Strike+ | 1 | 1.0 | Deal 6 damage and heal 3. |
-| Brace for Pain+ | 0 | 0.5 | Lose 1 health. Gain 7 Block. |
-| Bare Teeth+ | 1 | 0.8 | Gain 1 Might. Bloodied: gain 2 Might instead. |
+| Cleave+ | 1 | 1.0 | Deal 9 damage. Bloodied: deal 15 instead. |
+| Bloodletting+ | 0 | 0.6 | Lose 1 health. Gain 3 energy. |
+| Gash+ | 0 | 0.6 | Lose 1 health. Deal 9 damage. |
+| Scar Tissue+ | 1 | 1.0 | Gain 10 Block. Bloodied: gain 16 Block instead. |
+| Hack+ | 1 | 0.8 | Deal 4 damage, plus 1 for each 2 health you are missing. |
+| Lick Wounds+ | 1 | 1.2 | Heal 6. Bloodied: heal 10 instead. |
+| Grit+ | 1 | 1.2 | Gain 7 Block, plus 1 for each 3 health you are missing. |
+| Blood Price+ | 2 | 1.5 | Lose 3 health. Deal 24 damage. |
+| Leeching Strike+ | 1 | 1.0 | Deal 8 damage and heal 3. |
+| Brace for Pain+ | 0 | 0.5 | Lose 1 health. Gain 9 Block. |
+| Bare Teeth+ | 1 | 0.8 | Gain 2 Might. Bloodied: gain 3 Might instead. |
 | Frenzy+ | 2 | 1.0 | Deal 5 damage three times. Bloodied: deal 5 damage four times instead. |
-| Blood Pact+ | 0 | 1.0 | Lose 3 health. Gain 2 Might. |
-| Crimson Tide+ | 2 | 1.2 | Deal 9 damage, plus 1 for each 3 health you are missing. |
-| Second Skin+ | 2 | 2.0 | Gain 16 Block, plus 1 for each 3 health you are missing. |
-| Feast+ | 2 | 1.5 | Deal 13 damage and heal 5. |
-| Adrenaline+ | 0 | 0.5 | Gain 1 energy. Bloodied: gain 4 energy instead. |
+| Blood Pact+ | 0 | 1.0 | Lose 2 health. Gain 3 Might. |
+| Crimson Tide+ | 2 | 1.2 | Deal 9 damage, plus 1 for each 2 health you are missing. |
+| Second Skin+ | 2 | 2.0 | Gain 16 Block, plus 1 for each 2 health you are missing. |
+| Feast+ | 2 | 1.5 | Deal 15 damage and heal 6. |
+| Adrenaline+ | 0 | 0.5 | Gain 1 energy. Bloodied: gain 5 energy instead. |
 | Death Wish+ | 0 | 0.5 | Lose 1 health. Your next Attack deals double damage. |
-| Rend+ | 1 | 1.2 | Deal 5 damage twice. Bloodied: heal 3. |
-| Last Stand+ | 1 | 1.0 | Gain 9 Block, plus half the health you are missing. |
-| Executioner+ | 2 | 2.5 | Deal 17 damage, plus half the health you are missing. |
+| Rend+ | 1 | 1.2 | Deal 6 damage twice. Bloodied: heal 4. |
+| Last Stand+ | 1 | 1.0 | Gain 3 Block, plus half the health you are missing. |
+| Executioner+ | 2 | 2.5 | Deal 14 damage, plus half the health you are missing. |
 | Blood Moon+ | 1 | 1.5 | Lose 4 health. Gain 5 Might. |
-| Undying+ | 1 | 2.0 | Heal 6. Bloodied: heal 16 instead. |
+| Undying+ | 1 | 2.0 | Heal 4. Bloodied: heal 16 instead. |
 | Berserk+ | 0 | 1.0 | Lose 4 health. Deal 9 damage three times. |
 | Opening Volley+ | 1 | 0.8 | Deal 5 damage twice. Opener: deal 5 damage four times instead. |
 | Closing Argument+ | 1 | 1.0 | Deal 7 damage. Closer: deal 17 instead. |
@@ -542,7 +542,7 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 
 ### 4.6 Vex, the Conduit
 
-Energy. Banks it, spends it all at once, and starves the enemy of theirs. Starting health 60.
+Energy. Banks it, spends it all at once, and starves the enemy of theirs. Starting health 56.
 
 Vex's cards use only rules that already exist: energy gain, energy drain, cost "all" and "if you
 have N or more energy". An enemy with no energy fizzles its cards (section 2.3), which is how Vex
@@ -554,17 +554,17 @@ defends.
 | Siphon | Common | Attack | 1 | 1.0 | Deal 4 damage. The enemy loses 1 energy. |
 | Capacitor | Common | Skill | 0 | 1.4 | Gain 2 energy. |
 | Static Guard | Common | Guard | 1 | 1.0 | Gain 5 Block. If you have 3 or more energy: gain 9 Block instead. |
-| Discharge | Common | Attack | all | 1.0 | Spend all your energy, up to 3. Deal 7 damage for each energy spent. |
+| Discharge | Common | Attack | all | 1.0 | Spend all your energy, up to 3. Deal 6 damage for each energy spent. |
 | Ground | Common | Guard | all | 1.0 | Spend all your energy, up to 3. Gain 6 Block for each energy spent. |
 | Arc | Common | Attack | 1 | 0.6 | Deal 4 damage. Link (after Skill): gain 1 energy. |
 | Trickle Charge | Common | Skill | 0 | 0.6 | Gain 1 energy and 2 Block. |
-| Jolt | Common | Attack | 2 | 0.8 | Deal 10 damage. |
+| Jolt | Common | Attack | 2 | 0.8 | Deal 9 damage. |
 | Dampen | Common | Skill | 1 | 0.8 | The enemy loses 3 energy. |
 | Insulate | Common | Guard | 1 | 1.0 | Gain 5 Block and 1 energy. |
 | Overcharge | Uncommon | Skill | 0 | 1.5 | Gain 4 energy. |
-| Brownout | Uncommon | Attack | 2 | 1.0 | Deal 12 damage. The enemy loses 2 energy. |
+| Brownout | Uncommon | Attack | 2 | 1.0 | Deal 13 damage. The enemy loses 2 energy. |
 | Surge | Uncommon | Attack | all | 1.2 | Spend all your energy, up to 5. Deal 6 damage for each energy spent. |
-| Feedback | Uncommon | Attack | 1 | 1.0 | Deal 7 damage. If you have 4 or more energy: deal 15 instead. |
+| Feedback | Uncommon | Attack | 1 | 1.0 | Deal 7 damage. If you have 4 or more energy: deal 16 instead. |
 | Null Field | Uncommon | Guard | 1 | 1.2 | Gain 9 Block. The enemy loses 1 energy. |
 | Short Fuse | Uncommon | Attack | 1 | 0.4 | Deal 6 damage. The enemy loses 1 energy. |
 | Stored Power | Uncommon | Guard | 0 | 1.0 | Gain 3 Block. If you have 5 or more energy: gain 12 Block instead. |
@@ -578,7 +578,7 @@ defends.
 ### 4.7 Brakka, the Reaver
 
 Blood. Pays health for power, hits harder the more hurt they are, and takes some of it back.
-Starting health 63.
+Starting health 64.
 
 Brakka uses two additions to the rules: the **Bloodied** condition (section 3.3) and the **missing
 health** value (section 3.4). Because health carries between fights, a hurt Brakka starts the next
@@ -586,35 +586,35 @@ fight already stronger and already closer to death.
 
 | Card | Rarity | Type | Cost | Duration | Effect |
 |---|---|---|---|---|---|
-| Cleave | Common | Attack | 1 | 1.0 | Deal 6 damage. Bloodied: deal 9 instead. |
+| Cleave | Common | Attack | 1 | 1.0 | Deal 4 damage. Bloodied: deal 11 instead. |
 | Bloodletting | Common | Skill | 0 | 0.6 | Lose 2 health. Gain 2 energy. |
-| Gash | Common | Attack | 0 | 0.6 | Lose 1 health. Deal 5 damage. |
-| Scar Tissue | Common | Guard | 1 | 1.0 | Gain 6 Block. Bloodied: gain 10 Block instead. |
-| Hack | Common | Attack | 1 | 0.8 | Deal 3 damage, plus 1 for each 5 health you are missing. |
-| Lick Wounds | Common | Skill | 1 | 1.2 | Heal 3. Bloodied: heal 5 instead. |
-| Grit | Common | Guard | 1 | 1.2 | Gain 5 Block, plus 1 for each 6 health you are missing. |
-| Blood Price | Common | Attack | 2 | 1.5 | Lose 3 health. Deal 18 damage. |
-| Leeching Strike | Common | Attack | 1 | 1.0 | Deal 5 damage and heal 2. |
-| Brace for Pain | Common | Guard | 0 | 0.5 | Lose 1 health. Gain 5 Block. |
+| Gash | Common | Attack | 0 | 0.6 | Lose 1 health. Deal 4 damage. |
+| Scar Tissue | Common | Guard | 1 | 1.0 | Gain 4 Block. Bloodied: gain 12 Block instead. |
+| Hack | Common | Attack | 1 | 0.8 | Deal 1 damage, plus 1 for each 3 health you are missing. |
+| Lick Wounds | Common | Skill | 1 | 1.2 | Heal 2. Bloodied: heal 6 instead. |
+| Grit | Common | Guard | 1 | 1.2 | Gain 3 Block, plus 1 for each 4 health you are missing. |
+| Blood Price | Common | Attack | 2 | 1.5 | Lose 3 health. Deal 16 damage. |
+| Leeching Strike | Common | Attack | 1 | 1.0 | Deal 4 damage and heal 2. |
+| Brace for Pain | Common | Guard | 0 | 0.5 | Lose 1 health. Gain 4 Block. |
 | Bare Teeth | Common | Skill | 1 | 1.2 | Gain 1 Might. Bloodied: gain 2 Might instead. |
-| Frenzy | Uncommon | Attack | 2 | 1.0 | Deal 4 damage three times. Bloodied: deal 4 damage four times instead. |
-| Blood Pact | Uncommon | Skill | 0 | 1.0 | Lose 4 health. Gain 2 Might. |
-| Crimson Tide | Uncommon | Attack | 2 | 1.2 | Deal 6 damage, plus 1 for each 3 health you are missing. |
-| Second Skin | Uncommon | Guard | 2 | 2.0 | Gain 12 Block, plus 1 for each 3 health you are missing. |
-| Feast | Uncommon | Attack | 2 | 1.5 | Deal 10 damage and heal 5. |
-| Adrenaline | Uncommon | Skill | 0 | 0.5 | Gain 1 energy. Bloodied: gain 3 energy instead. |
+| Frenzy | Uncommon | Attack | 2 | 1.0 | Deal 3 damage three times. Bloodied: deal 3 damage four times instead. |
+| Blood Pact | Uncommon | Skill | 0 | 1.0 | Lose 3 health. Gain 2 Might. |
+| Crimson Tide | Uncommon | Attack | 2 | 1.2 | Deal 4 damage, plus 1 for each 2 health you are missing. |
+| Second Skin | Uncommon | Guard | 2 | 2.0 | Gain 8 Block, plus 1 for each 2 health you are missing. |
+| Feast | Uncommon | Attack | 2 | 1.5 | Deal 9 damage and heal 5. |
+| Adrenaline | Uncommon | Skill | 0 | 0.5 | Gain 1 energy. Bloodied: gain 4 energy instead. |
 | Death Wish | Uncommon | Skill | 0 | 0.5 | Lose 2 health. Your next Attack deals double damage. |
 | Rend | Uncommon | Attack | 1 | 1.2 | Deal 4 damage twice. Bloodied: heal 3. |
-| Last Stand | Rare | Guard | 1 | 1.0 | Gain 5 Block, plus half the health you are missing. |
-| Executioner | Rare | Attack | 3 | 2.5 | Deal 17 damage, plus half the health you are missing. |
+| Last Stand | Rare | Guard | 1 | 1.0 | Gain Block equal to half the health you are missing. |
+| Executioner | Rare | Attack | 3 | 2.5 | Deal 11 damage, plus half the health you are missing. |
 | Blood Moon | Rare | Skill | 1 | 1.5 | Lose 4 health. Gain 4 Might. |
-| Undying | Rare | Skill | 2 | 2.0 | Heal 6. Bloodied: heal 16 instead. |
+| Undying | Rare | Skill | 2 | 2.0 | Heal 4. Bloodied: heal 14 instead. |
 | Berserk | Rare | Attack | 0 | 1.0 | Lose 4 health. Deal 7 damage three times. |
 
 ### 4.8 Odalys, the Tactician
 
 Sequence. Openers, Closers and repeats; her deck gets better every time it comes round. Starting
-health 60.
+health 59.
 
 Odalys's cards use only rules that already exist. Only one card can be first and one last, so her
 Openers and Closers compete for the same two places; Primed carries across the reload, so a Closer
@@ -694,7 +694,7 @@ event is about; the numbers are *tuning*.
 | The Dead Substation | Vex | Wire yourself in: start every fight with 1 extra energy, lose maximum health. Strip the coils: lose health, choose 1 of 3 uncommon Vex cards. Sell the copper: gain gold. |
 | The Lightning Rod | Vex | Stand at the rod: a stated gamble, upgrade 2 random Vex cards or lose health. Retune a card: pay gold, a card of your choice takes less time to play. Step back: nothing happens. |
 | The Blood Altar | Brakka | Give blood: lose health, upgrade 2 random Brakka cards. Give more: lose maximum health, start every fight with 1 Might. Walk on: nothing happens. |
-| The Leech-Wife's Hut | Brakka | Be bled: lose health, remove a card of your choice. Be stitched: pay gold, heal. Trade scars: pay gold, gain maximum health. |
+| The Leech-Wife's Hut | Brakka | Be bled: lose health, remove a card of your choice. Be stitched: pay gold, heal. Trade scars: pay gold, gain maximum health. Leave the hut: nothing happens. |
 | The War Table | Odalys | Redraw the plan: reload takes 0.5s less for the rest of the run, lose maximum health. Study old campaigns: pay gold, choose 1 of 3 uncommon Odalys cards. Leave the tent: nothing happens. |
 | The Drill Yard | Odalys | Drill it again: lose health, duplicate a card of your choice. Drill for speed: pay gold, a card of your choice takes less time to play. Dismiss the troops: gain gold. |
 

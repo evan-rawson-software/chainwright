@@ -314,8 +314,8 @@ describe('rest-site upgrades', () => {
 // ---------------------------------------------------------------------------
 
 describe('event content', () => {
-  it('the bundled file is valid: 18 events, every effect and requirement of the vocabulary implemented', () => {
-    expect(defaultEvents).toHaveLength(18);
+  it('the bundled file is valid: 24 events, every effect and requirement of the vocabulary implemented', () => {
+    expect(defaultEvents).toHaveLength(24);
     expect(validateEvents(eventsJson).ok).toBe(true);
     const ops = new Set<string>();
     const walk = (es: EventEffect[]) =>
@@ -412,7 +412,7 @@ describe('event content', () => {
   });
 
   it('a run with plain Content uses the bundled events validated against it; withEvents attaches others', () => {
-    expect(eventsOf(WEAK)).toHaveLength(18);
+    expect(eventsOf(WEAK)).toHaveLength(24);
     const custom = withEvents(WEAK, { events: [ev('only', [nothing])] });
     expect(eventsOf(custom).map((e) => e.id)).toEqual(['only']);
     expect(() => withEvents(WEAK, { events: [ev('bad', [choice([{ op: 'nope' } as never])])] })).toThrow(/unknown effect/);
@@ -423,7 +423,7 @@ describe('drawing an event', () => {
   it('is drawn by the seed and the node among events whose restrictions hold and not yet seen', () => {
     const content = WEAK;
     for (let seed = 0; seed < 40; seed++) {
-      for (const ch of ['kessa', 'orrin', 'nettle'] as const) {
+      for (const ch of ['kessa', 'orrin', 'nettle', 'vex', 'brakka', 'odalys'] as const) {
         const seen: string[] = [];
         playRun(seed, ch, content, {
           path: prefer('event'),
@@ -812,7 +812,7 @@ describe('event choices', () => {
     for (const e of defaultEvents) {
       const ch = (e.requires?.find((r) => r.kind === 'character') as { ids: CharacterId[] } | undefined)?.ids[0] ?? 'kessa';
       e.choices.forEach((c, i) => {
-        const { s, content } = atEvent(e, { character: ch, gold: 200, deck: ['strike', 'guard', 'slam', 'focus', 'jab', 'envenom', 'quick-jab', 'brace', 'shield-wall', 'parry'] });
+        const { s, content } = atEvent(e, { character: ch, gold: 200, deck: ['strike', 'guard', 'slam', 'focus', 'jab', 'envenom', 'quick-jab', 'brace', 'shield-wall', 'parry', 'capacitor', 'cleave', 'drill'] });
         expect(currentEvent(s, content)!.choices[i]!.available, `${e.id} ${i}`).toBe(true);
         let t = choose(s, i, content);
         for (let guard = 0; t.phase !== 'map' && t.phase !== 'over'; guard++) {
@@ -823,6 +823,203 @@ describe('event choices', () => {
         void c;
       });
     }
+  });
+});
+
+describe('the Stage 7 class events (DESIGN.md 4.10)', () => {
+  /** The amount of the first effect of `op` in a choice (searching gamble branches too). */
+  const amountOf = (id: string, choiceIndex: number, op: string, key = 'amount'): number => {
+    const find = (es: readonly EventEffect[]): number | undefined => {
+      for (const e of es) {
+        if (e.op === op) return (e as unknown as Record<string, number>)[key];
+        if (e.op === 'chance') for (const o of e.outcomes) { const v = find(o.effects); if (v !== undefined) return v; }
+      }
+      return undefined;
+    };
+    const v = find(getEvent(id).choices[choiceIndex]!.effects);
+    if (v === undefined) throw new Error(`${id} ${choiceIndex}: no ${op}`);
+    return v;
+  };
+  const labels = (id: string) => getEvent(id).choices.map((c) => c.label);
+  const owners = (d: readonly DeckEntry[]) => d.map((e) => getCard(typeof e === 'string' ? e : e.cardId).owner);
+
+  it('each is met only by its own character, and the old characters draw exactly as before', () => {
+    const own: Record<string, CharacterId> = {
+      'vex-dead-substation': 'vex', 'vex-lightning-rod': 'vex', 'brakka-blood-altar': 'brakka',
+      'brakka-leech-wifes-hut': 'brakka', 'odalys-war-table': 'odalys', 'odalys-drill-yard': 'odalys',
+    };
+    for (const [id, ch] of Object.entries(own)) {
+      expect(getEvent(id).requires).toEqual([{ kind: 'character', ids: [ch] }]);
+      expect(getEvent(id).choices.some((c) => !c.requires?.length), id).toBe(true);
+    }
+    // The six come after the eighteen earlier events, so for Kessa, Orrin and Nettle the eligible
+    // list (and so every draw) is the same as before.
+    expect(defaultEvents.slice(18).map((e) => e.id)).toEqual(Object.keys(own));
+    // Drawn for its own character (the drawing test above checks every draw's restrictions).
+    for (const [id, ch] of Object.entries(own)) {
+      const { s, content } = atEvent(getEvent(id), { character: ch });
+      const n = currentNode(s)!;
+      // With its own restriction back, beside an unrestricted event already seen: it is drawn for its
+      // character, and never for another.
+      const withOwn = withEvents(WEAK, { events: [getEvent('banked-forge'), getEvent(id)] });
+      const seen = { ...s, seenEvents: ['banked-forge'] };
+      expect(chooseEvent(seen, n, withOwn).id).toBe(id);
+      expect(chooseEvent({ ...seen, characterId: ch === 'vex' ? 'kessa' : 'vex' }, n, withOwn).id).toBe('banked-forge');
+      void content;
+    }
+  });
+
+  it('The Dead Substation: extra energy for maximum health, a Vex card for health, or gold', () => {
+    const id = 'vex-dead-substation';
+    expect(labels(id)).toEqual(['Wire yourself in', 'Strip the coils', 'Sell the copper']);
+    const deck: DeckEntry[] = ['spark', 'siphon', 'strike', 'guard'];
+    const lose = -amountOf(id, 0, 'changeMaxHealth');
+    const { s, content } = atEvent(getEvent(id), { character: 'vex', deck });
+    const a = choose(s, 0, content);
+    expect(a).toMatchObject({ bonus: { energy: 1 }, maxHealth: s.maxHealth - lose, deck });
+    expect(playerExtras(a, content)).toEqual({ bonus: { energy: 1 } });
+    const hp = amountOf(id, 1, 'loseHealth');
+    let b = choose(s, 1, content);
+    expect(b.health).toBe(s.health - hp);
+    const offer = pendingCardOffer(b)!;
+    expect(new Set(offer.offer).size).toBe(3);
+    for (const c of offer.offer) expect(getCard(c)).toMatchObject({ owner: 'vex', rarity: 'uncommon' });
+    expect(choose(s, 1, content)).toEqual(b); // the offer is fixed by the seed and the node
+    b = applyAction(b, { type: 'takeEventCard', index: 1 }, content);
+    expect(b.deck).toEqual([...deck, offer.offer[1]]);
+    expect(choose(s, 2, content).gold).toBe(s.gold + amountOf(id, 2, 'gainGold'));
+    const weak = atEvent(getEvent(id), { character: 'vex', health: hp });
+    expect(currentEvent(weak.s, weak.content)!.choices.map((c) => c.available)).toEqual([true, false, true]);
+    expect(currentEvent(weak.s, weak.content)!.choices[1]!.reason).toBe(`Needs more than ${hp} health (you have ${hp})`);
+  });
+
+  it('The Lightning Rod: a stated gamble fixed by the seed and the node, a paid duration cut, or nothing', () => {
+    const id = 'vex-lightning-rod';
+    expect(labels(id)).toEqual(['Stand at the rod', 'Retune a card', 'Step back']);
+    const deck: DeckEntry[] = ['spark', 'siphon', 'capacitor', 'strike', 'guard'];
+    const hp = amountOf(id, 0, 'loseHealth');
+    const weight = (getEvent(id).choices[0]!.effects[0] as Extract<EventEffect, { op: 'chance' }>).outcomes[0]!.weight;
+    expect(getEvent(id).choices[0]!.summary).toBe(`${weight}%: upgrade 2 random Vex cards in your deck (1 if you have only one). ${100 - weight}%: lose ${hp} health.`);
+    let wins = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const { s, content } = atEvent(getEvent(id), { character: 'vex', deck, seed: seed * 40 });
+      const t = choose(s, 0, content);
+      expect(choose(s, 0, content)).toEqual(t);
+      const won = currentEvent(t, content)!.log.some((l) => l.kind === 'chance' && l.index === 0);
+      if (won) {
+        wins++;
+        const up = t.deck.filter((e) => typeof e !== 'string');
+        expect(up).toHaveLength(2);
+        expect(owners(up)).toEqual(['vex', 'vex']);
+        expect(t.health).toBe(s.health);
+      } else {
+        expect(t.deck).toEqual(deck);
+        expect(t.health).toBe(s.health - hp);
+      }
+    }
+    expect(wins).toBeGreaterThan(40 * (weight / 100) - 12);
+    expect(wins).toBeLessThan(40 * (weight / 100) + 12);
+    // No Vex card left to upgrade: the gamble is shown but disabled.
+    const none = atEvent(getEvent(id), { character: 'vex', deck: [{ cardId: 'spark', upgraded: true }, 'strike'] });
+    expect(currentEvent(none.s, none.content)!.choices[0]).toMatchObject({ available: false, reason: 'Needs at least 1 Vex card that is not upgraded in your deck (you have 0)' });
+    // Retune: pay gold, a chosen card of at least (cut + 0.1s) loses the cut.
+    const gold = amountOf(id, 1, 'loseGold');
+    const cut = -amountOf(id, 1, 'changeDuration', 'amountMs');
+    const r = atEvent(getEvent(id), { character: 'vex', gold, deck: ['spark', 'capacitor', 'siphon'] });
+    let t = choose(r.s, 1, r.content);
+    const c = pendingCardChoice(t, r.content)!;
+    expect(c.eligible).toEqual([0, 1, 2].filter((i) => resolveCard(['spark', 'capacitor', 'siphon'][i]!).durationMs >= cut + 100));
+    t = applyAction(t, { type: 'pickEventCard', index: 1 }, r.content);
+    expect(t.deck[1]).toEqual({ cardId: 'capacitor', durationDeltaMs: -cut });
+    expect(t.gold).toBe(0);
+    const poor = atEvent(getEvent(id), { character: 'vex', gold: gold - 1 });
+    expect(currentEvent(poor.s, poor.content)!.choices[1]).toMatchObject({ available: false, reason: `Needs ${gold} gold (you have ${gold - 1})` });
+    const step = choose(r.s, 2, r.content);
+    expect(step).toMatchObject({ deck: r.s.deck, gold: r.s.gold, health: r.s.health });
+  });
+
+  it('The Blood Altar: upgrades for health, Might for maximum health, or nothing', () => {
+    const id = 'brakka-blood-altar';
+    expect(labels(id)).toEqual(['Give blood', 'Give more', 'Walk on']);
+    const deck: DeckEntry[] = ['cleave', 'hack', 'gash', 'strike', 'guard'];
+    const hp = amountOf(id, 0, 'loseHealth');
+    const { s, content } = atEvent(getEvent(id), { character: 'brakka', deck });
+    const a = choose(s, 0, content);
+    expect(a.health).toBe(s.health - hp);
+    const up = a.deck.filter((e) => typeof e !== 'string');
+    expect(up).toHaveLength(2);
+    expect(owners(up)).toEqual(['brakka', 'brakka']);
+    expect(choose(s, 0, content)).toEqual(a);
+    const one = atEvent(getEvent(id), { character: 'brakka', deck: ['cleave', 'strike'] });
+    expect(choose(one.s, 0, one.content).deck).toEqual([{ cardId: 'cleave', upgraded: true }, 'strike']);
+    const none = atEvent(getEvent(id), { character: 'brakka', deck: [{ cardId: 'cleave', upgraded: true }, 'strike'] });
+    expect(currentEvent(none.s, none.content)!.choices[0]).toMatchObject({ available: false, reason: 'Needs at least 1 Brakka card that is not upgraded in your deck (you have 0)' });
+    const lose = -amountOf(id, 1, 'changeMaxHealth');
+    const b = choose(s, 1, content);
+    expect(b).toMatchObject({ bonus: { might: 1 }, maxHealth: s.maxHealth - lose, health: Math.min(s.health, s.maxHealth - lose) });
+    expect(choose(s, 2, content)).toMatchObject({ deck, health: s.health, maxHealth: s.maxHealth, bonus: s.bonus });
+  });
+
+  it('The Leech-Wife’s Hut: a removal for health, healing or maximum health for gold, or nothing', () => {
+    const id = 'brakka-leech-wifes-hut';
+    expect(labels(id)).toEqual(['Be bled', 'Be stitched', 'Trade scars', 'Leave the hut']);
+    const deck: DeckEntry[] = ['cleave', 'hack', 'strike'];
+    const hp = amountOf(id, 0, 'loseHealth');
+    const { s, content } = atEvent(getEvent(id), { character: 'brakka', deck, gold: 200, health: 30 });
+    let a = choose(s, 0, content);
+    expect(a.health).toBe(30 - hp);
+    expect(pendingCardChoice(a, content)).toMatchObject({ op: 'removeCard', eligible: [0, 1, 2] });
+    a = applyAction(a, { type: 'pickEventCard', index: 2 }, content);
+    expect(a.deck).toEqual(['cleave', 'hack']);
+    const heal = amountOf(id, 1, 'heal');
+    expect(choose(s, 1, content)).toMatchObject({ gold: 200 - amountOf(id, 1, 'loseGold'), health: Math.min(s.maxHealth, 30 + heal) });
+    const gain = amountOf(id, 2, 'changeMaxHealth');
+    expect(choose(s, 2, content)).toMatchObject({ gold: 200 - amountOf(id, 2, 'loseGold'), maxHealth: s.maxHealth + gain, health: 30 + gain });
+    expect(choose(s, 3, content)).toMatchObject({ deck, gold: 200, health: 30 });
+    // One card left, little health and no gold: only leaving is open.
+    const poor = atEvent(getEvent(id), { character: 'brakka', deck: ['cleave'], gold: 0, health: hp });
+    expect(currentEvent(poor.s, poor.content)!.choices.map((c) => c.available)).toEqual([false, false, false, true]);
+  });
+
+  it('The War Table: a shorter reload for maximum health, an Odalys card for gold, or nothing', () => {
+    const id = 'odalys-war-table';
+    expect(labels(id)).toEqual(['Redraw the plan', 'Study old campaigns', 'Leave the tent']);
+    const cut = -amountOf(id, 0, 'changeReload', 'amountMs');
+    const lose = -amountOf(id, 0, 'changeMaxHealth');
+    const { s, content } = atEvent(getEvent(id), { character: 'odalys', gold: 100 });
+    const a = choose(s, 0, content);
+    expect(a).toMatchObject({ reloadMs: defaultContent.rules.reloadMs - cut, maxHealth: s.maxHealth - lose });
+    expect(playerExtras(a, content)).toEqual({ reloadMs: defaultContent.rules.reloadMs - cut });
+    expect(choose({ ...s, reloadMs: 1200 }, 0, content).reloadMs).toBe(1000);
+    let b = choose(s, 1, content);
+    expect(b.gold).toBe(100 - amountOf(id, 1, 'loseGold'));
+    const offer = pendingCardOffer(b)!;
+    for (const c of offer.offer) expect(getCard(c)).toMatchObject({ owner: 'odalys', rarity: 'uncommon' });
+    b = applyAction(b, { type: 'takeEventCard', index: 0 }, content);
+    expect(b.deck.at(-1)).toBe(offer.offer[0]);
+    const poor = atEvent(getEvent(id), { character: 'odalys', gold: 0 });
+    expect(currentEvent(poor.s, poor.content)!.choices.map((c) => c.available)).toEqual([true, false, true]);
+  });
+
+  it('The Drill Yard: a duplicate for health, a paid duration cut, or gold', () => {
+    const id = 'odalys-drill-yard';
+    expect(labels(id)).toEqual(['Drill it again', 'Drill for speed', 'Dismiss the troops']);
+    const deck: DeckEntry[] = ['opening-volley', { cardId: 'drill', upgraded: true }, 'probe'];
+    const hp = amountOf(id, 0, 'loseHealth');
+    const { s, content } = atEvent(getEvent(id), { character: 'odalys', deck, gold: 100 });
+    let a = choose(s, 0, content);
+    expect(a.health).toBe(s.health - hp);
+    a = applyAction(a, { type: 'pickEventCard', index: 1 }, content);
+    expect(a.deck).toEqual(['opening-volley', { cardId: 'drill', upgraded: true }, { cardId: 'drill', upgraded: true }, 'probe']);
+    const cut = -amountOf(id, 1, 'changeDuration', 'amountMs');
+    let b = choose(s, 1, content);
+    expect(pendingCardChoice(b, content)!.eligible).toEqual([0, 1, 2].filter((i) => resolveCard(deck[i]!).durationMs >= cut + 100));
+    b = applyAction(b, { type: 'pickEventCard', index: 0 }, content);
+    expect(b.deck[0]).toEqual({ cardId: 'opening-volley', durationDeltaMs: -cut });
+    expect(b.gold).toBe(100 - amountOf(id, 1, 'loseGold'));
+    expect(choose(s, 2, content).gold).toBe(100 + amountOf(id, 2, 'gainGold'));
+    const weak = atEvent(getEvent(id), { character: 'odalys', health: hp, gold: 0 });
+    expect(currentEvent(weak.s, weak.content)!.choices.map((c) => c.available)).toEqual([false, false, true]);
   });
 });
 

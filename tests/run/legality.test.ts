@@ -16,6 +16,7 @@ import {
   shopView,
   upgradeableSlots,
   validateRivalSnapshot,
+  getEvent,
   type RivalSnapshot,
   type RunAction,
   type RunState,
@@ -76,7 +77,7 @@ describe('real runs: every recorded deck is legal (property)', () => {
       const content = seed % 4 === 3 ? defaultContent : WEAK;
       const rng = createRng(seed, 5);
       const greedy = seed % 2 === 0;
-      let s = createRun(seed * 31 + 7, CHARACTERS[seed % 3]!, content);
+      let s = createRun(seed * 31 + 7, CHARACTERS[seed % CHARACTERS.length]!, content);
       for (let a = randomAction(s, rng, greedy); a; a = randomAction(s, rng, greedy)) s = applyAction(s, a, content);
       for (const raw of recorded(s)) {
         checked++;
@@ -190,6 +191,40 @@ describe('decks no run could build are refused, with a reason', () => {
     expect(reason(base({ deck: [cut('strike'), cut('strike')] }))).toBe('LEGAL');
     expect(reason(base({ floor: 1, row: 4, deck: [cut('strike'), cut('strike')] }))).toBe('LEGAL'); // rows 2 and 3: the wheel, then the moulds
     expect(reason(base({ floor: 1, row: 4, deck: [cut('strike'), cut('strike'), cut('strike')] }))).toMatch(/3 of its cards have changed durations/);
+  });
+});
+
+describe('what the Stage 7 class events give is legal for their own character only (DESIGN.md 4.10)', () => {
+  const cutOf = (id: string): number => {
+    const c = getEvent(id).choices.find((x) => x.effects.some((e) => e.op === 'changeDuration'))!;
+    return (c.effects.find((e) => e.op === 'changeDuration') as { amountMs: number }).amountMs;
+  };
+  it('Vex: a second extra energy (the Dead Substation beside the Ember Kiln) and the Lightning Rod’s cut', () => {
+    const vex = { characterId: 'vex' as const, deck: ['spark', 'siphon', 'capacitor'] };
+    expect(reason(base({ ...vex, bonus: { energy: 2 } }))).toBe('LEGAL');
+    expect(reason(base({ bonus: { energy: 2 } }))).toMatch(/more than Kessa's events could grant/);
+    expect(reason(base({ ...vex, bonus: { energy: 3 } }))).toMatch(/more than Vex's events could grant/);
+    const cut = cutOf('vex-lightning-rod');
+    expect(cut).not.toBe(cutOf('grinding-wheel'));
+    expect(reason(base({ ...vex, deck: [{ cardId: 'capacitor', durationDeltaMs: cut }, 'spark'] }))).toBe('LEGAL');
+    expect(reason(base({ deck: [{ cardId: 'strike', durationDeltaMs: cut }, 'jab'] }))).toMatch(/Kessa's events could not make/);
+  });
+  it('Brakka: Might from the Blood Altar, which Nettle and Orrin cannot have', () => {
+    const brakka = { characterId: 'brakka' as const, deck: ['cleave', 'hack', 'gash'] };
+    expect(reason(base({ ...brakka, bonus: { might: 1 } }))).toBe('LEGAL');
+    expect(reason(base({ ...brakka, floor: 1, row: 4, bonus: { might: 1 } }))).toBe('LEGAL');
+    expect(reason(base({ characterId: 'orrin', deck: ['shield-wall'], bonus: { might: 1 } }))).toMatch(/no event Orrin can meet .* grants Might/);
+    expect(reason(base({ ...brakka, bonus: { might: 2 } }))).toMatch(/more than Brakka's events could grant/);
+  });
+  it('Odalys: a reload cut twice (the War Table beside the Overwound Spring), two cut cards and a drilled copy', () => {
+    const odalys = { characterId: 'odalys' as const, deck: ['opening-volley', 'drill', 'probe'] };
+    const r = defaultContent.rules.reloadMs;
+    expect(reason(base({ ...odalys, floor: 1, row: 4, reloadMs: r - 1000 }))).toBe('LEGAL');
+    expect(reason(base({ floor: 1, row: 4, reloadMs: r - 1000 }))).toMatch(/is not one Kessa's events could give/);
+    const cut = cutOf('odalys-drill-yard');
+    const deck = [{ cardId: 'opening-volley', durationDeltaMs: cut }, { cardId: 'drill', durationDeltaMs: cutOf('grinding-wheel') }, 'probe'];
+    expect(reason(base({ ...odalys, deck }))).toBe('LEGAL');
+    expect(reason(base({ deck: [{ cardId: 'strike', durationDeltaMs: -300 }, { cardId: 'jab', durationDeltaMs: -300 }] }))).toMatch(/more than Kessa's events could change/);
   });
 });
 

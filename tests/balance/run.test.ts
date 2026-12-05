@@ -77,12 +77,12 @@ describe('whole-run difficulty (sensible bot, real content, three floors)', () =
     // rules, bot or draft that changes how these runs end fails here; then re-run balance:run,
     // check the bands, and update the pins.
     const pinned: Record<string, string> = {
-      kessa: '13W13W1221',
-      orrin: '1W21222W21',
-      nettle: '1W11123312',
-      vex: '123323W111',
-      brakka: '1W31W12122',
-      odalys: '32332WWW12',
+      kessa: '12W13W1211',
+      orrin: '1W22221W21',
+      nettle: '1211123312',
+      vex: '1WW3331111',
+      brakka: '23313W2W23',
+      odalys: '132W3W1W11',
     };
     const ends = (c: string) => runs.filter((r) => r.character === c).map((r) => (r.victory ? 'W' : String(r.floor))).join('');
     expect(Object.fromEntries(CHARACTERS.map((c) => [c, ends(c)]))).toEqual(pinned);

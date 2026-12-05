@@ -25,20 +25,20 @@
     "name": "Vex",
     "title": "the Conduit",
     "identity": "Energy. Banks it, spends it all at once, and starves the enemy of theirs.",
-    "startingHealth": 60
+    "startingHealth": 56
   },
   {
     "id": "brakka",
     "name": "Brakka",
     "title": "the Reaver",
     "identity": "Blood. Pays health for power, hits harder the more hurt they are, and takes some of it back.",
-    "startingHealth": 63
+    "startingHealth": 64
   },
   {
     "id": "odalys",
     "name": "Odalys",
     "title": "the Tactician",
     "identity": "Sequence. Openers, Closers and repeats; her deck gets better every time it comes round.",
-    "startingHealth": 60
+    "startingHealth": 59
   }
 ]
