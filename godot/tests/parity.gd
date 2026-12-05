@@ -13,6 +13,7 @@
 extends SceneTree
 
 const Probes = preload("res://tests/probes.gd")
+const ViewProbes = preload("res://tests/view_probes.gd")
 const Err = preload("res://rules/core/err.gd")
 const JS = preload("res://rules/core/js.gd")
 const Content = preload("res://rules/sim/content.gd")
@@ -177,9 +178,10 @@ func _file(path: String) -> bool:
 		cases += 1
 		var t := Time.get_ticks_usec()
 		var ok
-		if h["p"] == "replay":
+		if h["p"] == "replay" or h["p"] == "viewreplay":
 			var n: int = h["n"]
-			ok = _replay(h, fields, lines.slice(i + 1, i + 1 + n))
+			var steps := lines.slice(i + 1, i + 1 + n)
+			ok = _replay(h, fields, steps) if h["p"] == "replay" else _view_replay(h, fields, steps)
 			i += n + 1
 		else:
 			ok = _case(h, fields)
@@ -196,7 +198,8 @@ func _file(path: String) -> bool:
 ## One case: run the probe, compare its outcome's JSON text with TypeScript's.
 func _case(h: Dictionary, fields: PackedStringArray) -> bool:
 	Err.clear()
-	var got := Probes.run(h["p"], h["a"], content)
+	var p: String = h["p"]
+	var got := ViewProbes.run(p, h["a"], content) if p.begins_with("v.") else Probes.run(p, h["a"], content)
 	if got.has("unknown"):
 		return _fail(h["id"], "", "unknown probe " + h["p"], null, null)
 	var text := JS.stringify(got)
@@ -279,6 +282,47 @@ func _replay(h: Dictionary, fields: PackedStringArray, steps: PackedStringArray)
 			views_text = p["@views"]
 		if not _same_state(id, where, s, exp, keys_text, views_text, prev, false):
 			return false
+	return true
+
+
+## A recorded run replayed through the rules, with what the screens say (godot/view) compared after
+## every step (Stage 10: scripts/godot/view-golden.ts).
+func _view_replay(h: Dictionary, fields: PackedStringArray, steps: PackedStringArray):
+	var id: String = h["id"]
+	var cr: Dictionary = h["a"]["create"]
+	Err.clear()
+	var s = Run.create_run_with_slots(cr["seed"], cr["characterId"], cr["rivals"], content)
+	if Err.failed():
+		return _fail(id, "createRunWithSlots", "refused: " + str(Err.take()["message"]), null, null)
+	var exp := _pairs(fields, 1)
+	if not _same_ui(id, "start", s, exp):
+		return false
+	for line in steps:
+		var f := line.split("\t")
+		var sh = JS.ints(JSON.parse_string(f[0]))
+		var where := "step %d %s" % [sh["step"], JSON.stringify(sh["a"])]
+		Err.clear()
+		var ns = Run.apply_action(s, sh["a"], content)
+		if Err.failed():
+			return _fail(id, where, "the port refused the action: " + str(Err.take()["message"]), null, null)
+		s = ns
+		var p := _pairs(f, 1)
+		for k in p:
+			exp[k] = p[k]
+		if not _same_ui(id, where, s, exp):
+			return false
+	return true
+
+
+func _same_ui(id: String, where: String, s: Dictionary, exp: Dictionary) -> bool:
+	Err.clear()
+	var names := []
+	for kv in ViewProbes.ui_texts(s, content):
+		names.append(kv[0])
+		if kv[1] != exp.get(kv[0], "<absent>"):
+			return _fail(id, where + " " + kv[0], "", exp.get(kv[0]), kv[1])
+	if names.size() != exp.size():
+		return _fail(id, where, "screen parts differ", JS.stringify(exp.keys()), JS.stringify(names))
 	return true
 
 

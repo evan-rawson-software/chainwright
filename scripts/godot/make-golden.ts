@@ -146,6 +146,7 @@ import {
 } from '../../src/tutorial';
 import { call, ReplayEncoder, SuiteWriter, errOf, type Out } from './golden-lib';
 import type { FightDeck, RunJob, RunJobResult } from './record-runs';
+import { viewSuites } from './view-golden';
 
 const ROOT = resolve(new URL('../..', import.meta.url).pathname);
 const content = defaultContent;
@@ -1417,6 +1418,8 @@ async function main(): Promise<void> {
   suiteEvents(mapStates);
   const sr = suite('runs');
   for (const r of runs) sr.group(r.lines);
+  // The screens' words (Stage 10): godot/view against src/ui.
+  viewSuites(suite, runs.map((r) => r.save), content, LARGE);
 
   for (const s of suites) await s.close();
   const manifest = {
