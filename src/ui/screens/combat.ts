@@ -27,6 +27,7 @@ import { advanceClock, planEffects, type FxMode } from '../combatFx';
 import { createFxStage, type ChipKind, type FxLaneAnchor, type FxSideAnchor, type FxStage } from '../combatFxStage';
 import { h, PARK_EVENT, prefersReducedMotion, setText, UNPARK_EVENT } from '../dom';
 import { FX_MODES, loadFxMode, saveFxMode } from '../fxSetting';
+import { motion } from '../motion';
 import { createResultMover, letGo, noPoint, pointAt, type Pick, type PointHow } from '../resultMove';
 import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
 import { clampLabelX, followScroll, layoutRow, playsByPass, pxPerMsWithMinimum } from '../layout';
@@ -285,7 +286,7 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
   );
   return {
     root,
-    anchor: { panel: root, hbar, lost, healEl, block, energy, chips: chipEls },
+    anchor: { panel: root, hbar, lost, healEl, block, energy, chips: chipEls, portrait },
     update(v) {
       setText(subEl, sub(v));
       const hp = Math.max(0, v.health);
@@ -585,9 +586,9 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
         a.lane.root.classList.remove('is-defeated');
         for (const tl of a.lane.tiles) tl.classList.remove('fx-charged');
         a.lane.linkLayer.replaceChildren();
-        a.panel.classList.remove('is-low', 'has-block', 'is-winner');
+        a.panel.classList.remove('is-low', 'has-block', 'is-winner', 'is-defeated');
         a.chips.chain.dataset.level = '0';
-        for (const el of [a.lane.root, a.panel, a.hbar, a.block, a.energy, ...a.lane.tiles, ...Object.values(a.chips)]) {
+        for (const el of [a.lane.root, a.panel, a.hbar, a.block, a.energy, ...a.lane.tiles, ...Object.values(a.chips), ...(a.portrait ? [a.portrait] : [])]) {
           for (const an of el.getAnimations?.() ?? []) if (fxAnimation(an)) an.cancel();
         }
       }
@@ -623,6 +624,8 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
   const setFx = (mode: FxMode): void => {
     if (!stage) return;
     saveFxMode(mode);
+    // Every screen's motion follows the same setting (motion.ts).
+    motion.setLevel(mode);
     fx((s) => s.setMode(mode, planEffects(fxResult, { content, mode })));
     // After the fight, a new setting shows the final state rather than replaying the finale.
     if (ended) ft = stopAt();

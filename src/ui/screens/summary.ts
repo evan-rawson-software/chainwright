@@ -5,6 +5,7 @@ import type { App } from '../app';
 import { cardView, nameWithMarks } from '../cardView';
 import { characterArt, resourceIcon } from '../art';
 import { h } from '../dom';
+import { motion } from '../motion';
 import { seedHref } from '../seed';
 import { runSummary, type FloorStat } from '../runView';
 import { deckSoFar } from './draft';
@@ -27,7 +28,11 @@ export function renderSummary(root: HTMLElement, app: App): () => void {
   const run = app.run!;
   const s = runSummary(run, app.content);
   root.classList.add('screen--summary');
-  const stat = (k: string, v: string, icon?: 'health' | 'gold'): HTMLElement[] => [h('dt', null, icon ? resourceIcon(icon, 'dt__icon') : null, k), h('dd', { text: v })];
+  // A figure may count (data-count, motion.ts): a tally from zero, health from its last value.
+  const stat = (k: string, v: string, icon?: 'health' | 'gold', count = ''): HTMLElement[] => [
+    h('dt', null, icon ? resourceIcon(icon, 'dt__icon') : null, k),
+    h('dd', { text: v, attrs: count ? { 'data-count': count } : {} }),
+  ];
   const several = s.floors.length > 1;
   const line = s.victory
     ? several
@@ -65,12 +70,12 @@ export function renderSummary(root: HTMLElement, app: App): () => void {
         'dl',
         { class: 'summary result__stats' },
         ...stat('Reached', s.reached),
-        ...stat('Fights won', `${s.fightsWon} of ${s.fightsFought}`),
+        ...stat('Fights won', `${s.fightsWon} of ${s.fightsFought}`, undefined, '0,'),
         ...(s.endedBy
           ? stat('Ended by', `${s.endedBy}${s.endedByRival ? `, ${s.endedByRival}` : ''}${s.endedAt ? ` (${s.endedAt})` : ''}`)
           : []),
-        ...stat('Health at the end', s.health, 'health'),
-        ...stat('Gold', String(s.gold), 'gold'),
+        ...stat('Health at the end', s.health, 'health', 'health,'),
+        ...stat('Gold', String(s.gold), 'gold', '0'),
         ...stat('Seed', String(s.seed)),
       ),
       several
@@ -103,5 +108,12 @@ export function renderSummary(root: HTMLElement, app: App): () => void {
     ),
     share.el,
   );
+  // The summary's lines arrive in order: the verdict, each figure (a term with its value), each floor.
+  const result = root.querySelector('.result')!;
+  const order: Element[][] = [[result.querySelector('.result__head')!]];
+  const dl = result.querySelector('.result__stats')!;
+  for (const dt of dl.querySelectorAll('dt')) order.push([dt, dt.nextElementSibling!]);
+  for (const li of result.querySelectorAll('.journey > li')) order.push([li]);
+  order.forEach((els, i) => els.forEach((e) => motion.play(e, 'line', i)));
   return share.cleanup;
 }

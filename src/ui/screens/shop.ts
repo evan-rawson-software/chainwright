@@ -10,6 +10,7 @@ import { fullCard } from '../cards';
 import { deckPicker } from '../deckPicker';
 import { resourceIcon } from '../art';
 import { h } from '../dom';
+import { motion } from '../motion';
 import { createPickGuard } from '../pickGuard';
 import { removalRows, upgradeRows } from '../pickerView';
 import { runBar } from '../runBar';
@@ -36,6 +37,7 @@ export function renderShop(root: HTMLElement, app: App): void {
       return;
     }
     render();
+    motion.settle(root, app.motionKey());
     live.textContent = said;
     const el = body.querySelector<HTMLElement>(focus);
     if (el) {
@@ -48,11 +50,12 @@ export function renderShop(root: HTMLElement, app: App): void {
     if (!guard.ready()) return;
     const v = shopView(app.run!, content)!;
     const it = v.items[index]!;
+    motion.travel(body.querySelector<HTMLElement>(`[data-item="${index}"]`));
     const ok = app.act({ type: 'buyCard', index });
     after(ok, `[data-item="${index}"]`, `Bought ${it.card.name} for ${it.price} gold. It goes at the end of your deck. You have ${app.run?.gold ?? 0} gold.`);
   };
 
-  const render = (): void => {
+  const render = (): HTMLElement[] => {
     const run = app.run!;
     const v = shopView(run, content)!;
     barWrap.replaceChildren(runBar(app));
@@ -189,7 +192,7 @@ export function renderShop(root: HTMLElement, app: App): void {
           'div',
           { class: 'goldbig' },
           h('span', { class: 'goldbig__k' }, resourceIcon('gold', 'goldbig__icon'), 'Your gold'),
-          h('span', { class: 'goldbig__v', text: String(v.gold) }),
+          h('span', { class: 'goldbig__v', text: String(v.gold), attrs: { 'data-count': 'gold' } }),
         ),
         h(
           'p',
@@ -212,6 +215,7 @@ export function renderShop(root: HTMLElement, app: App): void {
       ),
     );
     guard.arm();
+    return items;
   };
 
   const run = app.run!;
@@ -228,5 +232,6 @@ export function renderShop(root: HTMLElement, app: App): void {
     body,
     live,
   );
-  render();
+  // The stock is dealt in once, when the shop opens (not again after each purchase).
+  motion.deal(render());
 }

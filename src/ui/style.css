@@ -4425,3 +4425,65 @@ a {
     text-align: right;
   }
 }
+
+/* ----- motion (DESIGN.md 10.3) -------------------------------------------------------------------
+   Played by motion.ts from the table in motionPlan.ts; html[data-motion] is the Effects setting.
+   Off: nothing moves anywhere, stylesheet animations and transitions included (the fight's floating
+   numbers, which only move, are not shown). Reduced: fades only, so the few stylesheet transitions
+   that move or resize something are off too. */
+html[data-motion='off'] *,
+html[data-motion='off'] *::before,
+html[data-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-motion='off'] .float {
+  display: none;
+}
+html[data-motion='reduced'] .hbar__fill,
+html[data-motion='reduced'] .deckrow .tile {
+  transition: none !important;
+}
+/* A picked card's picture on its way to the deck: a copy, out of the page's flow and of reach. */
+.motion-ghost {
+  position: fixed;
+  margin: 0;
+  z-index: 60;
+  pointer-events: none;
+  box-sizing: border-box;
+  transform-origin: center;
+}
+/* A counting figure: the real (final) text stays, transparent, under a ticking copy. */
+.is-counting {
+  position: relative;
+  color: transparent !important;
+}
+.count-ghost {
+  position: absolute;
+  inset: 0 auto auto 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.runbar__bar .hbar__fill {
+  transform-origin: left center;
+}
+/* The step to a chosen map node (it only exists while it moves). */
+.map__step {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: var(--parchment);
+  box-shadow: 0 0 0 4px rgb(203 191 159 / 0.25);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+}
+/* A fallen fighter's portrait stays dimmed (combatFxStage.ts sets is-defeated with effects on). */
+.status.is-defeated .status__portrait {
+  opacity: 0.45;
+}
+html[data-motion='full'] .status.is-defeated .status__portrait {
+  transform: translateY(3px) rotate(-6deg);
+}

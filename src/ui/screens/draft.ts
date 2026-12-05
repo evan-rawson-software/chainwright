@@ -7,6 +7,7 @@ import { fullCard, tile } from '../cards';
 import { cardView } from '../cardView';
 import { h } from '../dom';
 import { formatSeconds, typeLabel } from '../format';
+import { motion } from '../motion';
 import { createPickGuard } from '../pickGuard';
 
 /** Deck-so-far tiles: 100px per second, as in the mockup, never narrower than this. */
@@ -79,12 +80,12 @@ export function renderDraft(root: HTMLElement, app: App): void {
     const offer = currentDraftOffer(run)!;
     const n = run.deck.length;
     count.textContent = `Pick ${n + 1} of ${total}`;
-    offerWrap.replaceChildren(
-      ...offer.map((id, index) => {
-        const card = cardView(id, content);
-        return fullCard(card, { action: { label: `Take ${card.name}`, onClick: () => take(index) } });
-      }),
-    );
+    const cards = offer.map((id, index) => {
+      const card = cardView(id, content);
+      return fullCard(card, { action: { label: `Take ${card.name}`, onClick: () => take(index) } });
+    });
+    offerWrap.replaceChildren(...cards);
+    motion.deal(cards);
     const durMs = run.deck.reduce((s, id) => s + cardView(id, content).durationMs, 0);
     deckInfo.textContent = n === 0 ? 'No cards yet' : `${n} card${n === 1 ? '' : 's'} · ${formatSeconds(durMs)} per pass before the reload`;
     deckWrap.replaceChildren(
@@ -94,17 +95,22 @@ export function renderDraft(root: HTMLElement, app: App): void {
         Array.from({ length: total - n }, (_, i) => `Pick ${n + i + 1}`),
       ),
     );
+    // A card just taken flies to its tile, the newest in the row.
+    const tiles = deckWrap.querySelectorAll<HTMLElement>('.tile');
+    if (tiles.length) tiles[tiles.length - 1]!.dataset.travelTarget = '2';
   };
 
   const take = (index: number): void => {
     if (!guard.ready()) return;
     const id = currentDraftOffer(app.run!)![index]!;
+    motion.travel(offerWrap.children[index] as HTMLElement | undefined ?? null);
     if (!app.act({ type: 'draftPick', index })) return;
     if (app.run!.phase !== 'draft') {
       app.go();
       return;
     }
     render();
+    motion.settle(root, app.motionKey());
     guard.arm();
     live.textContent = `Took ${cardView(id, content).name}. Pick ${app.run!.deck.length + 1} of ${total}.`;
     offerWrap.querySelector<HTMLButtonElement>('button')?.focus();

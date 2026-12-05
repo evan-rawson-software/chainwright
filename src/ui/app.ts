@@ -14,6 +14,7 @@ import { createRun, defaultRivals, tryApplyAction, type RunAction, type RunState
 import type { CharacterId, Content } from '../sim';
 import { confirmDialog, type ConfirmOptions } from './confirm';
 import { h, PARK_EVENT, UNPARK_EVENT } from './dom';
+import { motion } from './motion';
 import type { RivalStore } from './rivalStore';
 import { findRunLink, withoutRunLink } from './runLinkUrl';
 import { parseSeedParam, randomSeed, seedHref } from './seed';
@@ -100,6 +101,8 @@ export interface App {
   showDeck(): void;
   /** Replay the fight just finished (from its recap); Back returns to the run's current screen. */
   watchAgain(): void;
+  /** Which run the figures on screen belong to, for motion.settle after a re-render in place. */
+  motionKey(): string;
   /** A brief message above the next (or current) screen. */
   notify(text: string): void;
   /** Header shared by every screen. */
@@ -219,6 +222,12 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     }),
   );
   notice.hidden = true;
+  // Motion follows the Effects setting on every screen (motion.ts).
+  motion.start();
+  /** Which run counted figures belong to (motion.settle). */
+  // A run in its opening draft counts apart from the rest of it, so a new run of the same seed and
+  // character never counts from where the last one ended.
+  const motionKey = (): string => (run ? `${run.seed}:${run.characterId}:${run.phase === 'draft' ? 'draft' : 'run'}` : '');
   const newMain = (): HTMLElement => h('main', { class: 'screen', attrs: { id: 'main', tabindex: '-1' } });
   let main = newMain();
   const seedLine = h('p', { class: 'seedline' });
@@ -312,6 +321,8 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     cleanup = undefined;
     rivalsRefresh = so.rivals ? () => show(render, title, showSeed, { ...so, quiet: true }) : null;
     const scrollY = window.scrollY;
+    // What the last screen set moving stops with it (DESIGN.md 10.3).
+    motion.clear();
     main.replaceChildren();
     main.className = 'screen';
     document.title = `${title} · Chainwright`;
@@ -326,6 +337,8 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
     }
     cleanup = render(main);
     updateSeedLine(showSeed);
+    motion.settle(main, motionKey());
+    if (!so.quiet) motion.screenIn(main);
     if (so.quiet) {
       window.scrollTo(0, scrollY);
       // Focus was on something now replaced: put it on the same control, or the heading. Focus in an
@@ -544,6 +557,7 @@ export function createApp(root: HTMLElement, opts: AppOptions): App {
       }
       show((el) => renderTitle(el, app), 'Chainwright', true, { rivals: true });
     },
+    motionKey,
     showSelect() {
       show((el) => renderSelect(el, app), 'Choose a character', false, { rivals: true, select: true });
     },

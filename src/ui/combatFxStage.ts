@@ -53,6 +53,8 @@ export interface FxSideAnchor {
   block: HTMLElement;
   energy: HTMLElement;
   chips: Record<ChipKind, HTMLElement>;
+  /** The side's portrait, if it has one: it reacts to a hit, Block and defeat (DESIGN.md 10.3). */
+  portrait?: HTMLElement | null;
 }
 
 export interface FxStage {
@@ -538,6 +540,18 @@ export function createFxStage(opts: {
         if (full) anim(side.energy, [{ transform: 'scale(1)' }, { transform: 'scale(0.82)', filter: 'brightness(0.7)', offset: 0.25 }, { transform: 'scale(1)' }], c.dur, l);
         break;
       case 'shake': {
+        // The portrait takes the hit: it recoils (full) or dims for a moment (reduced).
+        if (side.portrait) {
+          const away = c.side === 'a' ? 1 : -1;
+          anim(
+            side.portrait,
+            full
+              ? [{ transform: 'translate(0px, 0px)', opacity: 1 }, { transform: `translate(${-3 * away}px, ${2 * away}px) rotate(${-4 * away}deg)`, opacity: 0.7, offset: 0.2 }, { transform: 'translate(0px, 0px)', opacity: 1 }]
+              : [{ opacity: 1 }, { opacity: 0.55, offset: 0.3 }, { opacity: 1 }],
+            Math.min(320, c.dur),
+            l,
+          );
+        }
         if (!full) break;
         const amp = Math.min(7, 2 + 5 * c.mag);
         if (c.label === 'screen') anim(root, shakeFrames(c, Math.min(4, amp), true), c.dur, l, 'add');
@@ -547,6 +561,8 @@ export function createFxStage(opts: {
       }
       case 'shieldUp':
         if (full) anim(side.block, pop(1.45, COLOR.block), c.dur * 0.7, l);
+        // The portrait braces behind its Block.
+        if (full) anim(side.portrait ?? null, [{ transform: 'scale(1)' }, { transform: 'scale(0.92)', offset: 0.3 }, { transform: 'scale(1)' }], Math.min(360, c.dur), l);
         break;
       case 'blockDecay':
         // The pulse wearing Block down: the readout dims for a moment (its number says the rest).
@@ -594,6 +610,15 @@ export function createFxStage(opts: {
         if (full && c.flash) anim(pulse, [{ opacity: 0 }, { opacity: 0.85, offset: 0.2 }, { opacity: 0 }], c.dur, l);
         break;
       case 'knockout':
+        // The fallen side's portrait sinks and fades (it stays dimmed: is-defeated, below).
+        anim(
+          side.portrait ?? null,
+          full
+            ? [{ transform: 'translateY(0) rotate(0deg)', opacity: 1 }, { transform: 'translateY(3px) rotate(-6deg)', opacity: 0.45 }]
+            : [{ opacity: 1 }, { opacity: 0.45 }],
+          Math.min(600, c.dur),
+          l,
+        );
         if (full) {
           anim(
             side.lane.root,
@@ -1216,6 +1241,7 @@ export function createFxStage(opts: {
     for (const side of ['a', 'b'] as const) {
       const lost = done && plan.koImpact !== null && (v.winner === (side === 'a' ? 'b' : 'a') || v.winner === 'draw');
       toggle(anchors[side].lane.root, 'is-defeated', lost);
+      toggle(anchors[side].panel, 'is-defeated', lost);
       toggle(anchors[side].panel, 'is-winner', done && v.winner === side);
     }
   }

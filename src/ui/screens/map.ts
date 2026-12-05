@@ -5,6 +5,7 @@ import { bossOf, floorCount, getNode, rivalNodeCounts, selectableNodes } from '.
 import type { App } from '../app';
 import { floorArt, nodeIcon } from '../art';
 import { h } from '../dom';
+import { motion } from '../motion';
 import {
   layoutMap,
   mapOrientation,
@@ -29,6 +30,8 @@ export function renderMap(root: HTMLElement, app: App): () => void {
   const view = mapView(run.map, run.path, selectable);
   let selected: string | null = null;
   let geometry: MapGeometry | null = null;
+  /** The map has been drawn in (motion.mapDraw runs once, not on every resize). */
+  let drawnIn = false;
 
   // ----- map ---------------------------------------------------------------------------------
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -158,6 +161,9 @@ export function renderMap(root: HTMLElement, app: App): () => void {
       b.setAttribute('aria-label', nodeLabel(getNode(run, nid), status, on, boss.name));
     }
     renderStrip();
+    // The step from where the player is to the node just chosen.
+    const g = geometry;
+    if (g) motion.mapStep(mapEl, current ? g.centres[current]! : null, g.centres[id]!);
   };
 
   const go = (): void => {
@@ -178,6 +184,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     svg.setAttribute('height', String(g.height));
     svg.setAttribute('viewBox', `0 0 ${g.width} ${g.height}`);
     for (const s of EDGE_ORDER) groups[s].replaceChildren();
+    const walked: { line: SVGLineElement; row: number; next: boolean }[] = [];
     for (const e of view.edges) {
       const a = g.centres[e.from]!;
       const b = g.centres[e.to]!;
@@ -187,6 +194,11 @@ export function renderMap(root: HTMLElement, app: App): () => void {
       line.setAttribute('x2', String(b.x));
       line.setAttribute('y2', String(b.y));
       groups[e.status].append(line);
+      if (e.status === 'taken' || e.status === 'next') {
+        // Drawn from its start (motion.mapDraw grows it from here).
+        line.style.transformOrigin = `${a.x}px ${a.y}px`;
+        walked.push({ line, row: getNode(run, e.from).row, next: e.status === 'next' });
+      }
     }
     rowLabels.replaceChildren(
       ...g.rowLabels.map((l) => {
@@ -212,6 +224,16 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     }
     bossName.style.left = `${g.bossName.x}px`;
     bossName.style.top = `${g.bossName.y}px`;
+    if (!drawnIn) {
+      drawnIn = true;
+      // The path taken, in order, then the way on; the rest of the map fades in; then the current node is marked.
+      walked.sort((x, y) => Number(x.next) - Number(y.next) || x.row - y.row);
+      motion.mapDraw(
+        walked.map((w) => w.line),
+        [groups.ahead, groups.closed, rowLabels, bossName, hereLabel],
+        current ? buttons.get(current) ?? null : null,
+      );
+    }
   };
 
   renderStrip();
