@@ -135,5 +135,6 @@ describe('neither side has priority at one millisecond (2.5)', () => {
       }
     }
     expect(pairs).toBe((360 * 359) / 2);
-  });
+    // About 129,000 short fights: several seconds on a slow machine.
+  }, 60_000);
 });

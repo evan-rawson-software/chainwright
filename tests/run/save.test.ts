@@ -142,7 +142,8 @@ describe('serializeRun / deserializeRun', () => {
       }
       expect(s.phase).toBe('over');
     }
-  });
+    // Twelve whole runs, saved and reloaded at every step: several seconds on a slow machine.
+  }, 60_000);
 
   it('a save made after reordering during the draft loads and play continues (finding 3)', () => {
     let s = createRun(21, 'nettle');
