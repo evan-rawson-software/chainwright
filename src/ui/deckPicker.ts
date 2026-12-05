@@ -8,6 +8,7 @@ import type { ConfirmOptions } from './confirm';
 import { cardLabel, cardMarks, costBadge, fullCard } from './cards';
 import type { CardView } from './cardView';
 import { h } from './dom';
+import { motion } from './motion';
 import { formatSeconds, typeLabel } from './format';
 import type { PickGuard } from './pickGuard';
 import type { PickRow } from './pickerView';
@@ -104,13 +105,14 @@ export function deckPicker(opts: DeckPickerOptions): HTMLElement {
       attrs: { type: 'button' },
       on: { click: () => void go(row) },
     });
-    const cards = row.after
+    const after = row.after ? fullCard(row.after, { size: 'small', headingLevel: 'h4' }) : null;
+    const cards = after
       ? h(
           'div',
           { class: 'beforeafter' },
           h('div', { class: 'beforeafter__col' }, h('p', { class: 'eyebrow', text: 'Now' }), fullCard(row.card, { size: 'small', headingLevel: 'h4' })),
           h('div', { class: 'beforeafter__arrow', attrs: { 'aria-hidden': 'true' } }, '→'),
-          h('div', { class: 'beforeafter__col' }, h('p', { class: 'eyebrow', text: 'After' }), fullCard(row.after, { size: 'small', headingLevel: 'h4' })),
+          h('div', { class: 'beforeafter__col' }, h('p', { class: 'eyebrow', text: 'After' }), after),
         )
       : h('div', { class: 'beforeafter beforeafter--one' }, fullCard(row.card, { size: 'small', headingLevel: 'h4' }));
     preview.replaceChildren(
@@ -118,6 +120,8 @@ export function deckPicker(opts: DeckPickerOptions): HTMLElement {
       cards,
       action,
     );
+    // The card turns from how it is now to how it will be.
+    if (after) motion.turn(after);
   };
 
   const choose = (slot: number): void => {

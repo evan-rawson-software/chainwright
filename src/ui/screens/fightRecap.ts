@@ -10,7 +10,9 @@ import { battleOf, fightOpponent, type FightRecord, type RivalView } from '../..
 import type { TipId } from '../../tutorial';
 import { cardView, nameWithMarks } from '../cardView';
 import type { App } from '../app';
+import { opponentArt, rivalArt } from '../art';
 import { h } from '../dom';
+import { motion } from '../motion';
 import { rivalFightView } from '../rivalView';
 import { bonusWords, eliteStoodInForRival, fightOutcome, healthLine, recapFight } from '../runView';
 import { deckSoFar } from './draft';
@@ -27,9 +29,11 @@ export function fightRecap(app: App): HTMLElement | null {
   if (!record) return null;
   const content = app.content;
   const o = fightOutcome(record, run.map.rows, content);
-  const figure = (k: string, v: string): HTMLElement => h('div', { class: 'recap__fig' }, h('dt', { text: k }), h('dd', { text: v }));
+  // Each figure counts: a tally from zero, health from what it was before the fight (motion.ts).
+  const figure = (k: string, v: string, count = ''): HTMLElement =>
+    h('div', { class: 'recap__fig' }, h('dt', { text: k }), h('dd', { text: v, attrs: count ? { 'data-count': count } : {} }));
   const focus = app.arrivedFromFight;
-  return h(
+  const el = h(
     'section',
     { class: `panel recap recap--${o.won ? 'win' : 'loss'}`, attrs: { 'aria-label': 'The fight' } },
     h(
@@ -49,9 +53,9 @@ export function fightRecap(app: App): HTMLElement | null {
         'dl',
         { class: 'recap__figs' },
         figure('Length', o.length),
-        figure('Health lost', String(o.lost)),
-        figure('Health now', healthLine(o.healthAfter, o.maxHealth)),
-        o.won ? figure('Gold earned', o.gold > 0 ? `${o.gold} (you have ${run.gold})` : 'None from this fight') : null,
+        figure('Health lost', String(o.lost), '0'),
+        figure('Health now', healthLine(o.healthAfter, o.maxHealth), 'health,'),
+        o.won ? figure('Gold earned', o.gold > 0 ? `${o.gold} (you have ${run.gold})` : 'None from this fight', o.gold > 0 ? '0,gold' : '') : null,
       ),
       h('button', { class: 'btn btn--small recap__watch', text: 'Watch the fight again', attrs: { type: 'button' }, on: { click: () => app.watchAgain() } }),
     ),
@@ -64,6 +68,10 @@ export function fightRecap(app: App): HTMLElement | null {
         : '',
     ),
   );
+  // The lines arrive in order: the outcome, each figure, the replay button, the opponent.
+  const head = el.querySelector('.recap__head')!;
+  motion.lines([head.querySelector('.recap__line')!, ...head.querySelectorAll('.recap__fig'), ...head.querySelectorAll('.recap__watch'), ...el.querySelectorAll(':scope > details')]);
+  return el;
 }
 
 /**
@@ -99,8 +107,7 @@ function opponentDetails(app: App, record: FightRecord, where: string, eventNote
     h(
       'div',
       { class: 'recap__body' },
-      whereLine,
-      h('p', { text: enemy.plan }),
+      h('div', { class: 'recap__who' }, opponentArt(enemy, 'recap__portrait'), h('div', null, whereLine, h('p', { text: enemy.plan }))),
       eliteStoodInForRival(run, record)
         ? h('p', { class: 'muted', text: "This was a Rival node, but no other player's deck was available for it, so an elite stood in." })
         : null,
@@ -116,9 +123,12 @@ function rivalBody(app: App, rival: RivalView, whereLine: HTMLElement): HTMLElem
   return h(
     'div',
     { class: 'recap__body' },
-    whereLine,
-    h('p', { class: 'result__enemyname' }, h('bdi', { text: v.name })),
-    h('p', { class: 'result__rivalchar', text: `Playing ${v.character}` }),
+    h(
+      'div',
+      { class: 'recap__who' },
+      rivalArt(rival.characterId, 'recap__portrait'),
+      h('div', null, whereLine, h('p', { class: 'result__enemyname' }, h('bdi', { text: v.name })), h('p', { class: 'result__rivalchar', text: `Playing ${v.character}` })),
+    ),
     h('p', { text: `${v.recorded} ${v.source}` }),
     v.extras ? h('p', { class: 'muted small', text: `${v.extras}.` }) : null,
     h('h3', { class: 'eyebrow', text: `Their deck, in play order · ${v.deckLine}` }),

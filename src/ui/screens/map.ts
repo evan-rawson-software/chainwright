@@ -3,7 +3,9 @@
 
 import { bossOf, floorCount, getNode, rivalNodeCounts, selectableNodes } from '../../run';
 import type { App } from '../app';
+import { floorArt, nodeIcon } from '../art';
 import { h } from '../dom';
+import { motion } from '../motion';
 import {
   layoutMap,
   mapOrientation,
@@ -28,6 +30,8 @@ export function renderMap(root: HTMLElement, app: App): () => void {
   const view = mapView(run.map, run.path, selectable);
   let selected: string | null = null;
   let geometry: MapGeometry | null = null;
+  /** The map has been drawn in (motion.mapDraw runs once, not on every resize). */
+  let drawnIn = false;
 
   // ----- map ---------------------------------------------------------------------------------
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -55,7 +59,6 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     const status = view.status[node.id]!;
     const b = h('button', {
       class: `mapnode mapnode--${node.type} is-${status}`,
-      text: nodeTypeWord(node.type),
       attrs: {
         type: 'button',
         'data-node': node.id,
@@ -64,7 +67,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
         disabled: status !== 'reachable',
       },
       on: { click: () => select(node.id) },
-    });
+    }, nodeIcon(node.type, 'mapnode__icon'), h('span', { class: 'mapnode__word', text: nodeTypeWord(node.type) }));
     buttons.set(node.id, b);
   }
 
@@ -80,7 +83,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     hereLabel,
     bossName,
   );
-  const mapWrap = h('section', { class: 'panel mapwrap' }, mapEl);
+  const mapWrap = h('section', { class: 'panel mapwrap' }, floorArt(run.floor, 'mapwrap__backdrop'), mapEl);
 
   // ----- strip -------------------------------------------------------------------------------
   const infoTitle = h('h2', { class: 'strip__title' });
@@ -94,7 +97,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     'ul',
     { class: 'legend', attrs: { 'aria-label': 'Node types' } },
     ...(['combat', 'elite', 'rival', 'rest', 'event', 'shop', 'boss'] as const).map((t) =>
-      h('li', { class: 'legend__item' }, h('span', { class: `legend__dot mapnode--${t}`, attrs: { 'aria-hidden': 'true' } }), t === 'rest' ? 'Rest site' : nodeTypeWord(t)),
+      h('li', { class: 'legend__item' }, nodeIcon(t, `legend__icon legend__icon--${t}`), t === 'rest' ? 'Rest site' : nodeTypeWord(t)),
     ),
   );
   // How many Rival nodes this floor has (never which rival any of them holds).
@@ -106,7 +109,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
       'div',
       { class: 'strip__key' },
       legend,
-      rivalsNote ? h('p', { class: 'strip__rivals' }, h('span', { class: 'legend__dot mapnode--rival', attrs: { 'aria-hidden': 'true' } }), rivalsNote) : null,
+      rivalsNote ? h('p', { class: 'strip__rivals' }, nodeIcon('rival', 'legend__icon legend__icon--rival'), rivalsNote) : null,
     ),
     h('div', { class: 'strip__info', attrs: { 'aria-live': 'polite' } }, infoTitle, infoText),
     goBtn,
@@ -158,6 +161,9 @@ export function renderMap(root: HTMLElement, app: App): () => void {
       b.setAttribute('aria-label', nodeLabel(getNode(run, nid), status, on, boss.name));
     }
     renderStrip();
+    // The step from where the player is to the node just chosen.
+    const g = geometry;
+    if (g) motion.mapStep(mapEl, current ? g.centres[current]! : null, g.centres[id]!);
   };
 
   const go = (): void => {
@@ -178,6 +184,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     svg.setAttribute('height', String(g.height));
     svg.setAttribute('viewBox', `0 0 ${g.width} ${g.height}`);
     for (const s of EDGE_ORDER) groups[s].replaceChildren();
+    const walked: { line: SVGLineElement; row: number; next: boolean }[] = [];
     for (const e of view.edges) {
       const a = g.centres[e.from]!;
       const b = g.centres[e.to]!;
@@ -187,6 +194,11 @@ export function renderMap(root: HTMLElement, app: App): () => void {
       line.setAttribute('x2', String(b.x));
       line.setAttribute('y2', String(b.y));
       groups[e.status].append(line);
+      if (e.status === 'taken' || e.status === 'next') {
+        // Drawn from its start (motion.mapDraw grows it from here).
+        line.style.transformOrigin = `${a.x}px ${a.y}px`;
+        walked.push({ line, row: getNode(run, e.from).row, next: e.status === 'next' });
+      }
     }
     rowLabels.replaceChildren(
       ...g.rowLabels.map((l) => {
@@ -212,6 +224,16 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     }
     bossName.style.left = `${g.bossName.x}px`;
     bossName.style.top = `${g.bossName.y}px`;
+    if (!drawnIn) {
+      drawnIn = true;
+      // The path taken, in order, then the way on; the rest of the map fades in; then the current node is marked.
+      walked.sort((x, y) => Number(x.next) - Number(y.next) || x.row - y.row);
+      motion.mapDraw(
+        walked.map((w) => w.line),
+        [groups.ahead, groups.closed, rowLabels, bossName, hereLabel],
+        current ? buttons.get(current) ?? null : null,
+      );
+    }
   };
 
   renderStrip();

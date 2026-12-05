@@ -17,6 +17,7 @@ import {
 } from '../../sim';
 import type { ResolvedTarget } from '../../tutorial';
 import type { App } from '../app';
+import { characterArt, opponentArt, resourceIcon, statusIcon } from '../art';
 import { cardDetail, reloadSegment, tile, type Tile } from '../cards';
 import { cardView, type CardView } from '../cardView';
 import { opponentRole } from '../rivalView';
@@ -26,6 +27,7 @@ import { advanceClock, planEffects, type FxMode } from '../combatFx';
 import { createFxStage, type ChipKind, type FxLaneAnchor, type FxSideAnchor, type FxStage } from '../combatFxStage';
 import { h, PARK_EVENT, prefersReducedMotion, setText, UNPARK_EVENT } from '../dom';
 import { FX_MODES, loadFxMode, saveFxMode } from '../fxSetting';
+import { motion } from '../motion';
 import { createResultMover, letGo, noPoint, pointAt, type Pick, type PointHow } from '../resultMove';
 import { conditionName, formatClock, formatEnergy, formatSeconds, typeLabel } from '../format';
 import { clampLabelX, followScroll, layoutRow, playsByPass, pxPerMsWithMinimum } from '../layout';
@@ -245,7 +247,7 @@ interface StatusBar {
 
 const CHIP_KINDS: readonly ChipKind[] = ['might', 'thorns', 'poison', 'primed', 'chain'];
 
-function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, start: string | null, role = 'Enemy'): StatusBar {
+function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, start: string | null, role = 'Enemy', portrait: HTMLElement | null = null): StatusBar {
   const subEl = h('div', { class: 'status__sub' });
   const fill = h('div', { class: 'hbar__fill' });
   // Behind the fill: the trailing "lost" segment; over it: the glow of a heal (combatFxStage.ts).
@@ -256,7 +258,7 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
   const block = h('span', { class: 'status__num status__num--block' });
   const energy = h('span', { class: 'status__num status__num--energy' });
   // One chip per status, kept in place (shown or hidden) so effects can find them.
-  const chipEls = Object.fromEntries(CHIP_KINDS.map((k) => [k, h('span', { class: `chip chip--${k}` })])) as Record<ChipKind, HTMLElement>;
+  const chipEls = Object.fromEntries(CHIP_KINDS.map((k) => [k, h('span', { class: `chip chip--${k}` }, statusIcon(k, 'chip__icon'), h('span', { class: 'chip__text' }))])) as Record<ChipKind, HTMLElement>;
   const none = h('span', { class: 'muted small', text: 'None' });
   const chips = h('div', { class: 'chips' }, ...CHIP_KINDS.map((k) => chipEls[k]), none);
   let chipKey: string | null = null;
@@ -265,7 +267,8 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
     { class: `status status--${side}`, attrs: { 'aria-label': side === 'a' ? 'You' : `${role}: ${name}` } },
     h(
       'div',
-      { class: 'status__who' },
+      { class: `status__who${portrait ? ' has-portrait' : ''}` },
+      portrait,
       h('h2', { class: 'status__name', text: name, attrs: { dir: 'auto' } }),
       subEl,
       start ? h('div', { class: 'status__start', text: start }) : null,
@@ -273,17 +276,17 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
     h(
       'div',
       { class: 'status__health' },
-      h('span', { class: 'status__k', text: 'Health' }),
+      h('span', { class: 'status__k' }, resourceIcon('health', 'status__icon'), 'Health'),
       hbar,
       hnum,
     ),
-    h('div', { class: 'status__kv' }, h('span', { class: 'status__k', text: 'Block' }), block),
-    h('div', { class: 'status__kv' }, h('span', { class: 'status__k', text: 'Energy' }), energy),
+    h('div', { class: 'status__kv' }, h('span', { class: 'status__k' }, statusIcon('block', 'status__icon'), 'Block'), block),
+    h('div', { class: 'status__kv' }, h('span', { class: 'status__k' }, resourceIcon('energy', 'status__icon'), 'Energy'), energy),
     h('div', { class: 'status__kv status__kv--chips' }, h('span', { class: 'status__k', text: 'Statuses' }), chips),
   );
   return {
     root,
-    anchor: { panel: root, hbar, lost, healEl, block, energy, chips: chipEls },
+    anchor: { panel: root, hbar, lost, healEl, block, energy, chips: chipEls, portrait },
     update(v) {
       setText(subEl, sub(v));
       const hp = Math.max(0, v.health);
@@ -303,7 +306,7 @@ function makeStatus(side: SideId, name: string, sub: (v: SideView) => string, st
         chipKey = key;
         for (const k of CHIP_KINDS) {
           chipEls[k].hidden = !text[k];
-          setText(chipEls[k], text[k]);
+          setText(chipEls[k].lastElementChild!, text[k]);
         }
         none.hidden = CHIP_KINDS.some((k) => text[k]);
       }
@@ -335,6 +338,7 @@ export function renderCombat(root: HTMLElement, app: App, opts: { review: boolea
     result: battleOf(record, content),
     title: `${opts.review ? 'Replay · ' : ''}${character.name} vs ${enemy.name}${enemy.rival ? ' (rival)' : ''}`,
     opponent: { name: enemy.name, role: opponentRole(enemy), kind: enemy.rival ? 'Rival' : 'Enemy' },
+    portraits: { a: () => characterArt(run.characterId, 'status__portrait'), b: () => opponentArt(enemy, 'status__portrait') },
     finishLabel: opts.review ? 'Back' : afterFightLabel(record),
     finishShown: opts.review,
     autoFinish: !opts.review,
@@ -376,6 +380,8 @@ export interface FightSource {
   coach?: FightCoach;
   /** Start playback here instead of at 0 (holds before it are dropped). Used to open a lesson at a step. */
   startMs?: number;
+  /** Each side's portrait (decoration, DESIGN.md 10.1); absent: none. */
+  portraits?: { a?: () => HTMLElement | null; b?: () => HTMLElement | null };
 }
 
 /**
@@ -504,12 +510,14 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
     if (reload !== content.rules.reloadMs) parts.push(`reload ${formatSeconds(reload)}`);
     return parts.length ? parts.join(' · ') : null;
   };
-  const statusB = makeStatus('b', opp.name, (v) => `${opp.role} · pass ${v.position.pass}`, startLine('b'), opp.kind);
+  const statusB = makeStatus('b', opp.name, (v) => `${opp.role} · pass ${v.position.pass}`, startLine('b'), opp.kind, src.portraits?.b?.() ?? null);
   const statusA = makeStatus(
     'a',
     'You',
     (v) => `${result.input.a.deck.length} cards · ${formatSeconds(passMs('a'))} per pass · pass ${v.position.pass}`,
     startLine('a'),
+    'Enemy',
+    src.portraits?.a?.() ?? null,
   );
 
   const logList = h('ol', { class: 'log', attrs: { 'aria-label': 'What just happened, newest first' } });
@@ -578,9 +586,9 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
         a.lane.root.classList.remove('is-defeated');
         for (const tl of a.lane.tiles) tl.classList.remove('fx-charged');
         a.lane.linkLayer.replaceChildren();
-        a.panel.classList.remove('is-low', 'has-block', 'is-winner');
+        a.panel.classList.remove('is-low', 'has-block', 'is-winner', 'is-defeated');
         a.chips.chain.dataset.level = '0';
-        for (const el of [a.lane.root, a.panel, a.hbar, a.block, a.energy, ...a.lane.tiles, ...Object.values(a.chips)]) {
+        for (const el of [a.lane.root, a.panel, a.hbar, a.block, a.energy, ...a.lane.tiles, ...Object.values(a.chips), ...(a.portrait ? [a.portrait] : [])]) {
           for (const an of el.getAnimations?.() ?? []) if (fxAnimation(an)) an.cancel();
         }
       }
@@ -616,6 +624,8 @@ export function renderFight(root: HTMLElement, app: { content: Content; header: 
   const setFx = (mode: FxMode): void => {
     if (!stage) return;
     saveFxMode(mode);
+    // Every screen's motion follows the same setting (motion.ts).
+    motion.setLevel(mode);
     fx((s) => s.setMode(mode, planEffects(fxResult, { content, mode })));
     // After the fight, a new setting shows the final state rather than replaying the finale.
     if (ended) ft = stopAt();

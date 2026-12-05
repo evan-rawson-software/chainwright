@@ -4,6 +4,7 @@
 import { NODE_TYPE_INFO, bossOf, currentNode, deckFizzles, floorCount } from '../../run';
 import { cardView, nameWithMarks } from '../cardView';
 import type { App } from '../app';
+import { nodeIcon } from '../art';
 import { h } from '../dom';
 import { nodeTypeName } from '../mapLayout';
 import { runBar } from '../runBar';
@@ -45,7 +46,7 @@ export function renderEncounter(root: HTMLElement, app: App): void {
       'section',
       { class: 'panel encounter' },
       node.type === 'rival' ? h('p', { class: 'rivaltag', text: 'Rival node' }) : null,
-      h('h2', { class: 'section-title', text: heading, attrs: { 'data-autofocus': '', tabindex: '-1' } }),
+      h('div', { class: 'encounter__head' }, nodeIcon(node.type, 'encounter__icon'), h('h2', { class: 'section-title', text: heading, attrs: { 'data-autofocus': '', tabindex: '-1' } })),
       h('p', { class: 'encounter__lead', text: lead }),
       h(
         'p',

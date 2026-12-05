@@ -4,6 +4,7 @@
 import { deckFizzles, playerExtras, REORDER_PHASES, rivalNodeCounts } from '../run';
 import { getCharacter } from '../sim';
 import type { App } from './app';
+import { characterArt, resourceIcon } from './art';
 import { h } from './dom';
 import { deckLine, extrasSummary, fizzleFlag, healthLine, healthPercent, placeBar } from './runView';
 
@@ -23,25 +24,26 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
     h(
       'div',
       { class: 'runbar__who' },
+      characterArt(character.id, 'runbar__portrait'),
       h('span', { class: 'runbar__name', text: character.name }),
       h('span', { class: 'runbar__title', text: character.title }),
     ),
     h(
       'div',
       { class: 'runbar__health' },
-      h('span', { class: 'runbar__k', text: 'Health' }),
+      h('span', { class: 'runbar__k' }, resourceIcon('health', 'runbar__icon'), 'Health'),
       h(
         'div',
         { class: 'hbar runbar__bar', attrs: { 'aria-hidden': 'true' } },
-        h('div', { class: 'hbar__fill', style: { width: `${healthPercent(health, run.maxHealth)}%` } }),
+        h('div', { class: 'hbar__fill', style: { width: `${healthPercent(health, run.maxHealth)}%` }, attrs: { 'data-count-bar': 'health' } }),
       ),
-      h('span', { class: 'runbar__num', text: healthLine(health, run.maxHealth) }),
+      h('span', { class: 'runbar__num', text: healthLine(health, run.maxHealth), attrs: { 'data-count': 'health,' } }),
     ),
     h(
       'div',
       { class: 'runbar__row' },
-      h('span', { class: 'runbar__k', text: 'Gold' }),
-      h('span', { class: 'runbar__num', text: String(run.gold) }),
+      h('span', { class: 'runbar__k' }, resourceIcon('gold', 'runbar__icon'), 'Gold'),
+      h('span', { class: 'runbar__num', text: String(run.gold), attrs: { 'data-count': 'gold' } }),
     ),
     h(
       'div',
@@ -72,7 +74,7 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
       'div',
       { class: 'runbar__deck' },
       fizzles ? h('span', { class: 'flag flag--bad', text: fizzles }) : null,
-      h('span', { class: 'runbar__decktext', text: deckLine(run.deck, app.content, playerExtras(run, app.content)) }),
+      h('span', { class: 'runbar__decktext', text: deckLine(run.deck, app.content, playerExtras(run, app.content)), attrs: { 'data-travel-target': '1' } }),
       canOpen
         ? h('button', {
             class: 'btn btn--outline',

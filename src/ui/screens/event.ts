@@ -12,6 +12,7 @@ import { fullCard } from '../cards';
 import { deckPicker } from '../deckPicker';
 import { h } from '../dom';
 import { eventScreen, type EventScreen, type EventStage } from '../eventView';
+import { motion } from '../motion';
 import { createPickGuard, type PickGuard } from '../pickGuard';
 import { runBar } from '../runBar';
 import { fizzleFlag } from '../runView';
@@ -37,6 +38,7 @@ export function renderEvent(root: HTMLElement, app: App): void {
       return;
     }
     render(true);
+    motion.settle(root, app.motionKey());
     if (said) live.textContent = said;
   };
 
@@ -84,6 +86,12 @@ export function renderEvent(root: HTMLElement, app: App): void {
           )
         : null,
     );
+
+  /** Offered cards, dealt in as they appear. */
+  const dealt = (els: HTMLElement[]): HTMLElement[] => {
+    motion.deal(els);
+    return els;
+  };
 
   const stagePanel = (stage: EventStage, g: PickGuard): HTMLElement => {
     const run = app.run!;
@@ -161,8 +169,19 @@ export function renderEvent(root: HTMLElement, app: App): void {
           h(
             'div',
             { class: 'offers', attrs: { role: 'group', 'aria-label': 'Offered cards' } },
-            ...stage.offer.map((card, index) =>
-              fullCard(card, { action: { label: `Take ${card.name}`, onClick: () => act({ type: 'takeEventCard', index }, `Took ${card.name}.`) } }),
+            ...dealt(
+              stage.offer.map((card, index) => {
+                const el: HTMLElement = fullCard(card, {
+                  action: {
+                    label: `Take ${card.name}`,
+                    onClick: () => {
+                      if (guard.ready()) motion.travel(el);
+                      act({ type: 'takeEventCard', index }, `Took ${card.name}.`);
+                    },
+                  },
+                });
+                return el;
+              }),
             ),
           ),
         );

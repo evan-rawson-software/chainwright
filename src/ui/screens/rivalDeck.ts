@@ -4,6 +4,7 @@
 
 import type { App } from '../app';
 import { cardView, nameWithMarks } from '../cardView';
+import { rivalArt } from '../art';
 import { h } from '../dom';
 import type { CollectedEntry } from '../rivalView';
 import { deckSoFar } from './draft';
@@ -34,12 +35,14 @@ export function rivalItem(app: App, e: CollectedEntry, id: string, opts: { showN
       },
     },
   });
+  const character = app.content.characters.find((c) => e.character.startsWith(`${c.name},`));
   return h(
     'li',
     { class: 'rival' },
     h(
       'div',
       { class: 'rival__head' },
+      character ? rivalArt(character.id, 'rival__portrait') : null,
       h('span', { class: 'rival__tag', text: 'Rival', attrs: { 'aria-hidden': 'true' } }),
       showName ? h('bdi', { class: 'rival__name', text: e.name }) : h('span', { class: 'rival__name', text: e.where }),
       h('span', { class: 'rival__char', text: e.character }),

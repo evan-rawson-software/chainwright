@@ -6,6 +6,7 @@ import type { App } from '../app';
 import { fullCard } from '../cards';
 import { cardView } from '../cardView';
 import { h } from '../dom';
+import { motion } from '../motion';
 import { createPickGuard } from '../pickGuard';
 import { runBar } from '../runBar';
 import { deckSoFar } from './draft';
@@ -29,6 +30,7 @@ export function renderReward(root: HTMLElement, app: App): void {
   };
   const take = (index: number): void => {
     if (!guard.ready()) return;
+    motion.travel(offers[index] ?? null);
     done(app.act({ type: 'takeReward', index }));
   };
   const skip = (): void => {
@@ -36,6 +38,10 @@ export function renderReward(root: HTMLElement, app: App): void {
     done(app.act({ type: 'skipReward' }));
   };
 
+  const offers = reward.offer.map((id, index) => {
+    const card = cardView(id, content);
+    return fullCard(card, { action: { label: `Take ${card.name}`, onClick: () => take(index) } });
+  });
   const recap = fightRecap(app);
   const kind = atBoss ? 'The boss drops three rare cards.' : node.type === 'elite' ? 'Elites offer rarer cards.' : node.type === 'rival' ? "A Rival node gives an elite's reward, with rarer cards." : '';
   root.append(
@@ -51,10 +57,7 @@ export function renderReward(root: HTMLElement, app: App): void {
     h(
       'div',
       { class: 'offers', attrs: { role: 'group', 'aria-label': 'Offered cards' } },
-      ...reward.offer.map((id, index) => {
-        const card = cardView(id, content);
-        return fullCard(card, { action: { label: `Take ${card.name}`, onClick: () => take(index) } });
-      }),
+      ...offers,
     ),
     h(
       'div',
@@ -74,5 +77,6 @@ export function renderReward(root: HTMLElement, app: App): void {
       deckSoFar(run.deck, app, ['New card'], 'Your deck'),
     ),
   );
+  motion.deal(offers);
   guard.arm();
 }

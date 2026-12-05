@@ -1,6 +1,7 @@
 // Title: continue the saved run, or start a new one (asking first when that would replace it).
 
 import type { App } from '../app';
+import { characterArt, titleArt } from '../art';
 import { h } from '../dom';
 import { runBrief } from '../runView';
 import { rivalsPanel } from './rivalsPanel';
@@ -28,13 +29,12 @@ export function renderTitle(root: HTMLElement, app: App): void {
     h(
       'section',
       { class: 'title' },
-      h('h1', { class: 'title__brand', text: 'CHAINWRIGHT' }),
-      h('p', { class: 'title__tag', text: 'Draft a deck, set its order, and watch it fight.' }),
+      h('div', { class: 'title__hero' }, titleArt('title__backdrop'), h('h1', { class: 'title__brand', text: 'CHAINWRIGHT' }), h('p', { class: 'title__tag', text: 'Draft a deck, set its order, and watch it fight.' })),
       h(
         'div',
         { class: 'panel title__save' },
         h('h2', { class: 'eyebrow', text: brief.over ? 'Your last run' : 'Saved run' }),
-        h('p', { class: 'title__who', text: brief.character }),
+        h('div', { class: 'title__whorow' }, characterArt(run.characterId, 'title__portrait'), h('p', { class: 'title__who', text: brief.character })),
         h(
           'dl',
           { class: 'summary title__facts' },

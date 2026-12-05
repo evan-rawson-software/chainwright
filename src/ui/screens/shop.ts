@@ -8,7 +8,9 @@ import type { App } from '../app';
 import { cardView } from '../cardView';
 import { fullCard } from '../cards';
 import { deckPicker } from '../deckPicker';
+import { resourceIcon } from '../art';
 import { h } from '../dom';
+import { motion } from '../motion';
 import { createPickGuard } from '../pickGuard';
 import { removalRows, upgradeRows } from '../pickerView';
 import { runBar } from '../runBar';
@@ -35,6 +37,7 @@ export function renderShop(root: HTMLElement, app: App): void {
       return;
     }
     render();
+    motion.settle(root, app.motionKey());
     live.textContent = said;
     const el = body.querySelector<HTMLElement>(focus);
     if (el) {
@@ -47,11 +50,12 @@ export function renderShop(root: HTMLElement, app: App): void {
     if (!guard.ready()) return;
     const v = shopView(app.run!, content)!;
     const it = v.items[index]!;
+    motion.travel(body.querySelector<HTMLElement>(`[data-item="${index}"]`));
     const ok = app.act({ type: 'buyCard', index });
     after(ok, `[data-item="${index}"]`, `Bought ${it.card.name} for ${it.price} gold. It goes at the end of your deck. You have ${app.run?.gold ?? 0} gold.`);
   };
 
-  const render = (): void => {
+  const render = (): HTMLElement[] => {
     const run = app.run!;
     const v = shopView(run, content)!;
     barWrap.replaceChildren(runBar(app));
@@ -62,7 +66,7 @@ export function renderShop(root: HTMLElement, app: App): void {
         note: h(
           'div',
           { class: `price${it.canBuy ? '' : ' price--off'}` },
-          h('span', { class: 'price__amt' }, h('strong', { text: String(it.price) }), ' gold'),
+          h('span', { class: 'price__amt' }, resourceIcon('gold', 'price__icon'), h('strong', { text: String(it.price) }), ' gold'),
           s.tag ? h('span', { class: `tag tag--${s.tone}`, text: s.tag }) : null,
           s.reason ? h('span', { class: 'price__why', text: s.reason }) : null,
         ),
@@ -170,7 +174,7 @@ export function renderShop(root: HTMLElement, app: App): void {
             'div',
             { class: `price${view.canBuy ? '' : ' price--off'}` },
             // Once bought, the run's price may already be the next visit's: show only that it was bought.
-            view.bought ? null : h('span', { class: 'price__amt' }, h('strong', { text: String(view.price) }), ' gold'),
+            view.bought ? null : h('span', { class: 'price__amt' }, resourceIcon('gold', 'price__icon'), h('strong', { text: String(view.price) }), ' gold'),
             status.tag ? h('span', { class: `tag tag--${status.tone}`, text: status.tag }) : null,
           ),
         ),
@@ -187,8 +191,8 @@ export function renderShop(root: HTMLElement, app: App): void {
         h(
           'div',
           { class: 'goldbig' },
-          h('span', { class: 'goldbig__k', text: 'Your gold' }),
-          h('span', { class: 'goldbig__v', text: String(v.gold) }),
+          h('span', { class: 'goldbig__k' }, resourceIcon('gold', 'goldbig__icon'), 'Your gold'),
+          h('span', { class: 'goldbig__v', text: String(v.gold), attrs: { 'data-count': 'gold' } }),
         ),
         h(
           'p',
@@ -211,6 +215,7 @@ export function renderShop(root: HTMLElement, app: App): void {
       ),
     );
     guard.arm();
+    return items;
   };
 
   const run = app.run!;
@@ -227,5 +232,6 @@ export function renderShop(root: HTMLElement, app: App): void {
     body,
     live,
   );
-  render();
+  // The stock is dealt in once, when the shop opens (not again after each purchase).
+  motion.deal(render());
 }
