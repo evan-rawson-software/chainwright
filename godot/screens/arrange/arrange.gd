@@ -96,14 +96,48 @@ var _drag = null
 var last_forecast_us := 0
 
 
-func build() -> void:
+## The deck to arrange (the web's DeckSource), from the run unless set before build (Training's
+## task): {title, deck, extras, reloadMs, summaryExtras: {reload, bonus}, action: Button, lede,
+## save: Callable(deck) -> bool, on_change: Callable(forecast, deck) (optional), pre: [Control],
+## cancel: Callable -> bool (optional)}.
+var src: Dictionary = {}
+
+
+## The run's deck: every new order is saved with reorderDeck; Back returns to the phase's screen.
+func _run_source() -> Dictionary:
 	var run: Dictionary = app.run
 	var c: Dictionary = app.content
-	_extras = Fights.player_extras(run, c).duplicate()
-	_extras["health"] = maxi(1, run["health"])
-	_extras["maxHealth"] = run["maxHealth"]
-	_reload_ms = run["reloadMs"]
-	var deck: Array = run["deck"]
+	var extras := Fights.player_extras(run, c).duplicate()
+	extras["health"] = maxi(1, run["health"])
+	extras["maxHealth"] = run["maxHealth"]
+	var back := UI.button(TEXT["back"].get(run["phase"], TEXT["backDefault"]), func() -> void: app.go(), "PrimaryButton")
+	return {
+		"title": TEXT["title"],
+		"deck": run["deck"],
+		"extras": extras,
+		"reloadMs": run["reloadMs"],
+		"summaryExtras": RunView.extras_summary(run, c),
+		"action": back,
+		"lede": TEXT["lede"],
+		"save": func(deck: Array) -> bool:
+			if app.act({"type": "reorderDeck", "deck": deck}):
+				return true
+			app.show_deck()
+			return false,
+		"pre": [app.tip("arrange")],
+		"cancel": func() -> bool:
+			app.go()
+			return true,
+	}
+
+
+func build() -> void:
+	if src.is_empty():
+		src = _run_source()
+	var c: Dictionary = app.content
+	_extras = src["extras"]
+	_reload_ms = src["reloadMs"]
+	var deck: Array = src["deck"]
 	for key in deck.size():
 		var card := CardView.card_view(deck[key], c)
 		var t: Control = Tile.new()
@@ -111,10 +145,13 @@ func build() -> void:
 		t.picked.connect(_on_pick.bind(key))
 		t.gui_input.connect(_tile_input.bind(key))
 		_items.append({"key": key, "card": card, "tile": t})
-	_back = UI.button(TEXT["back"].get(run["phase"], TEXT["backDefault"]), func() -> void: app.go(), "PrimaryButton")
+	_back = src["action"]
 	_back.name = "Back"
-	var b := page(app.header(TEXT["title"], null, _back))
-	b.add_child(UI.label(TEXT["lede"], "Muted"))
+	var b := page(app.header(src["title"], null, _back))
+	for x in src.get("pre", []):
+		if x != null:
+			b.add_child(x)
+	b.add_child(UI.label(src["lede"], "Muted"))
 	_row_hint = UI.label("", "Small", false)
 	b.add_child(_row_hint)
 	_canvas = RowCanvas.new()
@@ -165,8 +202,9 @@ func cancel() -> bool:
 	if _held != null:
 		_put_back()
 		return true
-	app.go()
-	return true
+	if src.has("cancel"):
+		return src["cancel"].call()
+	return false
 
 
 # ----- forecast and layout --------------------------------------------------------------------
@@ -222,6 +260,8 @@ func _recompute() -> void:
 	_relayout()
 	_render_selected()
 	_render_summary()
+	if src.has("on_change"):
+		src["on_change"].call(_forecast, _deck())
 
 
 func _relayout() -> void:
@@ -317,7 +357,7 @@ func _render_summary() -> void:
 		x.queue_free()
 	var cards := _cards()
 	var s: Dictionary = ForecastView.forecast_summary(cards, _forecast)
-	var extras: Dictionary = RunView.extras_summary(app.run, app.content)
+	var extras: Dictionary = src["summaryExtras"]
 	var rows := [
 		[TEXT["passLength"], s["passLabel"]],
 		[TEXT["fizzle"], TEXT["ofN"] % [s["fizzles"], s["cards"]], s["fizzles"] > 0],
@@ -425,13 +465,9 @@ func _move_selected(where: String) -> void:
 	_move_to(_selected, to, false, true)
 
 
-## Save the order shown to the run. False (and the run's own order shown again) if it was refused.
+## Keep the order shown (the run saves it). False when the source refused it (it then shows what is true).
 func _commit() -> bool:
-	var deck := _deck()
-	if app.act({"type": "reorderDeck", "deck": deck}):
-		return true
-	app.show_deck()
-	return false
+	return src["save"].call(_deck())
 
 
 func _tile_input(e: InputEvent, key: int) -> void:

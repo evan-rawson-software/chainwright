@@ -15,6 +15,8 @@ var lanes: Dictionary  # side -> lane
 var statuses: Dictionary  # side -> status bar
 var banner := {}  # banner_text
 var event_count := 0
+## Holding (a coach step, or paused): the layer draws the instant it is at, which a held clock keeps.
+var paused := false
 
 const TONES := {
 	"attack": Color("#f2994a"), "guard": Color("#5b9bff"), "skill": Color("#6fdcc0"), "block": Color("#9cc0ff"),
@@ -134,10 +136,12 @@ func _cue(c: Dictionary, font: Font) -> void:
 				if c["amount"] != null and c["amount"] > 0:
 					_text(font, "−%d" % c["amount"], target + Vector2(30, -10 - 18 * after), P.BAD_TEXT, 1.0 - after, 18)
 		"shieldUp", "shieldBreak", "blockDecay":
-			var b := _box(st.block_box)
-			draw_arc(b.get_center(), 14 + 10 * p, 0, TAU, 24, Color(TONES["block"], fade), 2.5)
+			# The ring is around the Block number only, so it never crosses its "Block" label.
+			var b := _box(st.block)
+			var r := maxf(b.size.x, b.size.y) * 0.5 + 3.0 + 7.0 * p
+			draw_arc(b.get_center(), r, 0, TAU, 24, Color(TONES["block"], fade), 2.5)
 			if c["kind"] == "shieldUp" and c["amount"] != null:
-				_text(font, "+%d" % c["amount"], b.position + Vector2(b.size.x + 4, -4 - 12 * p), TONES["block"], fade)
+				_text(font, "+%d" % c["amount"], b.position + Vector2(b.size.x + 14, -4 - 12 * p), TONES["block"], fade)
 		"heal", "selfHarm", "poisonTick", "overtimeTick":
 			var h := _box(st.health_box)
 			var sign := "+" if c["kind"] == "heal" else "−"

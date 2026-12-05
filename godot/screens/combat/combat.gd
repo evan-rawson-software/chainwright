@@ -37,6 +37,9 @@ const TEXT := {
 	"fx": {"full": "Full", "reduced": "Reduced", "off": "Off"},
 	"overtime": "Overtime · %d damage a second",
 	"victory": "Victory",
+	"stopped": "Stopped",
+	"replay": "Replay · ",
+	"back": "Back",
 	"defeat": "Defeat",
 	"draw": "Draw",
 	"log": "What just happened",
@@ -110,19 +113,90 @@ var _log_box: VBoxContainer
 var _detail_body: VBoxContainer
 var _detail_status: Label
 var _overtime := []
+var _controls: HBoxContainer
+var _log_panel: PanelContainer
 var _ot_shown := -1
 var _shortest_ms := 1
 ## Microseconds of script time the last frame took (playback, state_at, rendering calls).
 var last_frame_us := 0
 
 
-func build() -> void:
+## The fight to show (the web's FightSource), from the run unless set before build (watching a fight
+## again: review_source(); a Training lesson): {result, title, opponent: {name, role, kind},
+## opponent_art: Callable -> Control, player_art: Callable -> Control, finishLabel, finishShown,
+## autoFinish, onFinish: Callable, pre: [Control], stopMs?, startMs?, coach?: {holds, on_hold:
+## Callable(index, screen), on_skip: Callable}}.
+var src: Dictionary = {}
+## Watching a fight again from its recap: Back returns to the run's screen, nothing moves on by itself.
+var review := false
+## Where the shown fight ends (its stop time, or the fight's end), and whether that is early.
+var _end_at := 0
+var _stops_early := false
+var _fx_result: Dictionary
+## Holding at a coach moment (Training); separate from the player's own pause.
+var held := false
+var _holds := []
+var _next_hold := 0
+var _auto := false
+## The time away while set aside (Settings, How to play) is not fight time.
+var _skip_delta := false
+
+
+## The run's fight (live, or watched again from its recap).
+func _run_source() -> Dictionary:
 	var run: Dictionary = app.run
 	var c: Dictionary = app.content
 	var character: Dictionary = c["character_by_id"][run["characterId"]]
 	record = RunView.shown_fight(run)
-	opp = Fights.fight_opponent(record, c)
-	result = Fights.battle_of(record, c)
+	var o: Dictionary = Fights.fight_opponent(record, c)
+	var rival: bool = o.get("rival") != null
+	var title: String = TEXT["title"] % [character["name"], o["name"], TEXT["rivalMark"] if rival else ""]
+	return {
+		"result": Fights.battle_of(record, c),
+		"title": (TEXT["replay"] + title) if review else title,
+		"opponent": {"name": o["name"], "role": RivalView.opponent_role(o), "kind": "Rival" if rival else "Enemy"},
+		"opponent_art": func() -> Control:
+			if rival:
+				return Art.make("character", o["rival"]["characterId"], Vector2(40, 40), "rival")
+			return Art.make("enemy", o["enemy"]["id"] if o.get("enemy") != null else o["name"], Vector2(40, 40), str(o.get("kind", ""))),
+		"player_art": func() -> Control: return Art.make("character", run["characterId"], Vector2(40, 40)),
+		"finishLabel": TEXT["back"] if review else RunView.after_fight_label(record),
+		"finishShown": review,
+		"autoFinish": not review,
+		"onFinish": (func() -> void: app.go()) if review else _finish_run,
+		# DESIGN.md 9.2: the fight's tip, or a Rival node's fight's; a replay has none.
+		"pre": [] if review else [app.tip("rivalFight" if rival else "fight")],
+	}
+
+
+func build() -> void:
+	if src.is_empty():
+		src = _run_source()
+	var c: Dictionary = app.content
+	result = src["result"]
+	opp = src["opponent"]
+	_auto = src.get("autoFinish", false)
+	_end_at = mini(result["endMs"], src.get("stopMs", result["endMs"]))
+	_stops_early = _end_at < result["endMs"]
+	if _stops_early:
+		var kept := []
+		for e: Dictionary in result["events"]:
+			if e["t"] <= _end_at:
+				kept.append(e)
+		_fx_result = result.duplicate()
+		_fx_result["endMs"] = _end_at
+		_fx_result["endReason"] = "safetyStop"
+		_fx_result["winner"] = "draw"
+		_fx_result["events"] = kept
+	else:
+		_fx_result = result
+	t = clampf(src.get("startMs", 0), 0, _end_at)
+	ft = t
+	if src.has("coach"):
+		_holds = src["coach"]["holds"]
+		_next_hold = 0
+		while _next_hold < _holds.size() and _holds[_next_hold] < t:
+			_next_hold += 1
 	var events: Array = result["events"]
 	log_entries = BattleLog.build_log(events, {
 		"names": {"a": TEXT["you"], "b": opp["name"]},
@@ -156,31 +230,35 @@ func build() -> void:
 	_speed1.button_pressed = true
 	_skip = UI.button(TEXT["skip"], _skip_now)
 	_skip.name = "Skip"
-	_result_btn = UI.button(RunView.after_fight_label(record), _move_on, "PrimaryButton")
+	_result_btn = UI.button(src["finishLabel"], _move_on, "PrimaryButton")
 	_result_btn.name = "Result"
-	_result_btn.set_meta("act", {"type": "finishFight"})
-	_result_btn.hide()
+	if _auto:
+		_result_btn.set_meta("act", {"type": "finishFight"})
+	_result_btn.visible = src.get("finishShown", false)
 	_fx_select = OptionButton.new()
 	for m in CombatFx.FX_MODES:
 		_fx_select.add_item(TEXT["fx"][m])
 	_fx_select.select(CombatFx.FX_MODES.find(mode))
 	_fx_select.item_selected.connect(func(i: int) -> void: _set_fx(CombatFx.FX_MODES[i]))
 	_fx_select.custom_minimum_size.y = 38
-	var controls := UI.hbox([_pause, _speed1, _speed2, _skip, _result_btn, UI.label(TEXT["effects"], "Small", false), _fx_select], T.S2)
-	var title: String = TEXT["title"] % [character["name"], opp["name"], TEXT["rivalMark"] if opp.get("rival") != null else ""]
-	var head: Control = app.header(title, UI.hbox([_clock, _ot, _pill], T.S3), controls)
+	_controls = UI.hbox([_pause, _speed1, _speed2, _skip, _result_btn, UI.label(TEXT["effects"], "Small", false), _fx_select], T.S2)
+	var controls := _controls
+	var head: Control = app.header(src["title"], UI.hbox([_clock, _ot, _pill], T.S3), controls)
 	var col := UI.vbox([head], T.S2)
 	add_child(col)
+	for x in src.get("pre", []):
+		if x != null:
+			col.add_child(x)
 	# Status bars and lanes.
 	var w: Dictionary = TEXT["lane"]
-	var role := RivalView.opponent_role(opp)
+	var role: String = opp["role"]
 	var sb: Control = StatusBar.new()
 	sb.setup("b", opp["name"], func(v: Dictionary) -> String: return TEXT["enemySub"] % [role, v["position"]["pass"]], _start_line("b"), w,
-		Art.make("character", opp["rival"]["characterId"], Vector2(40, 40), "rival") if opp.get("rival") != null else Art.make("enemy", opp["enemy"]["id"] if opp.get("enemy") != null else opp["name"], Vector2(40, 40), str(opp.get("kind", ""))))
+		src["opponent_art"].call() if src.has("opponent_art") else Art.make("enemy", opp["name"], Vector2(40, 40), ""))
 	var sa: Control = StatusBar.new()
 	var pass_a: int = result["schedule"]["a"]["passLengthMs"]
 	sa.setup("a", TEXT["you"], func(v: Dictionary) -> String: return TEXT["youSub"] % [result["input"]["a"]["deck"].size(), Format.format_seconds(pass_a), v["position"]["pass"]], _start_line("a"), w,
-		Art.make("character", run["characterId"], Vector2(40, 40)))
+		src["player_art"].call() if src.has("player_art") else Art.make("character", "you", Vector2(40, 40)))
 	statuses = {"a": sa, "b": sb}
 	var lb: Control = Lane.new()
 	lb.setup("b", result, c, w)
@@ -191,7 +269,8 @@ func build() -> void:
 		l.pointed.connect(_on_point)
 	# The middle: the log and the card detail.
 	_log_box = UI.vbox([], 2)
-	var log_panel := UI.panel(UI.vbox([UI.label(TEXT["log"].to_upper(), "Eyebrow", false), _log_box], T.S2))
+	_log_panel = UI.panel(UI.vbox([UI.label(TEXT["log"].to_upper(), "Eyebrow", false), _log_box], T.S2))
+	var log_panel := _log_panel
 	log_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	log_panel.size_flags_stretch_ratio = 1.4
 	log_panel.clip_contents = true
@@ -232,18 +311,21 @@ func _start_line(s: String):
 
 
 func _plan() -> void:
-	plan = CombatFx.plan_effects(result, app.content, mode) if mode != "off" else {}
+	plan = CombatFx.plan_effects(_fx_result, app.content, mode) if mode != "off" else {}
 	fx.plan = plan
 	fx.mode = mode
 	var downs := 0
 	for e: Dictionary in result["events"]:
 		if e["kind"] == "defeated":
 			downs += 1
-	fx.banner = CombatFx.banner_text(result["winner"], result["endReason"], downs > 1)
+	fx.banner = "" if _stops_early else CombatFx.banner_text(result["winner"], result["endReason"], downs > 1)
 	fx.visible = mode != "off"
 
 
+## Where the effects clock stops: the lesson's stop, else the end of the finale (or the fight's end).
 func _stop_at() -> float:
+	if _stops_early:
+		return float(_end_at)
 	return float(plan["finaleEnd"]) if mode != "off" and not plan.is_empty() else float(result["endMs"])
 
 
@@ -266,17 +348,32 @@ func first_focus() -> Control:
 func _process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	var dt := minf(delta * 1000.0, MAX_FRAME_MS)
-	if dt > 0 and not paused and ft < _stop_at():
+	if _skip_delta:
+		_skip_delta = false
+		dt = 0.0
+	if dt > 0 and not paused and not held and ft < _stop_at():
+		var before := ft
 		_advance(dt)
+		# A coach moment between this frame and the last: stop exactly on it, not on this frame.
+		var hold = _hold_reached(ft)
+		if hold != null:
+			ft = maxf(before, hold)
+			t = minf(ft, _end_at)
 		_render()
+		if hold != null:
+			_start_hold()
+	elif not held and _hold_reached(ft) != null:
+		# A moment at the current time (the start of the fight, or two moments at one millisecond).
+		_start_hold()
 	elif not _last_view.is_empty():
 		fx.render(ft, _last_view["eventCount"])
+		_settle()
 	var now := float(Time.get_ticks_msec())
 	for s in ["a", "b"]:
 		lanes[s].tick_floats(now)
-	if not moved_on:
-		var held := ResultMove.move_held({"paused": paused, "point": point, "parked": false, "hidden": _hidden()})
-		var r := ResultMove.tick_result_move(mover, _played_out(), held, dt)
+	if _auto and not moved_on:
+		var hold_move := ResultMove.move_held({"paused": paused, "point": point, "parked": false, "hidden": _hidden()})
+		var r := ResultMove.tick_result_move(mover, _played_out(), hold_move, dt)
 		mover = r["state"]
 		if r["open"]:
 			_finish()
@@ -291,12 +388,71 @@ func _hidden() -> bool:
 
 
 func _advance(dt: float) -> void:
-	var plain := minf(result["endMs"], ft + dt * speed)
+	var plain := minf(_end_at, ft + dt * speed)
 	if mode == "off" or plan.is_empty():
 		ft = plain
 	else:
-		ft = minf(_stop_at(), CombatFx.advance_clock(plan, result["endMs"], ft, dt, speed, mode))
-	t = minf(ft, result["endMs"])
+		ft = minf(_stop_at(), CombatFx.advance_clock(plan, _fx_result["endMs"], ft, dt, speed, mode))
+	t = minf(ft, _end_at)
+
+
+## The next hold reached when the clock is at `to`, or null.
+func _hold_reached(to: float) -> Variant:
+	return _holds[_next_hold] if _next_hold < _holds.size() and _holds[_next_hold] <= to else null
+
+
+## Stop at the next hold: the clock is already there and the screen shows that instant.
+func _start_hold() -> void:
+	held = true
+	fx.paused = true
+	src["coach"]["on_hold"].call(_next_hold, self)
+
+
+## Leave the hold and play on (unless the player has paused).
+func coach_resume() -> void:
+	if not held:
+		return
+	held = false
+	_next_hold += 1
+	fx.paused = paused
+
+
+## Skip to the end of the shown fight, dropping the remaining holds (the coach panel's own Skip).
+func coach_skip() -> void:
+	_skip_now()
+
+
+## Where a coach step points (a resolved target), as a rectangle on screen; empty when not shown.
+func coach_rect(tg: Dictionary) -> Rect2:
+	var ctl: Control = null
+	match tg["kind"]:
+		"card":
+			var lane: Node = lanes[tg["side"]]
+			var slot: int = tg["slot"]
+			if slot < lane.tiles.size():
+				lane.scroll_to_slot(slot)
+				return lane.tile_rect(slot)
+		"energy":
+			ctl = statuses[tg["side"]].energy_box
+		"block":
+			ctl = statuses[tg["side"]].block_box
+		"health":
+			ctl = statuses[tg["side"]].health_box
+		"reload":
+			return lanes[tg["side"]].reload_rect()
+		"controls":
+			ctl = _controls
+		"log":
+			ctl = _log_panel
+	return Rect2(ctl.global_position, ctl.size) if ctl != null else Rect2()
+
+
+## Once the clock has stopped after the end, there is nothing left to pause, except in a fight that
+## moves on by itself: there Pause holds that move.
+func _settle() -> void:
+	if not _auto and _played_out() and not _pause.disabled:
+		_set_paused(false)
+		_pause.disabled = true
 
 
 func _played_out() -> bool:
@@ -332,6 +488,8 @@ func _render(force: bool = false) -> void:
 	_render_overtime(count)
 	if v["winner"] != null and not ended:
 		_end(v["winner"])
+	elif _stops_early and not ended and t >= _end_at:
+		_end_stopped()
 	_last_view = v
 	fx.render(ft, count)
 
@@ -380,8 +538,28 @@ func _end(winner: String) -> void:
 	_pill.text = TEXT["victory"] if winner == "a" else (TEXT["defeat"] if winner == "b" else TEXT["draw"])
 	_pill.add_theme_color_override("font_color", P.GOOD if winner == "a" else (P.BAD_TEXT if winner == "b" else P.SOFT))
 	_pill.show()
-	var f := get_viewport().gui_get_focus_owner()
-	if f == null or f == _skip:
+	# A fight that moves on by itself leaves focus be (the next screen takes it anyway).
+	if not _auto:
+		_focus_result()
+
+
+## A lesson's fight reaching its stop time before anyone is down.
+func _end_stopped() -> void:
+	ended = true
+	_skip.hide()
+	_result_btn.show()
+	_pill.text = TEXT["stopped"]
+	_pill.add_theme_color_override("font_color", P.SOFT)
+	_pill.show()
+	_focus_result()
+
+
+func _focus_result() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var f := vp.gui_get_focus_owner()
+	if f == null or f == _skip or f == _pause:
 		_result_btn.grab_focus()
 
 
@@ -472,10 +650,20 @@ func _set_fx(m: String) -> void:
 
 
 func _skip_now() -> void:
+	# Skip drops every coach moment not yet shown (DESIGN.md 9.1), and releases one showing now.
+	var had_holds := _next_hold < _holds.size()
+	_next_hold = _holds.size()
+	if held:
+		held = false
+		fx.paused = paused
+	if had_holds and src.has("coach"):
+		src["coach"]["on_skip"].call()
 	ft = _stop_at()
-	t = result["endMs"]
+	t = _end_at
 	_render()
-	_move_on()
+	# A run's fight: Skip moves straight on.
+	if _auto:
+		_move_on()
 
 
 func _move_on() -> void:
@@ -483,17 +671,37 @@ func _move_on() -> void:
 	_finish()
 
 
-## Leave the fight: the run's next screen opens with the fight's recap.
+## Leave the screen (the source's onFinish).
 func _finish() -> void:
 	if moved_on:
 		return
 	moved_on = true
 	set_process(false)
+	src["onFinish"].call()
+
+
+## The run's live fight: the run's next screen opens with the fight's recap.
+func _finish_run() -> void:
 	if app.run != null and app.run["phase"] == "fight":
 		if app.act({"type": "finishFight"}):
 			app.go(true)
 			return
 	app.go()
+
+
+## Back from being set aside (Settings, How to play): the time away is not fight time, the beat
+## before moving on starts afresh, and the Effects setting may have changed meanwhile.
+func on_unpark() -> void:
+	_skip_delta = true
+	mover = ResultMove.restart_beat(mover)
+	var m: String = app.settings.get("effects", "full")
+	if m != mode:
+		_fx_select.select(CombatFx.FX_MODES.find(m))
+		mode = m
+		_plan()
+		if ended:
+			ft = _stop_at()
+		_render(true)
 
 
 func cancel() -> bool:

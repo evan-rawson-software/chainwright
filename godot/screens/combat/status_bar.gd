@@ -49,7 +49,10 @@ func setup(s: String, name: String, sub_line: Callable, start, w: Dictionary, po
 	health_box = UI.hbox([UI.label(words["health"], "Small", false), bar, hnum], T.S2)
 	block = UI.label("", "Strong", false)
 	block.add_theme_color_override("font_color", P.BLOCK)
-	block_box = UI.hbox([UI.label(words["block"], "Small", false), block], T.S1)
+	# Room around the number for the effects' Block ring (fx_layer.gd), clear of the label.
+	block.custom_minimum_size.x = 28
+	block.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	block_box = UI.hbox([UI.label(words["block"], "Small", false), block], T.S3)
 	energy = UI.label("", "Strong", false)
 	energy.add_theme_color_override("font_color", P.ENERGY)
 	energy_box = UI.hbox([UI.label(words["energy"], "Small", false), energy], T.S1)

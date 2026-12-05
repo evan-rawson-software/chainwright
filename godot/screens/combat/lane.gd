@@ -13,7 +13,7 @@ const Layout = preload("res://view/layout.gd")
 
 const TILE_H := 66.0
 const HAND_SCROLL_MS := 2500
-const FLOAT_MS := 1200.0
+const FLOAT_MS := 1100.0
 
 signal pointed(side: String, slot, how: String)
 
@@ -162,6 +162,23 @@ func tick_floats(now_ms: float) -> void:
 		overlay.queue_redraw()
 
 
+## Bring a card into its row's view (a coach step pointing at it); the row then holds still a while.
+func scroll_to_slot(slot: int) -> void:
+	if slot < 0 or slot >= lay["cards"].size():
+		return
+	var box: Dictionary = lay["cards"][slot]
+	var view := scroller.size.x
+	var left := scroller.scroll_horizontal
+	var want := left
+	if box["left"] < left:
+		want = int(box["left"])
+	elif box["left"] + box["width"] > left + view:
+		want = int(box["left"] + box["width"] - view)
+	if want != left:
+		scroller.scroll_horizontal = want
+		_hand_scroll_at = Time.get_ticks_msec()
+
+
 ## A tile's rectangle in the lane's coordinates (for the effects layer).
 func tile_rect(slot: int) -> Rect2:
 	if slot < 0 or slot >= tiles.size():
@@ -198,7 +215,7 @@ class TrackBg extends Control:
 
 class Overlay extends Control:
 	const P = preload("res://app/palette.gd")
-	const FLOAT_MS := 1200.0
+	const FLOAT_MS := 1100.0
 	const Layout = preload("res://view/layout.gd")
 	var lane: Node
 
@@ -213,10 +230,26 @@ class Overlay extends Control:
 			var lx := Layout.clamp_label_x(hx + 6, lw, view)
 			draw_string(font, Vector2(lx, 13), lane.head_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, P.ENERGY)
 		var now := float(Time.get_ticks_msec())
-		var tones := {"damage": P.BAD_TEXT, "block": P.BLOCK, "heal": P.GOOD, "fizzle": P.BAD_TEXT, "energy": P.ENERGY, "poison": Color("#9be36b")}
+		var tones := {"damage": P.BAD_TEXT, "block": P.BLOCK, "heal": P.GOOD, "fizzle": P.BAD_TEXT, "energy": P.ENERGY, "buff": P.ENERGY, "poison": Color("#ddd2ff")}
 		for f: Dictionary in lane.floats:
-			var age: float = (now - f["born"]) / FLOAT_MS
+			var k := clampf((now - f["born"]) / FLOAT_MS, 0.0, 1.0)
+			var m := Overlay.float_up(k)
 			var c: Color = tones.get(f["tone"], P.BONE)
-			c.a = clampf(1.0 - age, 0.0, 1.0)
+			c.a = m.x
 			var x: float = Layout.clamp_label_x(f["x"] + 8, 96, view)
-			draw_string(font, Vector2(x, 36 + f["row"] * 22), f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
+			var at := Vector2(x, 36 + f["row"] * 22 + m.y)
+			draw_string_outline(font, at, f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(P.INK, m.x))
+			draw_string(font, at, f["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
+
+	## The web's float-up keyframes (style.css) with ease-out on each step, at k in 0..1:
+	## (opacity, y offset). 0%: 0, +6px; 15%: 1, 0; 70%: 1; 100%: 0, -12px.
+	static func float_up(k: float) -> Vector2:
+		var ease_out := func(x: float) -> float: return 1.0 - pow(1.0 - x, 2.2)
+		if k < 0.15:
+			var e: float = ease_out.call(k / 0.15)
+			return Vector2(e, lerpf(6.0, 0.0, e))
+		var e2: float = ease_out.call((k - 0.15) / 0.85)
+		var y := lerpf(0.0, -12.0, e2)
+		if k < 0.7:
+			return Vector2(1.0, y)
+		return Vector2(1.0 - ease_out.call((k - 0.7) / 0.3), y)
