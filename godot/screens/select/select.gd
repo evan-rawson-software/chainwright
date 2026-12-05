@@ -1,7 +1,10 @@
 ## Character select (src/ui/screens/select.ts): every character, their identity, and a look at their
-## card pools. (The Training offer above the characters arrives with Training, Stage 10B.)
+## card pools; for a new player, the Training offer above them; the collected rivals button.
 extends "res://screens/screen.gd"
 
+const Err = preload("res://rules/core/err.gd")
+const Text = preload("res://rules/tutorial/text.gd")
+const LearnView = preload("res://view/learn_view.gd")
 const Run = preload("res://rules/run/run.gd")
 const RunView = preload("res://view/run_view.gd")
 const CardView = preload("res://view/card_view.gd")
@@ -21,8 +24,14 @@ const TEXT := {
 	"neutral": "Drafts also offer %d neutral cards that every character shares: basics, energy and setups.",
 	"showNeutral": "Show the %d neutral cards",
 	"hideNeutral": "Hide the neutral cards",
+	"rivals": "Collected rivals (%d)",
+	"rivalsPlain": "Collected rivals",
+	"startTraining": "Start Training",
+	"continueTraining": "Continue Training",
+	"skipTraining": "Skip Training",
 }
 
+var _offer_start: Button = null
 var _toggles := {}
 var _open := ""
 var _pool: PanelContainer
@@ -31,10 +40,13 @@ var _first: Button
 
 func build() -> void:
 	var saved = app.run if app.run != null and app.run["phase"] != "over" else null
-	var right: Control = null
+	var right := UI.hbox([_rivals_button()], T.S2)
 	if saved != null:
-		right = UI.button(TEXT["back"], func() -> void: app.show_title())
+		right.add_child(UI.button(TEXT["back"], func() -> void: app.show_title()))
 	var b := page(app.header(TEXT["title"], null, right))
+	var offer = _offer()
+	if offer != null:
+		b.add_child(offer)
 	b.add_child(UI.label(TEXT["lede"] % RunView.climb_words(Run.floor_count(app.content)), "Lead"))
 	if saved != null:
 		b.add_child(UI.label(TEXT["warn"], "Bad"))
@@ -48,6 +60,54 @@ func build() -> void:
 	_pool = PanelContainer.new()
 	_pool.hide()
 	b.add_child(_pool)
+
+
+## "Collected rivals (12)": opens the collected rivals screen (rivalsPanel.ts rivalsButton).
+func _rivals_button() -> Button:
+	var stored: Dictionary = app.rivals.read()
+	var b := UI.button(TEXT["rivals"] % stored["rivals"].size() if stored["ok"] else TEXT["rivalsPlain"], func() -> void: app.show_rivals())
+	b.name = "Rivals"
+	return b
+
+
+## DESIGN.md 9.1, "The offer": above the characters, only for a new player. Never a gate.
+func _offer() -> Control:
+	var progress: Dictionary = app.learn.training()
+	var ids := []
+	for l: Dictionary in app.tutorial["lessons"]:
+		ids.append(l["id"])
+	if not LearnView.offer_training({"savedRun": app.run != null, "playedBefore": app.learn.played_before(), "progress": progress, "lessonIds": ids}):
+		return null
+	var next_lesson := ""
+	for id: String in ids:
+		if next_lesson == "" and not (id in progress["finished"]):
+			next_lesson = id
+	var started: bool = progress["finished"].size() > 0
+	var offer: Dictionary = app.tutorial["offer"]
+	var start := UI.button(TEXT["continueTraining"] if started else TEXT["startTraining"], func() -> void: app.start_training(next_lesson), "PrimaryButton")
+	start.name = "StartTraining"
+	var ref := {}
+	var skip := UI.button(TEXT["skipTraining"], func() -> void:
+		app.learn.dismiss_offer()
+		var panel: Node = ref["panel"]
+		panel.get_parent().remove_child(panel)
+		panel.queue_free()
+		# The button pressed has gone: go on to the first character.
+		if _first != null:
+			_first.grab_focus())
+	skip.name = "SkipTraining"
+	var panel := UI.panel(UI.vbox([UI.label(_fill(offer["title"]), "Heading"), UI.label(_fill(offer["text"]), ""), UI.hbox([start, skip], T.S2)], T.S2))
+	panel.name = "Offer"
+	ref["panel"] = panel
+	_offer_start = start
+	return panel
+
+
+func _fill(t: String) -> String:
+	Err.clear()
+	var s = Text.fill_text(t, app.content)
+	Err.clear()
+	return str(s)
 
 
 func _own_cards(id: String) -> Array:

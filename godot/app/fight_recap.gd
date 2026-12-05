@@ -1,9 +1,10 @@
 ## The fight recap (src/ui/screens/fightRecap.ts): the screen the game lands on after a run's fight
 ## (the reward, the event, the run summary) opens with one row with the outcome, the length, health
-## lost and health now, gold earned, then the opponent's details folded away. "Watch the fight again"
-## is a 10B seam: the button is shown only when app.can_watch_again() says so.
+## lost and health now, gold earned, and "Watch the fight again"; then the opponent's details folded
+## away.
 extends RefCounted
 
+const Motion = preload("res://app/motion.gd")
 const P = preload("res://app/palette.gd")
 const T = preload("res://app/theme.gd")
 const UI = preload("res://app/ui.gd")
@@ -70,6 +71,8 @@ static func make(app: Node) -> Control:
 	sb.border_width_left = 4
 	p.add_theme_stylebox_override("panel", sb)
 	p.name = "Recap"
+	# DESIGN.md 10.3: the recap's lines arrive in order.
+	Motion.lines([verdict, line] + figs.get_children(), app)
 	return p
 
 

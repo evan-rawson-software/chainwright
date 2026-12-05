@@ -14,6 +14,22 @@ const Err = preload("res://rules/core/err.gd")
 const Content = preload("res://rules/sim/content.gd")
 const Rivals = preload("res://rules/run/rivals.gd")
 const Run = preload("res://rules/run/run.gd")
+const Learn = preload("res://app/learn.gd")
+const RivalStore = preload("res://app/rival_store.gd")
+const TipNote = preload("res://app/tip_note.gd")
+const Tutorial = preload("res://rules/tutorial/tutorial.gd")
+const Text = preload("res://rules/tutorial/text.gd")
+const RunView = preload("res://view/run_view.gd")
+const RunLinkUrl = preload("res://view/run_link_url.gd")
+const Motion = preload("res://app/motion.gd")
+
+## Screens shown "aside" (DESIGN.md 9: the learning screens, and Settings): opening one sets the
+## screen it was opened from aside whole and stopped; leaving shows that screen again as it was.
+const ASIDE := ["help", "training", "lessonTask", "lessonFight", "settings"]
+## Screens with no How to play button in their top bar (src/ui/app.ts helpInHeader).
+const NO_HELP := ["runLink"]
+## Screens set aside that are drawn again on return (they list collected rivals or the Training offer).
+const REDRAW_ON_RETURN := ["title", "select", "rivals"]
 
 const SCREENS := {
 	"title": "res://screens/title/title.gd",
@@ -30,6 +46,13 @@ const SCREENS := {
 	"floorCleared": "res://screens/floor_cleared/floor_cleared.gd",
 	"over": "res://screens/summary/summary.gd",
 	"settings": "res://screens/settings/settings.gd",
+	"help": "res://screens/help/help.gd",
+	"rivals": "res://screens/rivals/rivals.gd",
+	"runLink": "res://screens/run_link/run_link.gd",
+	"training": "res://screens/training/training.gd",
+	"lessonTask": "res://screens/arrange/arrange.gd",
+	"lessonFight": "res://screens/combat/combat.gd",
+	"replay": "res://screens/combat/combat.gd",
 }
 
 ## The app's own words (src/ui/app.ts), in one place.
@@ -37,6 +60,7 @@ const TEXT := {
 	"brand": "CHAINWRIGHT",
 	"dismiss": "Dismiss",
 	"settings": "Settings",
+	"help": "How to play",
 	"refused": "That did not work: %s",
 	"corrupt": "Your saved run could not be loaded, so a new run starts. (%s)",
 	"unavailable": "The game cannot read its save, so a run will be lost when you quit.",
@@ -76,7 +100,17 @@ var _notice: PanelContainer
 var _notice_text: Label
 var _holder: Control
 var _seed_line: Label
-var _settings_back := ""
+## Training progress, tips and the played flag (learn.gd); the collected rivals (rival_store.gd).
+var learn: Learn
+var rivals: RivalStore
+## Training's lessons, the tips and the How to play text (content/tutorial.json).
+var tutorial: Dictionary
+## True while an aside screen (a learning screen, or Settings) is shown.
+var on_aside := false
+## The screen an aside screen was opened from, set aside whole: {screen, name, focus, run, seed}.
+var _parked := {}
+## Tips shown on the current screen: seen once the player leaves it.
+var _shown_tips: Array = []
 
 
 func _ready() -> void:
@@ -117,6 +151,14 @@ func _ready() -> void:
 		Rivals.default_rivals()
 	if store == null:
 		store = Store.new(content)
+	if learn == null:
+		learn = Learn.new(store.dir)
+	if rivals == null:
+		rivals = RivalStore.new(content, store.dir)
+	if tutorial.is_empty():
+		Err.clear()
+		tutorial = Tutorial.default_tutorial()
+		Err.clear()
 	settings = store.load_settings()
 	apply_fullscreen()
 	for a in OS.get_cmdline_user_args():
@@ -133,6 +175,9 @@ func _ready() -> void:
 ## Load the saved run (if any) and show the first screen.
 func start() -> void:
 	var loaded := store.load_run()
+	# A save of any kind means a run was started here (the Training offer's "never started").
+	if loaded["kind"] == "ok" or loaded["kind"] == "corrupt":
+		learn.mark_played()
 	match loaded["kind"]:
 		"ok":
 			run = loaded["state"]
@@ -149,7 +194,8 @@ func start() -> void:
 
 ## Apply an action to the run and save it. False (with a notice) if the run refused it.
 func act(action: Dictionary) -> bool:
-	if run == null:
+	# An aside screen never acts, and the screen set aside behind one must not change the run.
+	if run == null or on_aside:
 		return false
 	Err.clear()
 	var r: Dictionary = Run.try_apply_action(run, action, content)
@@ -179,10 +225,15 @@ func _warn_save_failed() -> void:
 
 ## Start a new run as this character (replacing any saved run).
 func new_run(character_id: String) -> void:
+	if on_aside:
+		return
 	var seed: int = pending_seed if pending_seed != null else randi()
 	pending_seed = null
 	Err.clear()
-	var pools = rival_pools if rival_pools != null else {"collected": store.load_rivals(), "bundled": Rivals.default_rivals()}
+	# Rivals (DESIGN.md 6.1): those collected from run links, then the bundled pool. The run stores
+	# the opponents it was given, so later changes to either never affect it.
+	var pools = rival_pools if rival_pools != null else {"collected": rivals.rivals(), "bundled": Rivals.default_rivals()}
+	learn.mark_played()
 	var state = Run.create_run(seed, character_id, pools, content)
 	if Err.failed() or state == null:
 		notify(TEXT["refused"] % str(Err.take().get("message", "")))
@@ -231,62 +282,215 @@ func show_deck() -> void:
 	_show("arrange")
 
 
+## Settings: shown aside, so it opens from any screen (a fight included) and Back returns to it as it was.
 func show_settings() -> void:
-	_settings_back = screen_name
-	_show("settings")
+	show_aside("settings")
 
 
-## Leave the settings screen: back to where it was opened from.
 func leave_settings() -> void:
-	match _settings_back:
-		"title":
-			show_title()
-		"select", "":
-			if run == null or _settings_back == "select":
-				show_select()
-			else:
-				go()
-		_:
-			go()
+	leave_aside()
 
 
-## Seams for Stage 10B (DESIGN.md 9, 6.1): How to play, Training, tips, the collected rivals, run
-## links and watching a fight again are not in this build; the screens ask through these.
-func tip(_id: String) -> Control:
-	return null
+## How to play (DESIGN.md 9.3), shown aside.
+func show_help() -> void:
+	show_aside("help")
+
+
+## The collected rivals (DESIGN.md 6.1).
+func show_rivals() -> void:
+	_show("rivals")
+
+
+## A run link to look at before adding its decks (DESIGN.md 6.1). payload: the link's "cw…" text.
+func show_run_link(payload: String) -> void:
+	_show("runLink", func(s: Control) -> void: s.payload = payload)
+
+
+## Leave the run link screen: the title (or character select with no run).
+func leave_run_link() -> void:
+	show_title()
+
+
+## This screen's first-time tip (DESIGN.md 9.2), to put under its top bar; null when tips are off or
+## it has been seen. A tip shown is recorded as seen when the player leaves the screen.
+func tip(id: String) -> Control:
+	var state := learn.tips()
+	if state["off"] or id in state["seen"]:
+		return null
+	var entry = null
+	for t: Dictionary in tutorial.get("tips", []):
+		if t["id"] == id:
+			entry = t
+	if entry == null:
+		return null
+	if not (id in _shown_tips):
+		_shown_tips.append(id)
+	Err.clear()
+	var text = Text.fill_text(entry["text"], content)
+	Err.clear()
+	var note: Control = TipNote.new()
+	note.setup(id, str(text), func(how: String, had_focus: bool) -> void:
+		_shown_tips.erase(id)
+		if how == "gotIt":
+			learn.see_tip(id)
+		else:
+			learn.set_tips_off(true)
+		# The button that was focused has gone: start again from the screen's start.
+		if had_focus and screen != null:
+			_focus_start.call_deferred(screen))
+	return note
+
+
+## A screen's own tip, else (with a fight recap on it) the after-fight tip (fightRecap.ts tipWithRecap).
+func tip_with_recap(own: String, recap: bool) -> Control:
+	var t := tip(own) if own != "" else null
+	if t == null and recap:
+		t = tip("afterFight")
+	return t
+
+
+func _tips_seen() -> void:
+	for id: String in _shown_tips:
+		learn.see_tip(id)
+	_shown_tips.clear()
 
 
 func can_watch_again() -> bool:
-	return false
+	return run != null
 
 
+## Watch the run's last fight again from its recap: it never moves on by itself, shows no tip, and
+## Back returns to the screen the run is on.
 func watch_again() -> void:
-	pass
+	_show("replay", func(s: Control) -> void: s.review = true)
 
 
-## The run summary's share panel (run links, DESIGN.md 6.1), or null.
-func share_panel() -> Control:
-	return null
+## Training (DESIGN.md 9.1): the lesson's intro (training.gd drives the stages).
+func start_training(lesson_id: String) -> void:
+	show_aside("training", func(s: Control) -> void: s.lesson_id = lesson_id)
 
 
-func _show(name: String) -> void:
+## What leave_aside shows now: a screen of the run ("run"), character select ("select"), or another
+## screen ("other": the title, the collected rivals, a run link).
+func leaving_to() -> String:
+	if not _parked.is_empty() and is_same(_parked["run"], run):
+		match _parked["name"]:
+			"select":
+				return "select"
+			"title", "rivals", "runLink":
+				return "other"
+		return "run"
+	return "run" if run != null else "select"
+
+
+## Show an aside screen. prep(screen) runs before it is built.
+func show_aside(name: String, prep: Callable = Callable()) -> void:
+	_show(name, prep)
+
+
+## Leave an aside screen: the screen it was opened from, exactly as it was left.
+func leave_aside() -> void:
+	var p := _parked
+	if p.is_empty() or not is_same(p["run"], run) or not is_instance_valid(p["screen"]):
+		_discard_parked()
+		on_aside = false
+		if run != null:
+			go()
+		else:
+			show_select()
+		return
+	if p["name"] in REDRAW_ON_RETURN:
+		# These list collected rivals or the Training offer: drawn again, now.
+		_discard_parked()
+		on_aside = false
+		if p["name"] == "title":
+			show_title()
+		elif p["name"] == "rivals":
+			show_rivals()
+		else:
+			show_select()
+		return
+	_parked = {}
 	_close_dialog(false)
 	if screen != null:
-		screen.queue_free()
 		_holder.remove_child(screen)
-	var s: Control = load(SCREENS[name]).new()
-	s.app = self
+		screen.queue_free()
+	var s: Control = p["screen"]
 	screen = s
-	screen_name = name
+	screen_name = p["name"]
+	on_aside = false
 	_holder.add_child(s)
-	s.build()
+	# Tips turned off meanwhile (How to play): the screen's tip goes too, as "Turn off tips" would.
+	if learn.tips()["off"]:
+		for n in get_tree().get_nodes_in_group("tip"):
+			if s.is_ancestor_of(n):
+				n.get_parent().remove_child(n)
+				n.queue_free()
+		_shown_tips.clear()
+	_seed_line.text = p["seed"]
+	_show_pending_notice()
+	if s.has_method("on_unpark"):
+		s.on_unpark()
+	var f = p["focus"]
+	if f != null and is_instance_valid(f) and (f as Control).is_visible_in_tree() and not (f is BaseButton and (f as BaseButton).disabled):
+		(f as Control).grab_focus.call_deferred()
+	else:
+		_focus_start.call_deferred(s)
+	screen_shown.emit(screen_name)
+
+
+func _discard_parked() -> void:
+	var p := _parked
+	_parked = {}
+	if not p.is_empty() and is_instance_valid(p["screen"]):
+		(p["screen"] as Node).queue_free()
+
+
+func _show_pending_notice() -> void:
 	if _pending_notice != "":
 		_notice_text.text = _pending_notice
 		_notice.show()
 		_pending_notice = ""
 	else:
 		_notice.hide()
-	_seed_line.text = TEXT["seed"] % run["seed"] if run != null and name not in ["select", "settings"] else ""
+
+
+func _show(name: String, prep: Callable = Callable()) -> void:
+	_close_dialog(false)
+	var aside: bool = name in ASIDE
+	# An aside screen opened from a run (or any other) screen: set that screen aside as it is.
+	var parking := aside and not on_aside and screen != null and _parked.is_empty()
+	# Leaving a screen (not setting it aside) records its tip as seen (DESIGN.md 9.2).
+	if not (aside and (parking or not _parked.is_empty())):
+		_tips_seen()
+	if not aside:
+		_discard_parked()
+	if parking:
+		var fo := get_viewport().gui_get_focus_owner()
+		_parked = {
+			"screen": screen,
+			"name": screen_name,
+			"focus": fo if fo != null and screen.is_ancestor_of(fo) else null,
+			"run": run,
+			"seed": _seed_line.text,
+		}
+		# Out of the tree: its clock and frames stop until it comes back.
+		_holder.remove_child(screen)
+	elif screen != null:
+		screen.queue_free()
+		_holder.remove_child(screen)
+	on_aside = aside
+	var s: Control = load(SCREENS[name]).new()
+	s.app = self
+	if prep.is_valid():
+		prep.call(s)
+	screen = s
+	screen_name = name
+	_holder.add_child(s)
+	s.build()
+	_show_pending_notice()
+	_seed_line.text = TEXT["seed"] % run["seed"] if run != null and not aside and name not in ["select", "rivals", "runLink"] else ""
+	Motion.enter(s, self)
 	_focus_start.call_deferred(s)
 	screen_shown.emit(name)
 
@@ -316,7 +520,16 @@ func header(subtitle: String, middle: Control = null, right: Control = null) -> 
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.clip_text = true
-	var left := UI.vbox([brand, title], 0)
+	var top: Control = brand
+	# DESIGN.md 9.3: How to play from the top bar of every screen (not from the aside screens, nor
+	# the run link screen), beside the wordmark as on the web's top bar.
+	if not on_aside and screen_name not in NO_HELP:
+		var help := UI.button(TEXT["help"], show_help, "GhostButton")
+		help.name = "HelpButton"
+		help.add_theme_font_size_override("font_size", T.SIZE_SMALL)
+		help.custom_minimum_size.y = 26
+		top = UI.hbox([brand, help], T.S3)
+	var left := UI.vbox([top, title], 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var row := UI.hbox([left], T.S4)
 	if middle != null:
@@ -325,7 +538,7 @@ func header(subtitle: String, middle: Control = null, right: Control = null) -> 
 	if right != null:
 		right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(right)
-	if screen_name != "settings" and screen_name != "fight":
+	if not on_aside:
 		var b := UI.button(TEXT["settings"], show_settings, "GhostButton")
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.name = "SettingsButton"
@@ -392,6 +605,12 @@ func _unhandled_input(e: InputEvent) -> void:
 				_focus_start(screen)
 				get_viewport().set_input_as_handled()
 				return
+
+
+## Quitting the game leaves its screen: a tip shown there is seen (the web's pagehide).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and learn != null:
+		_tips_seen()
 
 
 func apply_fullscreen() -> void:

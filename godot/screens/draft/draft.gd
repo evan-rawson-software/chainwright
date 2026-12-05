@@ -32,6 +32,9 @@ func build() -> void:
 	var c: Dictionary = app.content["character_by_id"][app.run["characterId"]]
 	_count = UI.label("", "Title", false)
 	var b := page(app.header(TEXT["title"] % c["name"], _count, UI.label(TEXT["hint"], "Muted", false)))
+	var tip = app.tip("draft")
+	if tip != null:
+		b.add_child(tip)
 	_offers = UI.hbox([], T.S4)
 	b.add_child(_offers)
 	_info = UI.label("", "Small", false)
@@ -57,6 +60,7 @@ func _render() -> void:
 	for i in offer.size():
 		var card := CardView.card_view(offer[i], app.content)
 		_offers.add_child(UI.full_card(card, {"action": {"label": TEXT["take"] % card["name"], "cb": _take.bind(i), "act": {"type": "draftPick", "index": i}}}))
+	Motion.deal(_offers.get_children(), app)
 	var dur := 0
 	for e in run["deck"]:
 		dur += CardView.card_view(e, app.content)["durationMs"]
@@ -74,12 +78,23 @@ func _render() -> void:
 func _take(index: int) -> void:
 	if not _guard.ready():
 		return
+	var picked: Control = _offers.get_child(index) if index < _offers.get_child_count() else null
+	var from := picked.get_global_rect() if picked != null else Rect2()
+	var picked_name := ""
+	if picked != null:
+		picked_name = CardView.card_view(Run.current_draft_offer(app.run)[index], app.content)["name"]
 	if not app.act({"type": "draftPick", "index": index}):
 		return
 	if app.run["phase"] != "draft":
 		app.go()
 		return
 	_render()
+	# DESIGN.md 10.3: the picked card travels to the deck row.
+	if picked != null:
+		var row := _deck.get_child(0)
+		var n: int = app.run["deck"].size()
+		var tile: Control = row.get_child(n - 1) if n - 1 < row.get_child_count() else _deck
+		Motion.travel(from, tile, app, picked_name)
 	_guard.arm()
 	var f := first_focusable(_offers)
 	if f != null:

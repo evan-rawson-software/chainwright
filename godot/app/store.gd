@@ -1,4 +1,4 @@
-## Where the run, the settings and the collected rivals are kept: three files in the user data
+## Where the run and the settings are kept: two files in the user data
 ## folder, each written safely (files.gd). The run is the same JSON text as the web version's save
 ## (rules/run/save.gd). A save that cannot be read is moved aside (never deleted) and reported with
 ## the web version's wording; nothing here can crash the game.
@@ -25,11 +25,6 @@ func run_path() -> String:
 
 func settings_path() -> String:
 	return dir.path_join("settings.json")
-
-
-func rivals_path() -> String:
-	return dir.path_join("rivals.json")
-
 
 ## {kind: "none"} | {kind: "ok", state, text} | {kind: "corrupt", error} | {kind: "unavailable", error}.
 func load_run() -> Dictionary:
@@ -81,17 +76,3 @@ func load_settings() -> Dictionary:
 
 func save_settings(s: Dictionary) -> bool:
 	return Files.write_text(settings_path(), JSON.stringify(s, " ") + "\n")
-
-
-## The rivals collected from run links (none until the run links screen arrives, Stage 10B).
-func load_rivals() -> Array:
-	var text = Files.read_text(rivals_path())
-	if text is String and text != "":
-		var v = JSON.parse_string(text)
-		if v is Dictionary and v.get("rivals") is Array:
-			return v["rivals"]
-	return []
-
-
-func save_rivals(rivals: Array) -> bool:
-	return Files.write_text(rivals_path(), JSON.stringify({"version": 1, "rivals": rivals}) + "\n")

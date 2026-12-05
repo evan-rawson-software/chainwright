@@ -43,7 +43,11 @@ func build() -> void:
 	_selectable = Run.selectable_nodes(run)
 	_view = MapLayout.map_view(run["map"], run["path"], _selectable)
 	var abandon := UI.button(TEXT["abandon"], func() -> void: app.abandon())
-	var outer := UI.vbox([app.header(RunView.map_title(run["floor"], Run.floor_count(c), _boss["name"]), null, abandon), RunBar.make(app)], T.S2)
+	var outer := UI.vbox([app.header(RunView.map_title(run["floor"], Run.floor_count(c), _boss["name"]), null, abandon)], T.S2)
+	var tip = app.tip("map")
+	if tip != null:
+		outer.add_child(tip)
+	outer.add_child(RunBar.make(app))
 	add_child(outer)
 	_map = MapCanvas.new()
 	_map.screen = self

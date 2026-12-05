@@ -20,7 +20,17 @@ const TEXT := {
 	"nameNote": "Shown to others as: %s",
 	"nameEmpty": "With no name, you are shown as \"%s\".",
 	"nameRules": "Names are plain text of at most %d characters, without hidden or control characters.",
+	"tips": "Tips",
+	"tipsText": "The first time you reach each run screen, a short tip at its top says what the screen is for.",
+	"tipsOn": "Show tips on run screens",
+	"tipsAgain": "Show the tips again",
+	"noteOn": "Tips are on.",
+	"noteOff": "Tips are off.",
+	"noteAgain": "Tips are on, and every tip will show again.",
 }
+
+var _tips: CheckButton
+var _tips_note: Label
 
 var _back: Button
 var _fx := {}
@@ -57,6 +67,22 @@ func build() -> void:
 	_name.focus_exited.connect(_save_name)
 	_shown = UI.label("", "Muted")
 	b.add_child(_section(TEXT["name"], _name, "", _shown))
+	# Tips (DESIGN.md 9.2 and 11.3): on or off, and show them again (as on How to play).
+	_tips = CheckButton.new()
+	_tips.text = TEXT["tipsOn"]
+	_tips.name = "TipsOn"
+	_tips.toggled.connect(func(on: bool) -> void:
+		app.learn.set_tips_off(not on)
+		_tips_note.text = TEXT["noteOn"] if on else TEXT["noteOff"]
+		_refresh())
+	var again := UI.button(TEXT["tipsAgain"], func() -> void:
+		app.learn.reset_tips()
+		_refresh()
+		_tips_note.text = TEXT["noteAgain"])
+	again.name = "TipsAgain"
+	again.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_tips_note = UI.label("", "Muted")
+	b.add_child(_section(TEXT["tips"], _tips, TEXT["tipsText"], UI.vbox([again, _tips_note], T.S2)))
 	_refresh()
 	_show_name()
 
@@ -78,6 +104,7 @@ func _refresh() -> void:
 	var on: bool = app.settings.get("fullscreen", false)
 	_full.set_pressed_no_signal(on)
 	_full.text = TEXT["on"] if on else TEXT["off"]
+	_tips.set_pressed_no_signal(not app.learn.tips()["off"])
 
 
 func _set_fx(m: String) -> void:

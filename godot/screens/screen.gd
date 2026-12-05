@@ -6,6 +6,7 @@ extends MarginContainer
 const P = preload("res://app/palette.gd")
 const T = preload("res://app/theme.gd")
 const UI = preload("res://app/ui.gd")
+const Motion = preload("res://app/motion.gd")
 
 ## The app (res://app/app.gd).
 var app: Node

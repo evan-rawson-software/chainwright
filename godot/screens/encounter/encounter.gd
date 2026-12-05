@@ -61,6 +61,9 @@ func build() -> void:
 	var type_name := MapLayout.node_type_name(node["type"])
 	var title: String = (TEXT["floorOf"] % [run["floor"], floors] if floors > 1 else "") + type_name.substr(0, 1).to_upper() + type_name.substr(1)
 	var b := page(app.header(title))
+	var tip = app.tip("encounter")
+	if tip != null:
+		b.add_child(tip)
 	b.add_child(RunBar.make(app, false))
 	var box := UI.vbox([], T.S3)
 	if node["type"] == "rival":

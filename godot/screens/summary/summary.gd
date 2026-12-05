@@ -1,11 +1,12 @@
 ## Run summary (src/ui/screens/summary.ts): victory or defeat, how far the run got, each floor of the
 ## climb, the fights won, what ended it, the final deck, the gold, the seed, and a new run. The share
-## panel (run links) is a 10B seam: app.share_panel() returns null for now.
+## panel (run links: share_panel.gd), with "Share as rivals" to go to its name field.
 extends "res://screens/screen.gd"
 
 const CardView = preload("res://view/card_view.gd")
 const RunView = preload("res://view/run_view.gd")
 const FightRecap = preload("res://app/fight_recap.gd")
+const SharePanel = preload("res://app/share_panel.gd")
 
 const TEXT := {
 	"title": "Run summary",
@@ -36,6 +37,7 @@ const TEXT := {
 	"finalDeck": "Final deck · %s",
 	"newRun": "New run",
 	"again": "Play this seed again",
+	"share": "Share as rivals",
 }
 
 var _new: Button
@@ -92,15 +94,19 @@ func build() -> void:
 	var again := UI.button(TEXT["again"], _again, "", true)
 	again.name = "Again"
 	var actions := UI.hbox([_new, again], T.S3)
-	var share = app.share_panel()
+	var share := SharePanel.make(app)
+	if share["focus"] != null:
+		var sh := UI.button(TEXT["share"], share["focus"], "", true)
+		sh.name = "ShareAsRivals"
+		actions.add_child(sh)
 	box.add_child(actions)
 	var p := UI.panel(box)
 	var sb := T.box(P.SLATE, P.GOOD.darkened(0.35) if s["victory"] else P.BAD.darkened(0.3), 1, 12, T.S5)
 	sb.border_width_top = 4
 	p.add_theme_stylebox_override("panel", sb)
 	b.add_child(p)
-	if share != null:
-		b.add_child(share)
+	b.add_child(share["el"])
+	Motion.lines([recap, p, share["el"]] if recap != null else [p, share["el"]], app)
 
 
 func _floor_item(f: Dictionary, ended_here: bool) -> Control:
