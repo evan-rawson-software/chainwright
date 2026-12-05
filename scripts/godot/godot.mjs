@@ -3,6 +3,7 @@
 //   node scripts/godot/godot.mjs path              print the Godot binary's path
 //   node scripts/godot/godot.mjs test [-- args]    run the parity tests (godot/tests/parity.gd)
 //   node scripts/godot/godot.mjs check             run the self-check scene headless (its one-line self-check)
+//   node scripts/godot/godot.mjs ui [-- args]      the UI play-through test (godot/tests/ui_play.gd)
 //   node scripts/godot/godot.mjs open              open the project in the Godot editor
 //
 // Godot is the GODOT environment variable when it is set (its version must be the pinned one), or
@@ -96,6 +97,9 @@ function main() {
     case 'test':
       r = run(bin, ['--headless', '--path', project, '--script', 'res://tests/parity.gd', '--', ...extra]);
       break;
+    case 'ui':
+      r = run(bin, ['--headless', '--path', project, '--script', 'res://tests/ui_play.gd', '--', ...extra]);
+      break;
     case 'check':
       r = run(bin, ['--headless', '--path', project, 'res://main.tscn', ...extra]);
       break;
@@ -103,7 +107,7 @@ function main() {
       r = run(bin, ['--editor', '--path', project, ...extra], { stdio: 'inherit' });
       break;
     default:
-      console.error(`unknown command "${cmd}" (path, test, check, open)`);
+      console.error(`unknown command "${cmd}" (path, test, ui, check, open)`);
       return 2;
   }
   if (r.error) throw r.error;

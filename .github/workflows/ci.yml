@@ -85,3 +85,5 @@ jobs:
         run: npm run godot:check
       - name: Parity tests
         run: npm run godot:test
+      - name: UI play-through (recorded runs through the real screens, headless)
+        run: npm run godot:ui

@@ -493,8 +493,9 @@ function godotJobProblems(wf: Rec): string[] {
   const steps = stepsOf(g);
   const runs = steps.map((s) => s.run ?? '');
   const at = (part: string) => runs.findIndex((r) => r.includes(part));
-  for (const part of ['npm ci', 'godot:sync -- --check', 'unicode-classes.mjs --check', 'npm run godot:golden', 'npm run godot:test']) if (at(part) < 0) out.push(`does not run ${part}`);
+  for (const part of ['npm ci', 'godot:sync -- --check', 'unicode-classes.mjs --check', 'npm run godot:golden', 'npm run godot:test', 'npm run godot:ui']) if (at(part) < 0) out.push(`does not run ${part}`);
   if (at('npm run godot:golden') > at('npm run godot:test')) out.push('tests before the goldens');
+  if (at('npm run godot:golden') > at('npm run godot:ui')) out.push('UI play-through before the goldens');
   const cache = steps.find((s) => s.uses === 'actions/cache@v4');
   if (!cache || cache.with?.path !== '.cache/godot' || !String(cache.with?.key ?? '').includes("hashFiles('godot/.godot-version')")) out.push('the Godot cache is not keyed by godot/.godot-version');
   if (steps.some((s) => s.uses?.startsWith('actions/upload-pages-artifact') || s.uses?.startsWith('actions/deploy-pages'))) out.push('the godot job touches Pages');
@@ -520,6 +521,10 @@ describe('the Godot parity job', () => {
     const d = ci();
     stepsOf((d.jobs as Rec).godot as Rec).find((s) => s.uses === 'actions/cache@v4')!.with!.key = 'godot-latest';
     expect(godotJobProblems(d)).toContain('the Godot cache is not keyed by godot/.godot-version');
+    const e = ci();
+    const eSteps = stepsOf((e.jobs as Rec).godot as Rec);
+    eSteps.splice(eSteps.findIndex((s) => s.run === 'npm run godot:ui'), 1);
+    expect(godotJobProblems(e)).toContain('does not run npm run godot:ui');
   });
 });
 

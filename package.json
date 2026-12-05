@@ -18,6 +18,7 @@
     "godot:golden": "tsx scripts/godot/make-golden.ts",
     "godot:test": "node scripts/godot/godot.mjs test",
     "godot:check": "node scripts/godot/godot.mjs check",
+    "godot:ui": "node scripts/godot/godot.mjs ui",
     "godot:open": "node scripts/godot/godot.mjs open"
   },
   "devDependencies": {
