@@ -712,14 +712,17 @@ of 1,000 runs per character, with the new events in play:
 - Brakka meets both with the automated player's half-health practice on and off (section 4.9).
 - With any one card removed from a new character's pool, the whole-run win rate stays within 5
   points, as before; the same holds with either of the character's events removed. This is
-  measured with the automated player as it normally plays (half-health practice on). The same
-  figures with the practice off are reported beside them and are not a target.
+  measured over 2,000 runs from one fixed starting seed, for every card of the character, and for
+  Brakka with the half-health practice on and off. At that size a difference is known to about
+  1 point either way, so a card should sit clear of the limit, not on it.
 - Kessa's, Orrin's and Nettle's results move only as far as meeting the retuned decks at Rival
   nodes moves them.
 
 The new characters' generated rival decks are made again from the retuned cards and events; a run
 of a new character saved before this may be refused with the existing message, and a run of an
-existing character must open exactly as before.
+existing character must open exactly as before. A new character's deck that a player collected
+from a run link before this may no longer be legal, because the new events change how early an
+event can come round again; such a deck is dropped from the collection like any other illegal one.
 
 ## 5. Run structure
 
