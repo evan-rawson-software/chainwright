@@ -63,6 +63,7 @@ func build() -> void:
 	], T.S3))
 	_toggle = UI.button(TEXT["choose"], _toggle_picker, "", true)
 	_toggle.disabled = not can_upgrade
+	_toggle.name = "Toggle"
 	var n := slots.size()
 	var up_box := UI.panel(UI.vbox([
 		UI.label(TEXT["upgrade"], "Heading"),

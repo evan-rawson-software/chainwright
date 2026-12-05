@@ -249,6 +249,31 @@ static func deck_row(entries: Array, content: Dictionary, slots: Array = [], fiz
 	return row
 
 
+## A button that holds other controls (a card row, an event choice) and takes their size: a
+## container with the button behind and the content (which ignores the mouse) over it. Returns the
+## button; add its parent (the container) to the screen.
+static func content_button(content: Control, pad: int = T.S3) -> Button:
+	var wrap := PanelContainer.new()
+	wrap.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_ALL
+	wrap.add_child(b)
+	var m := MarginContainer.new()
+	for s in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + s, pad)
+	m.add_child(content)
+	wrap.add_child(m)
+	_ignore_mouse(m)
+	return b
+
+
+static func _ignore_mouse(n: Node) -> void:
+	if n is Control:
+		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in n.get_children():
+		_ignore_mouse(c)
+
+
 ## A fold (the web's <details>): a button with the summary line that shows or hides `content`.
 static func fold(summary: String, content: Control, open: bool = false) -> VBoxContainer:
 	var b := Button.new()

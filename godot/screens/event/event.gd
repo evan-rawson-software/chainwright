@@ -142,7 +142,7 @@ func _stage(stage: Dictionary) -> Control:
 			var list := UI.vbox([UI.label(TEXT["what"].to_upper(), "Eyebrow", false)], T.S2)
 			for c: Dictionary in stage["choices"]:
 				var b := _choice(c)
-				list.add_child(b)
+				list.add_child(b.get_parent())
 				if _focus_target == null and not b.disabled:
 					_focus_target = b
 			return list
@@ -198,29 +198,15 @@ func _stage(stage: Dictionary) -> Control:
 
 
 func _choice(c: Dictionary) -> Button:
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_ALL
-	b.disabled = not c["available"]
-	b.set_meta("act", {"type": "chooseEventOption", "index": c["index"]})
-	b.pressed.connect(func() -> void: _act({"type": "chooseEventOption", "index": c["index"]}, TEXT["chosen"] % c["label"]))
 	var box := UI.vbox([UI.label(c["label"], "Strong"), UI.label(c["summary"], "Muted")], 2)
 	if not c["available"]:
 		box.add_child(UI.label(TEXT["unavailable"] + str(c["reason"] if c["reason"] != null else ""), "Bad"))
-	var m := MarginContainer.new()
-	for s in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + s, T.S3)
-	m.add_child(box)
-	m.set_anchors_preset(Control.PRESET_FULL_RECT)
-	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for x in box.get_children():
-		(x as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var b := UI.content_button(box)
+	b.disabled = not c["available"]
+	b.set_meta("act", {"type": "chooseEventOption", "index": c["index"]})
+	b.pressed.connect(func() -> void: _act({"type": "chooseEventOption", "index": c["index"]}, TEXT["chosen"] % c["label"]))
 	if b.disabled:
-		m.modulate = Color(1, 1, 1, 0.6)
-	b.add_child(m)
-	var fit := func() -> void: b.custom_minimum_size.y = m.get_combined_minimum_size().y
-	m.minimum_size_changed.connect(fit)
-	fit.call()
+		box.modulate = Color(1, 1, 1, 0.6)
 	return b
 
 

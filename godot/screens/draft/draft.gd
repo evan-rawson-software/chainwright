@@ -16,6 +16,7 @@ const TEXT := {
 	"deckInfo": "%d card%s · %s per pass before the reload",
 	"take": "Take %s",
 	"slot": "Pick %d",
+	"openDeck": "Open deck",
 }
 
 var _count: Label
@@ -23,6 +24,7 @@ var _offers: HBoxContainer
 var _deck: VBoxContainer
 var _info: Label
 var _guard: PickGuard
+var _open: Button
 
 
 func build() -> void:
@@ -34,7 +36,11 @@ func build() -> void:
 	b.add_child(_offers)
 	_info = UI.label("", "Small", false)
 	_deck = UI.vbox()
-	b.add_child(UI.panel(UI.vbox([UI.hbox([UI.expand(UI.label(TEXT["deckSoFar"].to_upper(), "Eyebrow", false)), _info]), _deck])))
+	# Not in the web version: the rules let the deck be reordered during the draft, so the deck
+	# screen opens from here too.
+	_open = UI.button(TEXT["openDeck"], func() -> void: app.show_deck(), "GhostButton")
+	_open.name = "OpenDeck"
+	b.add_child(UI.panel(UI.vbox([UI.hbox([UI.expand(UI.label(TEXT["deckSoFar"].to_upper(), "Eyebrow", false)), _info, _open]), _deck])))
 	_render()
 	_guard.arm()
 
@@ -54,6 +60,7 @@ func _render() -> void:
 	var dur := 0
 	for e in run["deck"]:
 		dur += CardView.card_view(e, app.content)["durationMs"]
+	_open.visible = n >= 2
 	_info.text = TEXT["noCards"] if n == 0 else TEXT["deckInfo"] % [n, "" if n == 1 else "s", Format.format_seconds(dur)]
 	for x in _deck.get_children():
 		_deck.remove_child(x)

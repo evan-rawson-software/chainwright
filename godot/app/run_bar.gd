@@ -35,8 +35,11 @@ static func make(app: Node, open_deck: bool = true, health = null) -> PanelConta
 	var who := UI.hbox([Art.make("character", run["characterId"], Vector2(34, 34)), UI.vbox([name, UI.label(ch["title"], "Small", false)], 0)], T.S2)
 	var bar := UI.HealthBar.make(hp, run["maxHealth"], 12)
 	bar.custom_minimum_size.x = 110
-	var row := UI.hbox([who, _kv(TEXT["health"], ""), bar, UI.label(RunView.health_line(hp, run["maxHealth"]), "Strong", false),
-		_kv(TEXT["gold"], str(run["gold"])), _kv(place["label"], place["value"])], T.S3)
+	# A flow: on a narrow window the bar takes a second line rather than squeezing anything.
+	var row := UI.flow([who, UI.hbox([_kv(TEXT["health"], ""), bar, UI.label(RunView.health_line(hp, run["maxHealth"]), "Strong", false)], T.S2),
+		_kv(TEXT["gold"], str(run["gold"])), _kv(place["label"], place["value"])])
+	row.add_theme_constant_override("h_separation", T.S4)
+	row.add_theme_constant_override("v_separation", T.S1)
 	if rival_nodes > 0:
 		row.add_child(_kv(TEXT["rivals"], str(rival_nodes)))
 	if extras["bonus"] != null:
@@ -47,7 +50,7 @@ static func make(app: Node, open_deck: bool = true, health = null) -> PanelConta
 	if fizzles != null:
 		var f := UI.label(fizzles, "Bad", false)
 		deck.add_child(UI.panel(f, "BadPanel"))
-	var dl := UI.label(RunView.deck_line(run["deck"], c, Fights.player_extras(run, c)), "Muted")
+	var dl := UI.label(RunView.deck_line(run["deck"], c, Fights.player_extras(run, c)), "Muted", false)
 	dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	deck.add_child(dl)
 	if can_open:

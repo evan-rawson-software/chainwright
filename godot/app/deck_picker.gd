@@ -48,7 +48,7 @@ func _build(o: Dictionary) -> void:
 		b.pressed.connect(_choose.bind(row["slot"]))
 		b.set_meta("pick", row["slot"])
 		buttons[row["slot"]] = b
-		list.add_child(b)
+		list.add_child(b.get_parent())
 	add_child(list)
 	preview = UI.vbox([], T.S3)
 	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -151,21 +151,15 @@ func cancel() -> bool:
 
 
 ## One card of the list: position, name and marks, type and duration, text, the reason it cannot be
-## chosen, and the cost. A Button whose size follows its content.
-class RowButton extends Button:
+## chosen, and the cost. A Button whose size follows its content (UI.content_button).
+class RowButton:
 	const P = preload("res://app/palette.gd")
 	const T = preload("res://app/theme.gd")
 	const UI = preload("res://app/ui.gd")
 	const Format = preload("res://view/format.gd")
-	var inner: Control
 
 	static func make(row: Dictionary) -> Button:
-		var b := RowButton.new()
 		var card: Dictionary = row["card"]
-		b.toggle_mode = true
-		b.disabled = not row["eligible"]
-		b.focus_mode = Control.FOCUS_ALL
-		b.theme_type_variation = "ToggleButton"
 		var pos := UI.label(str(row["slot"] + 1), "Muted", false)
 		pos.custom_minimum_size.x = 24
 		var name_row := UI.hbox([UI.label(card["name"], "Strong", false)], T.S1)
@@ -179,24 +173,10 @@ class RowButton extends Button:
 			main.add_child(UI.label(row["reason"], "Bad"))
 		main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var box := UI.hbox([pos, main, UI.cost_badge(card["cost"], 15)], T.S3)
-		var m := MarginContainer.new()
-		for s in ["left", "right", "top", "bottom"]:
-			m.add_theme_constant_override("margin_" + s, T.S2)
-		m.add_child(box)
-		m.set_anchors_preset(Control.PRESET_FULL_RECT)
-		b.inner = m
-		b.add_child(m)
-		m.minimum_size_changed.connect(b.update_minimum_size)
-		_ignore_mouse(m)
+		var b := UI.content_button(box, T.S2)
+		b.toggle_mode = true
+		b.disabled = not row["eligible"]
+		b.theme_type_variation = "ToggleButton"
 		if b.disabled:
-			m.modulate = Color(1, 1, 1, 0.55)
+			box.modulate = Color(1, 1, 1, 0.55)
 		return b
-
-	static func _ignore_mouse(n: Node) -> void:
-		if n is Control:
-			(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-		for c in n.get_children():
-			_ignore_mouse(c)
-
-	func _get_minimum_size() -> Vector2:
-		return inner.get_combined_minimum_size() if inner != null else Vector2.ZERO

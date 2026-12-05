@@ -66,6 +66,9 @@ var arrived_from_fight := false
 var dialog: Control = null
 ## Added to the clock the pick guards read (tests stand in for a player who waits).
 var clock_offset_ms := 0
+## The rival pools for new runs ({collected, bundled}), or null for the player's collected rivals
+## and the bundled ones. Tests replaying a recorded run set the pools it was created with.
+var rival_pools = null
 
 var _warned_save := false
 var _pending_notice := ""
@@ -179,7 +182,8 @@ func new_run(character_id: String) -> void:
 	var seed: int = pending_seed if pending_seed != null else randi()
 	pending_seed = null
 	Err.clear()
-	var state = Run.create_run(seed, character_id, {"collected": store.load_rivals(), "bundled": Rivals.default_rivals()}, content)
+	var pools = rival_pools if rival_pools != null else {"collected": store.load_rivals(), "bundled": Rivals.default_rivals()}
+	var state = Run.create_run(seed, character_id, pools, content)
 	if Err.failed() or state == null:
 		notify(TEXT["refused"] % str(Err.take().get("message", "")))
 		return

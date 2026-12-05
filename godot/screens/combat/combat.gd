@@ -275,13 +275,19 @@ func _process(delta: float) -> void:
 	for s in ["a", "b"]:
 		lanes[s].tick_floats(now)
 	if not moved_on:
-		var held := ResultMove.move_held({"paused": paused, "point": point, "parked": false, "hidden": get_window().mode == Window.MODE_MINIMIZED})
+		var held := ResultMove.move_held({"paused": paused, "point": point, "parked": false, "hidden": _hidden()})
 		var r := ResultMove.tick_result_move(mover, _played_out(), held, dt)
 		mover = r["state"]
 		if r["open"]:
 			_finish()
 	position = fx.screen_offset if mode == "full" else Vector2.ZERO
 	last_frame_us = Time.get_ticks_usec() - t0
+
+
+## The window is minimised (the web's document.hidden). A headless run has no window to show, and
+## reports itself minimised, so it never counts there.
+func _hidden() -> bool:
+	return DisplayServer.get_name() != "headless" and get_window().mode == Window.MODE_MINIMIZED
 
 
 func _advance(dt: float) -> void:
@@ -499,17 +505,20 @@ func cancel() -> bool:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	var vp := get_viewport()
 	if e.is_action_pressed("pause") and not e.is_echo():
+		vp.set_input_as_handled()
 		_set_paused(not paused)
-		get_viewport().set_input_as_handled()
 	elif e.is_action_pressed("speed") and not e.is_echo():
+		vp.set_input_as_handled()
 		_set_speed(2 if speed == 1 else 1)
-		get_viewport().set_input_as_handled()
 	elif e.is_action_pressed("skip") and not e.is_echo() and not ended:
+		# Skipping leaves the screen: mark the input handled first.
+		vp.set_input_as_handled()
 		_skip_now()
-		get_viewport().set_input_as_handled()
 	elif e.is_action_pressed("card_detail") and not e.is_echo():
-		var f := get_viewport().gui_get_focus_owner()
+		vp.set_input_as_handled()
+		var f := vp.gui_get_focus_owner()
 		if f != null and f.has_meta("slot"):
 			for s in ["a", "b"]:
 				if f in lanes[s].tiles:
@@ -517,4 +526,3 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif point["pinned"] != null:
 			point = ResultMove.let_go(point)
 			_render_detail(_last_view)
-		get_viewport().set_input_as_handled()
