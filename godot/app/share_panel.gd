@@ -98,9 +98,11 @@ static func make(app: Node) -> Dictionary:
 			copy.text = TEXT["copied"]
 			var at: int = Time.get_ticks_msec()
 			state["timer"] = at
+			var copy_id := copy.get_instance_id()
 			copy.get_tree().create_timer(COPIED_MS / 1000.0).timeout.connect(func() -> void:
-				if is_instance_valid(copy) and state["timer"] == at:
-					copy.text = TEXT["copy"])
+				var b := instance_from_id(copy_id) as Button
+				if b != null and state["timer"] == at:
+					b.text = TEXT["copy"])
 		else:
 			status.text = TEXT["copyFailed"]
 			status.add_theme_color_override("font_color", P.BAD_TEXT)

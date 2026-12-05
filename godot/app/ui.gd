@@ -85,7 +85,8 @@ static func button(text: String, cb: Callable, variation: String = "", big: bool
 	else:
 		b.custom_minimum_size.y = 38
 	b.focus_mode = Control.FOCUS_ALL
-	b.pressed.connect(cb)
+	if cb.is_valid():
+		b.pressed.connect(cb)
 	return b
 
 

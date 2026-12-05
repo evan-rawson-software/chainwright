@@ -123,10 +123,13 @@ static func travel(from: Rect2, to: Control, app: Node, label: String = "") -> v
 		ghost.add_child(l)
 	layer.add_child(ghost)
 	# Where it lands is read each frame (the deck row may still be laying itself out).
+	# By id: the row may be drawn again (and `to` freed) before the card lands.
+	var to_id := to.get_instance_id()
 	var place := func(k: float) -> void:
 		if not is_instance_valid(ghost):
 			return
-		var dest := to.get_global_rect() if is_instance_valid(to) and to.is_inside_tree() else from
+		var target := instance_from_id(to_id) as Control
+		var dest := target.get_global_rect() if target != null and target.is_inside_tree() else from
 		ghost.global_position = from.position.lerp(dest.position, k)
 		ghost.size = from.size.lerp(dest.size, k)
 	place.call(0.0)
