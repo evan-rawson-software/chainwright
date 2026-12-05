@@ -1108,8 +1108,10 @@ below it.
 
 The first time the player reaches each run screen, a short tip appears at the top of it: one to
 three sentences on what the screen is for and the one thing most worth knowing. Screens with a
-tip: the opening draft, arrange deck, the map, the screen before a fight, the fight, after a
-fight, the reward, the rest site, the shop, an event, a Rival node's fight, and between floors.
+tip: the opening draft, arrange deck, the map, the screen before a fight, the fight, the reward,
+the rest site, the shop, an event, a Rival node's fight, and between floors. The recap of a fight
+(section 8) has a tip of its own, shown with the recap the first time the screen it sits on is
+not showing its own tip, so there is never more than one tip on a screen.
 
 - A tip has a "Got it" button and is not shown again once dismissed or once the player has left
   that screen. "Turn off tips" stops all of them; the How to play page can turn them back on and
