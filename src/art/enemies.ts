@@ -108,37 +108,38 @@ function sigil(name: SigilName, a: string): string {
   }
 }
 
-// Words in an id that choose a part (first match wins).
-const HEAD_WORDS: [RegExp, HeadName][] = [
-  [/golem|engine/, 'golem'],
-  [/ossuary|bone|skull|herald/, 'skull'],
-  [/queen|magistrate|matron/, 'crowned'],
-  [/brute|thornback|reaver|tyrant/, 'horned'],
-  [/mother/, 'beast'],
-  [/witch|hag|apothecary|alchemist|abbess|cantor|chorister|penitent|acolyte|censer/, 'hood'],
-  [/warden|sentinel|sentry|knight|lancer|bellwright/, 'helm'],
-  [/duelist|fencer|dancer|cutpurse/, 'mask'],
-  [/hauler|keeper|reeve|ringer/, 'beast'],
+// Words in an id that narrow a part to a few that fit (first match wins); the id's hash picks among
+// them, so enemies with the same word still differ.
+const HEAD_WORDS: [RegExp, HeadName[]][] = [
+  [/golem|engine/, ['golem']],
+  [/ossuary|bone|skull|herald/, ['skull']],
+  [/queen|magistrate|matron/, ['crowned']],
+  [/brute|thornback|reaver|tyrant/, ['horned', 'beast']],
+  [/mother/, ['beast', 'crowned']],
+  [/witch|hag|apothecary|alchemist|abbess|cantor|chorister|penitent|acolyte|censer/, ['hood', 'mask', 'skull']],
+  [/warden|sentinel|sentry|knight|lancer|bellwright/, ['helm', 'horned', 'mask']],
+  [/duelist|fencer|dancer|cutpurse/, ['mask', 'hood']],
+  [/hauler|keeper|reeve|ringer/, ['beast', 'golem', 'horned']],
 ];
-const ITEM_WORDS: [RegExp, ItemName][] = [
-  [/bell/, 'bell'],
-  [/lantern/, 'lantern'],
-  [/censer/, 'censer'],
-  [/hook|gaff/, 'hook'],
-  [/lancer|sentry|warden/, 'spear'],
-  [/witch|hag|abbess|chorister|magistrate|herald/, 'staffOrb'],
-  [/apothecary|alchemist|plague|silt/, 'flask'],
-  [/golem|tyrant|foundry|engine/, 'hammer'],
-  [/chain|lock/, 'chain'],
-  [/fencer|duelist|dancer|knight/, 'sword'],
-  [/cutpurse|sluice/, 'dagger'],
-  [/reaver|brute|reeve/, 'axe'],
-  [/sentinel|matron/, 'heater'],
-  [/cantor|acolyte|penitent/, 'censer'],
+const ITEM_WORDS: [RegExp, ItemName[]][] = [
+  [/bell/, ['bell']],
+  [/lantern/, ['lantern']],
+  [/censer/, ['censer']],
+  [/hook|gaff/, ['hook']],
+  [/lancer|sentry|warden/, ['spear', 'banner', 'heater', 'hammer']],
+  [/witch|hag|abbess|chorister|magistrate|herald/, ['staffOrb', 'banner', 'lantern']],
+  [/apothecary|alchemist|plague|silt/, ['flask', 'censer']],
+  [/golem|tyrant|foundry|engine/, ['hammer', 'chain']],
+  [/chain|lock/, ['chain', 'hook', 'hammer']],
+  [/fencer|duelist|dancer|knight/, ['sword', 'dagger', 'spear']],
+  [/cutpurse|sluice/, ['dagger', 'hook']],
+  [/reaver|brute|reeve/, ['axe', 'hammer']],
+  [/sentinel|matron/, ['heater', 'spear']],
+  [/cantor|acolyte|penitent/, ['censer', 'lantern', 'bell']],
 ];
 const BODY_FOR: Partial<Record<HeadName, BodyName[]>> = {
   hood: ['robe', 'lean'],
-  helm: ['plate'],
+  helm: ['plate', 'lean'],
   horned: ['hunch', 'plate'],
   skull: ['robe', 'plate'],
   crowned: ['robe', 'plate'],
@@ -152,9 +153,12 @@ const MATERIAL_FOR: Record<BodyName, Material> = { robe: 'cloth', plate: 'iron',
 export function enemyParts(id: string, tier: Tier): Parts {
   const p = picker(`enemy:${id}`);
   const words = id.toLowerCase();
-  const head = HEAD_WORDS.find(([re]) => re.test(words))?.[1] ?? p.pick(Object.keys(HEADS) as HeadName[]);
+  let head = p.pick(HEAD_WORDS.find(([re]) => re.test(words))?.[1] ?? (Object.keys(HEADS) as HeadName[]));
+  // A boss never hides behind a plain mask or hood: it wears a crown.
+  if (tier === 'boss' && (head === 'mask' || head === 'hood')) head = 'crowned';
   const body = p.pick(BODY_FOR[head] ?? (Object.keys(BODIES) as BodyName[]));
-  const item = ITEM_WORDS.find(([re]) => re.test(words))?.[1] ?? (p.int(5) === 0 ? null : p.pick(ITEMS));
+  const itemWords = ITEM_WORDS.find(([re]) => re.test(words))?.[1];
+  const item = itemWords ? p.pick(itemWords) : p.int(5) === 0 ? null : p.pick(ITEMS);
   const sig = tier === 'boss' ? p.pick(['halo', 'rays', 'arch'] as const) : p.pick(SIGILS);
   const accent = p.pick(ENEMY_ACCENTS);
   const side = p.int(2) === 0 ? 1 : -1;

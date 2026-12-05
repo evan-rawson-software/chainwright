@@ -77,7 +77,7 @@ export function titleBody(): { defs: string; body: string } {
   const w = gid('t', 'title');
   const chainTone = mix(BASE.ink, BASE.parchment, 34);
   // Each link turned along the curve with a rotation matrix built from the tangent (no trigonometry).
-  const pts = along([-14, 66], [190, 172], [350, 60], 26);
+  const pts = along([-14, 66], [190, 172], [350, 60], 22);
   const links = pts
     .slice(1)
     .map(([x, y], i) => {

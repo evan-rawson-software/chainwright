@@ -4378,3 +4378,14 @@ a {
   width: 18px;
   height: 18px;
 }
+
+/* Middle widths: keep the run bar on one line and the cards' bands lower, so a reward's buttons
+   stay in view under a tip and a recap. */
+@media (max-width: 1180px) {
+  .runbar__bar {
+    width: 140px;
+  }
+  .fcard--large .fcard__art {
+    height: 56px;
+  }
+}
