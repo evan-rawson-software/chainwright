@@ -805,6 +805,262 @@
           "outcome": "She rolls the stone back over the mouth. Some things are better left."
         }
       ]
+    },
+    {
+      "id": "vex-dead-substation",
+      "name": "The Dead Substation",
+      "text": "A relay station stands dark at the edge of the fen, its cables slack but its coils still wound tight inside their housings. Vex can feel what is left in them, a faint hum in the teeth. Wired into the right terminal, the old current would answer again.",
+      "requires": [
+        { "kind": "character", "ids": ["vex"] }
+      ],
+      "choices": [
+        {
+          "label": "Wire yourself in",
+          "summary": "For the rest of the run, start every fight with 1 extra energy. Lose 5 maximum health.",
+          "effects": [
+            { "op": "startingBonus", "energy": 1 },
+            { "op": "changeMaxHealth", "amount": -5 }
+          ],
+          "outcome": "The current finds its way in and does not leave. Every fight now starts with a charge already waiting."
+        },
+        {
+          "label": "Strip the coils",
+          "summary": "Lose 7 health. Choose 1 of 3 random uncommon Vex cards.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 7 }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 7 },
+            { "op": "addRandomCard", "choiceOf": 3, "rarity": "uncommon", "pool": "character" }
+          ],
+          "outcome": "The last of the charge bites on the way out. Three coils come free, and one of them is worth keeping."
+        },
+        {
+          "label": "Sell the copper",
+          "summary": "Gain 45 gold.",
+          "effects": [
+            { "op": "gainGold", "amount": 45 }
+          ],
+          "outcome": "Stripped and coiled, the copper weighs more than it looked. The scrap dealers will pay for every strand."
+        }
+      ]
+    },
+    {
+      "id": "vex-lightning-rod",
+      "name": "The Lightning Rod",
+      "text": "An iron rod rises from a hill of slag, blackened at the tip where the storms have struck it. The sky above it is already turning. Under the hill a tinker has set up a bench to tune whatever travellers bring him, for a price.",
+      "requires": [
+        { "kind": "character", "ids": ["vex"] }
+      ],
+      "choices": [
+        {
+          "label": "Stand at the rod",
+          "summary": "50%: upgrade 2 random Vex cards in your deck (1 if you have only one). 50%: lose 9 health.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 9 },
+            { "kind": "deckHasCards", "atLeast": 1, "filter": { "owner": "vex", "upgraded": false } }
+          ],
+          "effects": [
+            { "op": "chance", "outcomes": [
+              { "weight": 50, "effects": [{ "op": "upgradeCard", "count": 2, "mode": "random", "filter": { "owner": "vex" } }],
+                "outcome": "The bolt comes down clean and runs straight through into the cards." },
+              { "weight": 50, "effects": [{ "op": "loseHealth", "amount": 9 }],
+                "outcome": "The bolt comes down wrong and throws Vex halfway down the hill." }
+            ] }
+          ],
+          "outcome": "Vex climbs the slag, takes hold of the rod and waits for the sky."
+        },
+        {
+          "label": "Retune a card",
+          "summary": "Pay 35 gold. Choose a card of 0.5s or longer: it takes 0.4s less to play. Your deck comes round sooner but earns less energy while that card plays.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 35 },
+            { "kind": "deckHasCards", "atLeast": 1, "filter": { "minDurationMs": 500 } }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 35 },
+            { "op": "changeDuration", "mode": "choose", "amountMs": -400, "filter": { "minDurationMs": 500 } }
+          ],
+          "outcome": "The tinker tightens something small with a very small key. It runs quicker now."
+        },
+        {
+          "label": "Step back",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "The first bolt strikes the rod as Vex reaches the road. The thunder follows a moment later."
+        }
+      ]
+    },
+    {
+      "id": "brakka-blood-altar",
+      "name": "The Blood Altar",
+      "text": "In a ring of standing stones, a flat altar is stained dark from long use. Brakka knows the old rite: blood given here comes back as strength, and more blood buys more. The bowl beside it is still wet.",
+      "requires": [
+        { "kind": "character", "ids": ["brakka"] }
+      ],
+      "choices": [
+        {
+          "label": "Give blood",
+          "summary": "Lose 8 health. Upgrade 2 random Brakka cards in your deck (1 if you have only one).",
+          "requires": [
+            { "kind": "healthAbove", "amount": 8 },
+            { "kind": "deckHasCards", "atLeast": 1, "filter": { "owner": "brakka", "upgraded": false } }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 8 },
+            { "op": "upgradeCard", "count": 2, "mode": "random", "filter": { "owner": "brakka" } }
+          ],
+          "outcome": "Brakka opens a palm over the bowl and lets it run. Their weapons feel heavier afterwards, and right."
+        },
+        {
+          "label": "Give more",
+          "summary": "For the rest of the run, start every fight with 1 Might. Lose 6 maximum health.",
+          "effects": [
+            { "op": "startingBonus", "might": 1 },
+            { "op": "changeMaxHealth", "amount": -6 }
+          ],
+          "outcome": "The stones take more than Brakka offered. What they give back stays for good."
+        },
+        {
+          "label": "Walk on",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "Brakka leaves the bowl as they found it."
+        }
+      ]
+    },
+    {
+      "id": "brakka-leech-wifes-hut",
+      "name": "The Leech-Wife's Hut",
+      "text": "A hut on stilts stands over the marsh, its walls hung with jars of slow black leeches. The woman inside looks Brakka over and names a price for each of her cures. She will also take payment in blood, which she seems to prefer.",
+      "requires": [
+        { "kind": "character", "ids": ["brakka"] }
+      ],
+      "choices": [
+        {
+          "label": "Be bled",
+          "summary": "Remove a card of your choice. Lose 6 health.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 6 },
+            { "kind": "deckHasCards", "atLeast": 2 }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 6 },
+            { "op": "removeCard", "mode": "choose" }
+          ],
+          "outcome": "She sets the leeches out in a row and lets them work. Something Brakka was carrying goes out with the blood."
+        },
+        {
+          "label": "Be stitched",
+          "summary": "Pay 30 gold. Heal 10.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 30 }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 30 },
+            { "op": "heal", "amount": 10 }
+          ],
+          "outcome": "She sews with black thread and a curved needle, and does not hurry."
+        },
+        {
+          "label": "Trade scars",
+          "summary": "Pay 45 gold. Gain 5 maximum health and 5 health.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 45 }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 45 },
+            { "op": "changeMaxHealth", "amount": 5 }
+          ],
+          "outcome": "She rubs a paste into every old scar Brakka has. By morning they are thick and hard as bark."
+        },
+        {
+          "label": "Leave the hut",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "The leeches turn in their jars to watch Brakka go."
+        }
+      ]
+    },
+    {
+      "id": "odalys-war-table",
+      "name": "The War Table",
+      "text": "A command tent stands abandoned at a crossroads, its table still covered with maps and painted counters. Odalys reads the last battle on it at a glance and sees where it went wrong. The quartermaster who stayed behind will sell the dispatches of older campaigns from a chest under the table.",
+      "requires": [
+        { "kind": "character", "ids": ["odalys"] }
+      ],
+      "choices": [
+        {
+          "label": "Redraw the plan",
+          "summary": "For the rest of the run, your reload takes 0.5s less (never below 1.0s). Lose 5 maximum health.",
+          "effects": [
+            { "op": "changeReload", "amountMs": -500 },
+            { "op": "changeMaxHealth", "amount": -5 }
+          ],
+          "outcome": "She works through the night, moving counters until the plan runs without a pause. She has not slept well since."
+        },
+        {
+          "label": "Study old campaigns",
+          "summary": "Pay 40 gold. Choose 1 of 3 random uncommon Odalys cards.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 40 }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 40 },
+            { "op": "addRandomCard", "choiceOf": 3, "rarity": "uncommon", "pool": "character" }
+          ],
+          "outcome": "The quartermaster breaks three seals for her. One of the old plans is still good."
+        },
+        {
+          "label": "Leave the tent",
+          "summary": "Nothing happens.",
+          "effects": [],
+          "outcome": "She sets the last counter upright on her way out."
+        }
+      ]
+    },
+    {
+      "id": "odalys-drill-yard",
+      "name": "The Drill Yard",
+      "text": "A walled yard rings with a sergeant's voice and the stamp of a company at drill. The sergeant salutes Odalys and offers her the yard for the afternoon. His troops are tired, but they will practise whatever she shows them until they can do it without thinking.",
+      "requires": [
+        { "kind": "character", "ids": ["odalys"] }
+      ],
+      "choices": [
+        {
+          "label": "Drill it again",
+          "summary": "Choose a card. A copy of it, with any upgrade and duration change, is placed directly after it in your order. Lose 6 health.",
+          "requires": [
+            { "kind": "healthAbove", "amount": 6 }
+          ],
+          "effects": [
+            { "op": "loseHealth", "amount": 6 },
+            { "op": "duplicateCard", "mode": "choose" }
+          ],
+          "outcome": "She runs the same manoeuvre until her voice gives out. By the end the company does it in its sleep."
+        },
+        {
+          "label": "Drill for speed",
+          "summary": "Pay 30 gold. Choose a card of 0.4s or longer: it takes 0.3s less to play. Your deck comes round sooner but earns less energy while that card plays.",
+          "requires": [
+            { "kind": "goldAtLeast", "amount": 30 },
+            { "kind": "deckHasCards", "atLeast": 1, "filter": { "minDurationMs": 400 } }
+          ],
+          "effects": [
+            { "op": "loseGold", "amount": 30 },
+            { "op": "changeDuration", "mode": "choose", "amountMs": -300, "filter": { "minDurationMs": 400 } }
+          ],
+          "outcome": "The sergeant times them with a sand glass. Each pass they shave off a little more."
+        },
+        {
+          "label": "Dismiss the troops",
+          "summary": "Gain 40 gold.",
+          "effects": [
+            { "op": "gainGold", "amount": 40 }
+          ],
+          "outcome": "The sergeant pays her what the afternoon would have cost him, and sends his company to supper."
+        }
+      ]
     }
   ]
 }

@@ -157,18 +157,35 @@ export function finalHealth(r: BattleResult): { a: number; b: number } {
 const PRACTICE_SEED = 7;
 const PRACTICE_HEALTH = 60;
 /**
- * Whether decks whose cards read the player's health also practise hurt (practiceScore). On unless
- * the environment sets HURT_PRACTICE=0, so a balance report can be reproduced either way (DESIGN.md
- * 4.9: a character must meet the targets with and without a way of playing only its decks trigger).
+ * Which automated player plays (DESIGN.md 4.10, "How the new characters are measured"). The
+ * sensible bot judges deck orders, picks, upgrades and removals by practice fights; the two players
+ * differ only in the health they practise at, and neither knows which character it plays:
+ *
+ * - `plain` (HURT_PRACTICE=0): every deck is practised at full health only.
+ * - `careful` (HURT_PRACTICE=all): every deck is also practised at half health, and scores the
+ *   average of the two.
+ *
+ * With no HURT_PRACTICE the mode is `frozen`, which is NOT a third yardstick: it exists only so that
+ * what is already frozen stays exactly as it was. Kessa, Orrin and Nettle (whose runs must replay
+ * byte for byte), Vex and Odalys are played plain; a character whose own cards can read health
+ * (Brakka) is played careful. That is how the bundled rival decks are generated (4.10) and what the
+ * pinned balance tests run. Balance targets are measured with `plain` and `careful` explicitly.
  */
-export const HURT_PRACTICE = (typeof process === 'undefined' ? undefined : process.env.HURT_PRACTICE) !== '0';
+export type PracticeMode = 'plain' | 'careful' | 'frozen';
+export const PRACTICE_MODE: PracticeMode = (() => {
+  const v = typeof process === 'undefined' ? undefined : process.env.HURT_PRACTICE;
+  if (v === undefined || v === '') return 'frozen';
+  if (v === '0') return 'plain';
+  if (v === 'all') return 'careful';
+  throw new Error(`HURT_PRACTICE must be unset, "0" (plain player) or "all" (careful player); got "${v}"`);
+})();
 
 /**
- * Whether a deck holds a card that reads the player's health (Bloodied, or health you are missing:
- * DESIGN.md 3.3, 3.4). Only Brakka's cards do, so this is never true for the first three characters.
+ * The cards that read the player's health (Bloodied, or health you are missing: DESIGN.md 3.3, 3.4).
+ * Only Brakka's cards do.
  */
 const healthReaders = new WeakMap<Content, Set<string>>();
-function readsHealth(deck: readonly DeckEntry[], content: Content): boolean {
+function healthReaderIds(content: Content): Set<string> {
   let ids = healthReaders.get(content);
   if (!ids) {
     ids = new Set(
@@ -181,7 +198,19 @@ function readsHealth(deck: readonly DeckEntry[], content: Content): boolean {
     );
     healthReaders.set(content, ids);
   }
-  return deck.some((e) => ids.has(instanceCardId(e)));
+  return ids;
+}
+
+/**
+ * Whether this run's player also practises at half health (PRACTICE_MODE). Decided once per run, never
+ * per deck, so every deck the player compares is scored the same way. In the frozen mode it is true
+ * for a character whose own pool (its cards and the neutral ones) holds a card that reads health.
+ */
+function practisesHurt(character: CharacterId, content: Content): boolean {
+  if (PRACTICE_MODE === 'plain') return false;
+  if (PRACTICE_MODE === 'careful') return true;
+  const ids = healthReaderIds(content);
+  return content.cards.some((c) => (c.owner === character || c.owner === 'neutral') && ids.has(c.id));
 }
 
 /** One practice fight's score at a given health. */
@@ -196,13 +225,13 @@ function practiceFight(deck: readonly DeckEntry[], enemy: EnemyDef, content: Con
 }
 
 /**
- * How well a deck order does against a panel of opponents at full health (higher is better). A
- * deck whose cards read the player's health (Brakka's) is also practised hurt, at half health, and
- * scores the average: a run spends much of its time hurt, which is when those cards are strong, and
- * a full-health practice alone would never see Bloodied trigger early in a fight.
+ * How well a deck order does against a panel of opponents at full health (higher is better). With
+ * `hurt` (the careful player: practisesHurt) every deck is also
+ * practised at half health and scores the average: a run spends much of its time hurt, which is when
+ * those cards are strong, and a full-health practice alone would never see Bloodied trigger early in
+ * a fight.
  */
-function practiceScore(deck: readonly DeckEntry[], panel: readonly EnemyDef[], content: Content, extras: CombatantExtras = {}): number {
-  const hurt = HURT_PRACTICE && readsHealth(deck, content);
+function practiceScore(deck: readonly DeckEntry[], panel: readonly EnemyDef[], content: Content, extras: CombatantExtras, hurt: boolean): number {
   let s = 0;
   for (const enemy of panel) {
     s += practiceFight(deck, enemy, content, extras, PRACTICE_HEALTH);
@@ -240,7 +269,7 @@ function improveOrder(
   startScore?: number,
 ): { deck: DeckEntry[]; score: number } {
   let best = [...deck];
-  let bestScore = startScore ?? practiceScore(best, panel, ctx.content, ctx.extras);
+  let bestScore = startScore ?? practiceScore(best, panel, ctx.content, ctx.extras, ctx.hurt);
   if (best.length < 2) return { deck: best, score: bestScore };
   for (let i = 0; i < moves; i++) {
     const from = nextInt(ctx.rng, best.length);
@@ -249,7 +278,7 @@ function improveOrder(
     const cand = [...best];
     const [card] = cand.splice(from, 1);
     cand.splice(to, 0, card!);
-    const s = practiceScore(cand, panel, ctx.content, ctx.extras);
+    const s = practiceScore(cand, panel, ctx.content, ctx.extras, ctx.hurt);
     if (s > bestScore) {
       best = cand;
       bestScore = s;
@@ -269,7 +298,7 @@ function bestInsertion(ctx: Ctx, deck: readonly DeckEntry[], card: DeckEntry, pa
   for (const p of positions) {
     const cand = [...deck.slice(0, p), card, ...deck.slice(p)];
     if (orderScore(cand, content, extras) < endScore - 10) continue; // a new fizzle
-    const s = practiceScore(cand, panel, content, extras);
+    const s = practiceScore(cand, panel, content, extras, ctx.hurt);
     if (s > bestScore) {
       best = cand;
       bestScore = s;
@@ -277,7 +306,7 @@ function bestInsertion(ctx: Ctx, deck: readonly DeckEntry[], card: DeckEntry, pa
   }
   if (best.length === 0) {
     best = [...deck, card];
-    bestScore = practiceScore(best, panel, content, extras);
+    bestScore = practiceScore(best, panel, content, extras, ctx.hurt);
   }
   return { deck: best, score: bestScore };
 }
@@ -459,7 +488,7 @@ function changeGain(ctx: Ctx, state: RunState, slots: readonly number[], change:
     seen.add(k);
     const samples = transform ? 3 : 1;
     let g = 0;
-    for (let k = 0; k < samples; k++) g += practiceScore(change([...state.deck], slot), panel, ctx.content, ctx.extras) - base;
+    for (let k = 0; k < samples; k++) g += practiceScore(change([...state.deck], slot), panel, ctx.content, ctx.extras, ctx.hurt) - base;
     gains.push(g / samples);
   }
   return mode === 'choose' ? Math.max(...gains) : gains.reduce((a, b) => a + b, 0) / gains.length;
@@ -474,7 +503,7 @@ function addGain(ctx: Ctx, state: RunState, card: string): number {
 /** Practice gain of the player's permanent extras changing. */
 function extrasGain(ctx: Ctx, state: RunState, extras: CombatantExtras): number {
   const panel = panelFor(state, ctx.content);
-  return practiceScore(state.deck, panel, ctx.content, extras) - practiceOfCurrent(ctx, state.deck, panel);
+  return practiceScore(state.deck, panel, ctx.content, extras, ctx.hurt) - practiceOfCurrent(ctx, state.deck, panel);
 }
 
 /** Expected health lost, and the share of losses, of a fight of `kind` now (simulated against the panel). */
@@ -633,7 +662,7 @@ function shopChoice(
     state.deck.forEach((e, i) => {
       if (seen.has(instanceKey(e))) return;
       seen.add(instanceKey(e));
-      const sc = practiceScore(state.deck.filter((_, j) => j !== i), panel, content, ctx.extras);
+      const sc = practiceScore(state.deck.filter((_, j) => j !== i), panel, content, ctx.extras, ctx.hurt);
       const gain = sc - current;
       const value = gain * h - v.removal.price * gv;
       if (gain >= MIN_GAIN && value > bestValue) {
@@ -645,7 +674,7 @@ function shopChoice(
   if (v.upgrade.canBuy) {
     const up: Change = (d, i) => ((d[i] = upgradeInstance(d[i]!, content)), d);
     const slot = bestSlot(ctx, state, upgradeableSlots(state), up);
-    const sc = practiceScore(up([...state.deck], slot), panel, content, ctx.extras);
+    const sc = practiceScore(up([...state.deck], slot), panel, content, ctx.extras, ctx.hurt);
     const gain = sc - current;
     const value = gain * h - v.upgrade.price * gv;
     if (gain >= MIN_GAIN && value > bestValue) {
@@ -753,6 +782,8 @@ interface Ctx {
   bot: BotName;
   /** The player's extras (starting bonus, reload) for practice fights; refreshed each decision. */
   extras: CombatantExtras;
+  /** Whether practice fights are also fought hurt (practisesHurt, for the run's character). */
+  hurt: boolean;
   /** Cached practice score of the current deck order (sensible), keyed by the panel. */
   cache: { deck: string; panel: string; score: number } | null;
 }
@@ -761,7 +792,7 @@ function practiceOfCurrent(ctx: Ctx, deck: readonly DeckEntry[], panel: readonly
   const dk = keyOf(deck) + JSON.stringify(ctx.extras);
   const pk = panel.map((e) => e.id).join(',');
   if (ctx.cache && ctx.cache.deck === dk && ctx.cache.panel === pk) return ctx.cache.score;
-  const score = practiceScore(deck, panel, ctx.content, ctx.extras);
+  const score = practiceScore(deck, panel, ctx.content, ctx.extras, ctx.hurt);
   ctx.cache = { deck: dk, panel: pk, score };
   return score;
 }
@@ -809,7 +840,7 @@ function bestSlot(ctx: Ctx, state: RunState, slots: readonly number[], change: (
     const k = instanceKey(state.deck[slot]!);
     if (seen.has(k)) continue;
     seen.add(k);
-    const s = practiceScore(change([...state.deck], slot), panel, ctx.content, ctx.extras);
+    const s = practiceScore(change([...state.deck], slot), panel, ctx.content, ctx.extras, ctx.hurt);
     if (s > bestScore) {
       best = slot;
       bestScore = s;
@@ -1046,7 +1077,7 @@ export function playBotRun(
   content: Content = defaultContent,
   rivals: RivalPools = { bundled: defaultRivals },
 ): RunSummary {
-  const ctx: Ctx = { content, rng: createRng(seed, BOT_STREAM + { naive: 1, sensible: 2, ordered: 3 }[bot]), bot, extras: {}, cache: null };
+  const ctx: Ctx = { content, rng: createRng(seed, BOT_STREAM + { naive: 1, sensible: 2, ordered: 3 }[bot]), bot, extras: {}, hurt: practisesHurt(character, content), cache: null };
   const rec = {
     picks: [] as PickRecord[],
     rests: { healed: 0, upgraded: 0 },

@@ -71,18 +71,19 @@ describe('whole-run difficulty (sensible bot, real content, three floors)', () =
   it('the seeded runs end where the tuned content left them (DESIGN.md 4.9, pinned)', () => {
     // Ten runs per character cannot show a character inside DESIGN.md 4.9's bands: a rate from ten
     // runs is uncertain by about 15 points either way, wider than the bands themselves. The bands are
-    // checked by `npm run balance:run` (2,000 runs each; Brakka also with HURT_PRACTICE=0). What ten
+    // checked by `npm run balance:run` with the plain and the careful player (HURT_PRACTICE=0 and
+    // HURT_PRACTICE=all; DESIGN.md 4.10). These runs use the frozen default mode (bots.ts). What ten
     // seeded runs can do is notice that something moved: each character's runs are pinned, one
     // letter a run (W: won; otherwise the floor it ended on). Any change to the cards, enemies,
     // rules, bot or draft that changes how these runs end fails here; then re-run balance:run,
     // check the bands, and update the pins.
     const pinned: Record<string, string> = {
-      kessa: '13W13W1221',
-      orrin: '1W21222W21',
-      nettle: '1W11123312',
-      vex: '123323W111',
-      brakka: '1W31W12122',
-      odalys: '32332WWW12',
+      kessa: '12W13W1211',
+      orrin: '1W22221W21',
+      nettle: '1211123312',
+      vex: '1WW3331111',
+      brakka: '2W322W2W23',
+      odalys: '132W3W1W11',
     };
     const ends = (c: string) => runs.filter((r) => r.character === c).map((r) => (r.victory ? 'W' : String(r.floor))).join('');
     expect(Object.fromEntries(CHARACTERS.map((c) => [c, ends(c)]))).toEqual(pinned);

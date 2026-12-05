@@ -6,6 +6,9 @@ import { cardView } from '../../src/ui/cardView';
 import { forecastNotes, forecastSummary, readsHealth, tileAriaLabel } from '../../src/ui/forecastView';
 import { fight } from '../sim/helpers';
 
+/** Hack's step: 1 damage for each this much health missing (a tuning number, read from the content). */
+const HACK_PER = ((getCard('hack').effect[0] as { amount: { div: number } }).amount).div;
+
 function logOf(r: BattleResult): LogEntry[] {
   return buildLog(r.events, { names: { a: 'You', b: 'Foe' }, plays: { a: r.schedule.a.plays, b: r.schedule.b.plays } });
 }
@@ -331,7 +334,7 @@ describe('forecast notes', () => {
     expect(full[1]!.why).toMatch(/^Bloodied needs you at half your maximum health or below when it starts\. The forecast starts from full health, and you are still above half/);
     const hurt = { health: 30, maxHealth: 70 };
     const n = forecastNotes(cards, forecastPass(d, hurt), undefined, hurt);
-    expect(n[0]!.value!.label).toBe(`40 health missing: adds ${Math.floor(40 / 5)} damage`);
+    expect(n[0]!.value!.label).toBe(`40 health missing: adds ${Math.floor(40 / HACK_PER)} damage`);
     expect(n[0]!.value!.detail).toMatch(/The forecast starts from your current health, 30 of 70, with what your cards lose or heal before it, so it reads 40 health missing/);
     expect(n[1]).toMatchObject({ condition: { met: true, label: 'Bloodied' }, why: null });
     const above = { health: 36, maxHealth: 70 };
@@ -345,7 +348,7 @@ describe('forecast notes', () => {
     for (const rep of ['echo', 'rehearse', 'encore']) {
       const d = ['hack', rep];
       const n = forecastNotes(d.map((id) => getCard(id)), forecastPass(d, hurt), undefined, hurt);
-      expect(n[1]).toMatchObject({ echo: 'Echoes Hack', value: { label: `40 health missing: adds ${Math.floor(40 / 5)} damage`, ok: true }, why: null });
+      expect(n[1]).toMatchObject({ echo: 'Echoes Hack', value: { label: `40 health missing: adds ${Math.floor(40 / HACK_PER)} damage`, ok: true }, why: null });
       expect(n[1]!.value!.detail).toMatch(/^It repeats Hack, reading the health you are missing when the repeat plays\. .*30 of 70.*40 health missing/);
       // Cleave's Bloodied line is repeated as Cleave played: on at 30 of 70, off at full health.
       const c = ['cleave', rep];

@@ -10,7 +10,7 @@ is about building a sequence that works: a chain.
 ## 1. Platform plan
 
 - **Now:** a TypeScript web app served from GitHub Pages out of this repository.
-- **Later:** a Godot app using Steam for multiplayer.
+- **Next:** a Godot app using Steam for multiplayer, alongside the web app (section 11).
 - **Consequence:** the game rules live in a simulation module with no rendering, no browser APIs,
   no wall clock and no floating-point time. Content (cards, characters, enemies) is plain JSON.
   Both are meant to be ported or reused directly. The web UI only replays what the simulation
@@ -467,53 +467,53 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 | Procession+ | 0 | 0.5 | Gain 1 energy, plus 1 for each 2 cards before this one. |
 | Grand Overture+ | 0 | 1.5 | Gain 1 energy. Opener: gain 6 energy instead. |
 | Long Game+ | 1 | 1.0 | Deal 5 damage for each Reload. |
-| Spark+ | 0 | 0.5 | Deal 3 damage. If you have 3 or more energy: deal 7 instead. |
-| Siphon+ | 1 | 1.0 | Deal 6 damage. The enemy loses 1 energy. |
+| Spark+ | 0 | 0.5 | Deal 3 damage. If you have 3 or more energy: deal 8 instead. |
+| Siphon+ | 1 | 1.0 | Deal 7 damage. The enemy loses 1 energy. |
 | Capacitor+ | 0 | 1.0 | Gain 2 energy. |
-| Static Guard+ | 1 | 1.0 | Gain 7 Block. If you have 3 or more energy: gain 12 Block instead. |
-| Discharge+ | all | 1.0 | Spend all your energy, up to 4. Deal 7 damage for each energy spent. |
-| Ground+ | all | 1.0 | Spend all your energy, up to 3. Gain 7 Block for each energy spent. |
+| Static Guard+ | 1 | 1.0 | Gain 8 Block. If you have 3 or more energy: gain 13 Block instead. |
+| Discharge+ | all | 1.0 | Spend all your energy, up to 4. Deal 8 damage for each energy spent. |
+| Ground+ | all | 1.0 | Spend all your energy, up to 3. Gain 8 Block for each energy spent. |
 | Arc+ | 1 | 0.6 | Deal 6 damage. Link (after Skill): gain 1 energy. |
 | Trickle Charge+ | 0 | 0.6 | Gain 1 energy and 4 Block. |
-| Jolt+ | 2 | 0.8 | Deal 14 damage. |
+| Jolt+ | 2 | 0.8 | Deal 15 damage. |
 | Dampen+ | 1 | 0.8 | The enemy loses 4 energy. |
 | Insulate+ | 1 | 1.0 | Gain 8 Block and 1 energy. |
 | Overcharge+ | 0 | 1.0 | Gain 4 energy. |
-| Brownout+ | 2 | 1.0 | Deal 15 damage. The enemy loses 2 energy. |
-| Surge+ | all | 1.2 | Spend all your energy, up to 6. Deal 6 damage for each energy spent. |
-| Feedback+ | 1 | 1.0 | Deal 7 damage. If you have 3 or more energy: deal 15 instead. |
+| Brownout+ | 2 | 1.0 | Deal 18 damage. The enemy loses 2 energy. |
+| Surge+ | all | 1.2 | Spend all your energy, up to 6. Deal 7 damage for each energy spent. |
+| Feedback+ | 1 | 1.0 | Deal 7 damage. If you have 3 or more energy: deal 16 instead. |
 | Null Field+ | 1 | 1.2 | Gain 12 Block. The enemy loses 1 energy. |
-| Short Fuse+ | 1 | 0.4 | Deal 8 damage. The enemy loses 1 energy. |
+| Short Fuse+ | 1 | 0.4 | Deal 9 damage. The enemy loses 1 energy. |
 | Stored Power+ | 0 | 1.0 | Gain 3 Block. If you have 5 or more energy: gain 16 Block instead. |
 | Residual Charge+ | 1 | 0.6 | Gain 1 energy. If you have 4 or more energy: gain 5 energy instead. |
-| Thunderhead+ | all | 2.0 | Spend all your energy, up to 8. Deal 7 damage for each energy spent. |
+| Thunderhead+ | all | 2.0 | Spend all your energy, up to 8. Deal 8 damage for each energy spent. |
 | Blackout+ | 1 | 2.0 | The enemy loses 6 energy. |
 | Perpetual Engine+ | 0 | 1.5 | Gain 3 energy, plus 1 for each Reload. |
-| Chain Lightning+ | 3 | 1.0 | Deal 9 damage three times. |
+| Chain Lightning+ | 3 | 1.0 | Deal 10 damage three times. |
 | Faraday Cage+ | all | 1.5 | Spend all your energy, up to 6. Gain 9 Block for each energy spent. |
-| Cleave+ | 1 | 1.0 | Deal 8 damage. Bloodied: deal 12 instead. |
-| Bloodletting+ | 0 | 0.6 | Lose 1 health. Gain 2 energy. |
-| Gash+ | 0 | 0.6 | Lose 1 health. Deal 7 damage. |
-| Scar Tissue+ | 1 | 1.0 | Gain 8 Block. Bloodied: gain 13 Block instead. |
-| Hack+ | 1 | 0.8 | Deal 3 damage, plus 1 for each 4 health you are missing. |
-| Lick Wounds+ | 1 | 1.2 | Heal 4. Bloodied: heal 7 instead. |
-| Grit+ | 1 | 1.2 | Gain 7 Block, plus 1 for each 6 health you are missing. |
-| Blood Price+ | 2 | 1.5 | Lose 3 health. Deal 23 damage. |
-| Leeching Strike+ | 1 | 1.0 | Deal 6 damage and heal 3. |
-| Brace for Pain+ | 0 | 0.5 | Lose 1 health. Gain 7 Block. |
-| Bare Teeth+ | 1 | 0.8 | Gain 1 Might. Bloodied: gain 2 Might instead. |
+| Cleave+ | 1 | 1.0 | Deal 9 damage. Bloodied: deal 15 instead. |
+| Bloodletting+ | 0 | 0.6 | Lose 1 health. Gain 3 energy. |
+| Gash+ | 0 | 0.6 | Lose 1 health. Deal 9 damage. |
+| Scar Tissue+ | 1 | 1.0 | Gain 10 Block. Bloodied: gain 16 Block instead. |
+| Hack+ | 1 | 0.8 | Deal 4 damage, plus 1 for each 2 health you are missing. |
+| Lick Wounds+ | 1 | 1.2 | Heal 6. Bloodied: heal 10 instead. |
+| Grit+ | 1 | 1.2 | Gain 7 Block, plus 1 for each 3 health you are missing. |
+| Blood Price+ | 2 | 1.5 | Lose 3 health. Deal 24 damage. |
+| Leeching Strike+ | 1 | 1.0 | Deal 8 damage and heal 3. |
+| Brace for Pain+ | 0 | 0.5 | Lose 1 health. Gain 9 Block. |
+| Bare Teeth+ | 1 | 0.8 | Gain 2 Might. Bloodied: gain 3 Might instead. |
 | Frenzy+ | 2 | 1.0 | Deal 5 damage three times. Bloodied: deal 5 damage four times instead. |
-| Blood Pact+ | 0 | 1.0 | Lose 3 health. Gain 2 Might. |
-| Crimson Tide+ | 2 | 1.2 | Deal 9 damage, plus 1 for each 3 health you are missing. |
-| Second Skin+ | 2 | 2.0 | Gain 16 Block, plus 1 for each 3 health you are missing. |
-| Feast+ | 2 | 1.5 | Deal 13 damage and heal 5. |
-| Adrenaline+ | 0 | 0.5 | Gain 1 energy. Bloodied: gain 4 energy instead. |
+| Blood Pact+ | 0 | 1.0 | Lose 2 health. Gain 3 Might. |
+| Crimson Tide+ | 2 | 1.2 | Deal 9 damage, plus 1 for each 2 health you are missing. |
+| Second Skin+ | 2 | 2.0 | Gain 16 Block, plus 1 for each 2 health you are missing. |
+| Feast+ | 2 | 1.5 | Deal 15 damage and heal 6. |
+| Adrenaline+ | 0 | 0.5 | Gain 1 energy. Bloodied: gain 5 energy instead. |
 | Death Wish+ | 0 | 0.5 | Lose 1 health. Your next Attack deals double damage. |
-| Rend+ | 1 | 1.2 | Deal 5 damage twice. Bloodied: heal 3. |
-| Last Stand+ | 1 | 1.0 | Gain 9 Block, plus half the health you are missing. |
-| Executioner+ | 2 | 2.5 | Deal 17 damage, plus half the health you are missing. |
+| Rend+ | 1 | 1.2 | Deal 6 damage twice. Bloodied: heal 4. |
+| Last Stand+ | 1 | 1.0 | Gain 3 Block, plus half the health you are missing. |
+| Executioner+ | 2 | 2.5 | Deal 14 damage, plus half the health you are missing. |
 | Blood Moon+ | 1 | 1.5 | Lose 4 health. Gain 5 Might. |
-| Undying+ | 1 | 2.0 | Heal 6. Bloodied: heal 16 instead. |
+| Undying+ | 1 | 2.0 | Heal 4. Bloodied: heal 16 instead. |
 | Berserk+ | 0 | 1.0 | Lose 4 health. Deal 9 damage three times. |
 | Opening Volley+ | 1 | 0.8 | Deal 5 damage twice. Opener: deal 5 damage four times instead. |
 | Closing Argument+ | 1 | 1.0 | Deal 7 damage. Closer: deal 17 instead. |
@@ -542,7 +542,7 @@ the base card's row in sections 4.1 to 4.4 still holds for everything else. All 
 
 ### 4.6 Vex, the Conduit
 
-Energy. Banks it, spends it all at once, and starves the enemy of theirs. Starting health 60.
+Energy. Banks it, spends it all at once, and starves the enemy of theirs. Starting health 56.
 
 Vex's cards use only rules that already exist: energy gain, energy drain, cost "all" and "if you
 have N or more energy". An enemy with no energy fizzles its cards (section 2.3), which is how Vex
@@ -554,17 +554,17 @@ defends.
 | Siphon | Common | Attack | 1 | 1.0 | Deal 4 damage. The enemy loses 1 energy. |
 | Capacitor | Common | Skill | 0 | 1.4 | Gain 2 energy. |
 | Static Guard | Common | Guard | 1 | 1.0 | Gain 5 Block. If you have 3 or more energy: gain 9 Block instead. |
-| Discharge | Common | Attack | all | 1.0 | Spend all your energy, up to 3. Deal 7 damage for each energy spent. |
+| Discharge | Common | Attack | all | 1.0 | Spend all your energy, up to 3. Deal 6 damage for each energy spent. |
 | Ground | Common | Guard | all | 1.0 | Spend all your energy, up to 3. Gain 6 Block for each energy spent. |
 | Arc | Common | Attack | 1 | 0.6 | Deal 4 damage. Link (after Skill): gain 1 energy. |
 | Trickle Charge | Common | Skill | 0 | 0.6 | Gain 1 energy and 2 Block. |
-| Jolt | Common | Attack | 2 | 0.8 | Deal 10 damage. |
+| Jolt | Common | Attack | 2 | 0.8 | Deal 9 damage. |
 | Dampen | Common | Skill | 1 | 0.8 | The enemy loses 3 energy. |
 | Insulate | Common | Guard | 1 | 1.0 | Gain 5 Block and 1 energy. |
 | Overcharge | Uncommon | Skill | 0 | 1.5 | Gain 4 energy. |
-| Brownout | Uncommon | Attack | 2 | 1.0 | Deal 12 damage. The enemy loses 2 energy. |
+| Brownout | Uncommon | Attack | 2 | 1.0 | Deal 13 damage. The enemy loses 2 energy. |
 | Surge | Uncommon | Attack | all | 1.2 | Spend all your energy, up to 5. Deal 6 damage for each energy spent. |
-| Feedback | Uncommon | Attack | 1 | 1.0 | Deal 7 damage. If you have 4 or more energy: deal 15 instead. |
+| Feedback | Uncommon | Attack | 1 | 1.0 | Deal 7 damage. If you have 4 or more energy: deal 16 instead. |
 | Null Field | Uncommon | Guard | 1 | 1.2 | Gain 9 Block. The enemy loses 1 energy. |
 | Short Fuse | Uncommon | Attack | 1 | 0.4 | Deal 6 damage. The enemy loses 1 energy. |
 | Stored Power | Uncommon | Guard | 0 | 1.0 | Gain 3 Block. If you have 5 or more energy: gain 12 Block instead. |
@@ -578,7 +578,7 @@ defends.
 ### 4.7 Brakka, the Reaver
 
 Blood. Pays health for power, hits harder the more hurt they are, and takes some of it back.
-Starting health 63.
+Starting health 64.
 
 Brakka uses two additions to the rules: the **Bloodied** condition (section 3.3) and the **missing
 health** value (section 3.4). Because health carries between fights, a hurt Brakka starts the next
@@ -586,35 +586,35 @@ fight already stronger and already closer to death.
 
 | Card | Rarity | Type | Cost | Duration | Effect |
 |---|---|---|---|---|---|
-| Cleave | Common | Attack | 1 | 1.0 | Deal 6 damage. Bloodied: deal 9 instead. |
+| Cleave | Common | Attack | 1 | 1.0 | Deal 4 damage. Bloodied: deal 11 instead. |
 | Bloodletting | Common | Skill | 0 | 0.6 | Lose 2 health. Gain 2 energy. |
-| Gash | Common | Attack | 0 | 0.6 | Lose 1 health. Deal 5 damage. |
-| Scar Tissue | Common | Guard | 1 | 1.0 | Gain 6 Block. Bloodied: gain 10 Block instead. |
-| Hack | Common | Attack | 1 | 0.8 | Deal 3 damage, plus 1 for each 5 health you are missing. |
-| Lick Wounds | Common | Skill | 1 | 1.2 | Heal 3. Bloodied: heal 5 instead. |
-| Grit | Common | Guard | 1 | 1.2 | Gain 5 Block, plus 1 for each 6 health you are missing. |
-| Blood Price | Common | Attack | 2 | 1.5 | Lose 3 health. Deal 18 damage. |
-| Leeching Strike | Common | Attack | 1 | 1.0 | Deal 5 damage and heal 2. |
-| Brace for Pain | Common | Guard | 0 | 0.5 | Lose 1 health. Gain 5 Block. |
+| Gash | Common | Attack | 0 | 0.6 | Lose 1 health. Deal 4 damage. |
+| Scar Tissue | Common | Guard | 1 | 1.0 | Gain 4 Block. Bloodied: gain 12 Block instead. |
+| Hack | Common | Attack | 1 | 0.8 | Deal 1 damage, plus 1 for each 3 health you are missing. |
+| Lick Wounds | Common | Skill | 1 | 1.2 | Heal 2. Bloodied: heal 6 instead. |
+| Grit | Common | Guard | 1 | 1.2 | Gain 3 Block, plus 1 for each 4 health you are missing. |
+| Blood Price | Common | Attack | 2 | 1.5 | Lose 3 health. Deal 16 damage. |
+| Leeching Strike | Common | Attack | 1 | 1.0 | Deal 4 damage and heal 2. |
+| Brace for Pain | Common | Guard | 0 | 0.5 | Lose 1 health. Gain 4 Block. |
 | Bare Teeth | Common | Skill | 1 | 1.2 | Gain 1 Might. Bloodied: gain 2 Might instead. |
-| Frenzy | Uncommon | Attack | 2 | 1.0 | Deal 4 damage three times. Bloodied: deal 4 damage four times instead. |
-| Blood Pact | Uncommon | Skill | 0 | 1.0 | Lose 4 health. Gain 2 Might. |
-| Crimson Tide | Uncommon | Attack | 2 | 1.2 | Deal 6 damage, plus 1 for each 3 health you are missing. |
-| Second Skin | Uncommon | Guard | 2 | 2.0 | Gain 12 Block, plus 1 for each 3 health you are missing. |
-| Feast | Uncommon | Attack | 2 | 1.5 | Deal 10 damage and heal 5. |
-| Adrenaline | Uncommon | Skill | 0 | 0.5 | Gain 1 energy. Bloodied: gain 3 energy instead. |
+| Frenzy | Uncommon | Attack | 2 | 1.0 | Deal 3 damage three times. Bloodied: deal 3 damage four times instead. |
+| Blood Pact | Uncommon | Skill | 0 | 1.0 | Lose 3 health. Gain 2 Might. |
+| Crimson Tide | Uncommon | Attack | 2 | 1.2 | Deal 4 damage, plus 1 for each 2 health you are missing. |
+| Second Skin | Uncommon | Guard | 2 | 2.0 | Gain 8 Block, plus 1 for each 2 health you are missing. |
+| Feast | Uncommon | Attack | 2 | 1.5 | Deal 9 damage and heal 5. |
+| Adrenaline | Uncommon | Skill | 0 | 0.5 | Gain 1 energy. Bloodied: gain 4 energy instead. |
 | Death Wish | Uncommon | Skill | 0 | 0.5 | Lose 2 health. Your next Attack deals double damage. |
 | Rend | Uncommon | Attack | 1 | 1.2 | Deal 4 damage twice. Bloodied: heal 3. |
-| Last Stand | Rare | Guard | 1 | 1.0 | Gain 5 Block, plus half the health you are missing. |
-| Executioner | Rare | Attack | 3 | 2.5 | Deal 17 damage, plus half the health you are missing. |
+| Last Stand | Rare | Guard | 1 | 1.0 | Gain Block equal to half the health you are missing. |
+| Executioner | Rare | Attack | 3 | 2.5 | Deal 11 damage, plus half the health you are missing. |
 | Blood Moon | Rare | Skill | 1 | 1.5 | Lose 4 health. Gain 4 Might. |
-| Undying | Rare | Skill | 2 | 2.0 | Heal 6. Bloodied: heal 16 instead. |
+| Undying | Rare | Skill | 2 | 2.0 | Heal 4. Bloodied: heal 14 instead. |
 | Berserk | Rare | Attack | 0 | 1.0 | Lose 4 health. Deal 7 damage three times. |
 
 ### 4.8 Odalys, the Tactician
 
 Sequence. Openers, Closers and repeats; her deck gets better every time it comes round. Starting
-health 60.
+health 59.
 
 Odalys's cards use only rules that already exist. Only one card can be first and one last, so her
 Openers and Closers compete for the same two places; Primed carries across the reload, so a Closer
@@ -676,6 +676,77 @@ can set up the next pass's Opener.
   card can read missing health or be Bloodied, the screen showing it (the forecast, the fight's
   detail panel and log) says what it read.
 - **How to play** gains Bloodied and missing health.
+
+### 4.10 Finishing the Stage 6 characters (Stage 7)
+
+Stage 6 shipped the new characters inside their targets but near the edges, and without events of
+their own. Stage 7 finishes them. Existing characters' cards, the neutral pool, the enemies and
+the first 135 rival decks still do not change.
+
+**Events.** Each new character gets two events only they can meet, as Kessa, Orrin and Nettle
+have. Each offers a way to lean further into the character's theme at a real cost, a second use
+for the same place, and a way to walk on; every choice states exactly what it does, and no choice
+is so good or so bad that the decision is made for the player. The sketches below fix what each
+event is about; the numbers are *tuning*.
+
+| Event | Character | Choices |
+|---|---|---|
+| The Dead Substation | Vex | Wire yourself in: start every fight with 1 extra energy, lose maximum health. Strip the coils: lose health, choose 1 of 3 uncommon Vex cards. Sell the copper: gain gold. |
+| The Lightning Rod | Vex | Stand at the rod: a stated gamble, upgrade 2 random Vex cards or lose health. Retune a card: pay gold, a card of your choice takes less time to play. Step back: nothing happens. |
+| The Blood Altar | Brakka | Give blood: lose health, upgrade 2 random Brakka cards. Give more: lose maximum health, start every fight with 1 Might. Walk on: nothing happens. |
+| The Leech-Wife's Hut | Brakka | Be bled: lose health, remove a card of your choice. Be stitched: pay gold, heal. Trade scars: pay gold, gain maximum health. Leave the hut: nothing happens. |
+| The War Table | Odalys | Redraw the plan: reload takes 0.5s less for the rest of the run, lose maximum health. Study old campaigns: pay gold, choose 1 of 3 uncommon Odalys cards. Leave the tent: nothing happens. |
+| The Drill Yard | Odalys | Drill it again: lose health, duplicate a card of your choice. Drill for speed: pay gold, a card of your choice takes less time to play. Dismiss the troops: gain gold. |
+
+- An event can only do what the event rules in section 5.2 already allow; no new kind of effect
+  is added for these.
+- A recorded deck of a new character may now carry what these events give, and is legal if these
+  events could have given it (section 6.1).
+
+**How the new characters are measured.** Stage 6 let the automated player practise at half health,
+but only with decks that already held a card reading health, which in practice meant only
+Brakka's. Stage 7 found two things wrong with that. Practising at half health is simply better
+play: it wins 1 to 4 points more of its runs with characters that have no such card at all. And
+because the practice only began once a deck held such a card, the player was slow to pick the
+first one, which hid how much more Brakka gains from it than anyone else. So from Stage 7 there
+are two automated players, and neither knows which character it is playing:
+
+- the **plain** player judges a deck at full health only;
+- the **careful** player also judges every deck at half health, whoever it is playing.
+
+Like is compared with like: a new character played by one of these is compared with Kessa, Orrin
+and Nettle played by the same one. This replaces section 4.9's "with and without" rule, since no
+player now has a way of playing that only one character's decks can trigger.
+
+**Tuning targets.** Measured over at least three separate sets of 1,000 runs per character and
+player, with the new events in play:
+
+- **Careful player.** Pooled over all the sets, each new character's results (win the run, reach
+  floor 2, reach floor 3) fall inside the range Kessa, Orrin and Nettle span, with no widening.
+- **Plain player.** Pooled, each new character's results are no higher than the top of the range
+  the first three span, and no more than 8 points below its bottom. A character whose cards
+  reward careful play may ask more of a player who ignores that, by a bounded amount; it may not
+  be easier for anyone. (The first figure tried here was 3 points. Measurement showed that no
+  Brakka whose cards still read her health can come that close: across ten versions the careful
+  player reached floor 2 between 5 and 15 points more often than the plain one. The 8 is the
+  project owner's to confirm.)
+- On every set taken alone, the same limits hold widened by 3 points each way.
+- With any one card removed from a new character's pool, the whole-run win rate stays within 5
+  points, as before; the same holds with either of the character's events removed. This is
+  measured over 2,000 runs from one fixed starting seed with the careful player, for every card of
+  the character, and for Brakka with the plain player as well. At that size a difference is known
+  to about 1 point either way, so a card should sit clear of the limit, not on it.
+- Kessa's, Orrin's and Nettle's cards do not change, and their runs with the plain player and no
+  rivals are the same runs as before. Their results move only as far as meeting the retuned decks
+  at Rival nodes moves them.
+- Generated rival decks are made by the plain player for Kessa, Orrin, Nettle, Vex and Odalys, as
+  they always were, and by the careful player for Brakka.
+
+The new characters' generated rival decks are made again from the retuned cards and events; a run
+of a new character saved before this may be refused with the existing message, and a run of an
+existing character must open exactly as before. A new character's deck that a player collected
+from a run link before this may no longer be legal, because the new events change how early an
+event can come round again; such a deck is dropped from the collection like any other illegal one.
 
 ## 5. Run structure
 
@@ -932,8 +1003,9 @@ adds submissions through GitHub. All numbers are *tuning*.
   submissions are added to the bundled pool through a pull request that the project owner merges,
   so nothing reaches the game without the owner's approval.
 - **Shared draft pool:** leagues where players draft from one finite pool, so that picks push
-  players into different archetypes, wait for the Steam version, where live shared storage exists.
-  On the web every run drafts from an unlimited pool.
+  players into different archetypes, are not built yet. They need a server that can settle who
+  picked first, which neither the web version nor Steam alone provides (section 11.5). Every run
+  drafts from an unlimited pool.
 
 ## 7. Build stages
 
@@ -955,8 +1027,17 @@ Each stage is a playable release on the GitHub Pages site.
    How to play page. Details in section 9.
 6. **Stage 6 — more classes.** Vex, Brakka and Odalys, each with 24 cards and upgrades, rival
    decks and tuning. Details in sections 4.6 to 4.9.
-7. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
-   between runs.
+7. **Stage 7 — finishing the new classes.** Two events of their own for Vex, Brakka and Odalys,
+   and tuning to tighter targets. Details in section 4.10.
+8. **Stage 8 — look and feel.** Placeholder art in a minimalist fantasy style, one consistent
+   look across every screen, and motion outside fights. Details in section 10.
+9. **Stage 9 — Godot rules.** The rules in GDScript, proven identical to the TypeScript rules.
+   Details in section 11.2.
+10. **Stage 10 — Godot screens.** The whole game playable in Godot. Details in section 11.3.
+11. **Stage 11 — Steam.** Steam integration and Windows and Linux builds. Details in section 11.4.
+12. **Stage 12 — multiplayer over Steam.** Rival decks exchanged between players through Steam.
+    Details in section 11.5.
+13. **Later.** Shared-draft leagues; final art, audio and progression between runs.
 
 ## 8. Screens (Stage 1)
 
@@ -1134,3 +1215,179 @@ opens without changing the run and returns to where the player was.
   this document, with rules numbers filled from the rules file. It is data alongside the lessons.
 - **Tips:** on or off, and "show the tips again".
 
+## 10. Look and feel (Stage 8)
+
+Placeholder art and motion, made so real art can replace it later without touching the rules or
+the screens' logic.
+
+### 10.1 Placeholder art
+
+- **Art direction, set by the project owner: minimalist fantasy.**
+  - Fantasy subjects: blades, shields, staves, runes, sigils, banners, towers, gates, beasts,
+    hooded and helmed figures, flasks, bones, flame, storm. No modern or sci-fi imagery.
+  - Minimalist treatment: flat shapes and bold silhouettes, two or three tones per picture plus one
+    accent, generous empty space, no outlines-on-everything, no textures, no gradients beyond a
+    single soft backdrop wash, no fine detail that disappears at small sizes. A picture should read
+    at 32 px.
+  - One muted, dark base palette for the whole game (ink, slate, parchment, bone) with the type
+    and character accents as the only strong colours.
+  - Lettering: the wordmark and screen headings may use a serif with a fantasy feel from the
+    system font stack; body text and numbers stay in the current face for legibility.
+- All art is drawn by the game itself as vector pictures; there are no image files and nothing is
+  downloaded. Every picture comes from one place in the code, asked for by kind and id
+  ("character", "kessa"), so real art can later be swapped in per id.
+- A picture is fixed by its id: the same card, enemy or character always looks the same, on every
+  machine.
+- Art is decoration. It never carries information that is not also written, is hidden from screen
+  readers, and never changes the size or position of text and controls enough to hide them.
+- What gets art:
+  - Characters: a portrait each (hand-composed emblem + palette). Shown on character select, the
+    run bar, the fight (player side), the run summary and rival details.
+  - Enemies, elites and bosses: a portrait generated from the enemy's id, with a frame that tells
+    normal, elite and boss apart. Rivals use their character's portrait in a rival frame.
+  - Cards: full-size cards (draft, reward, shop, rest, event picks, detail panel) get an
+    illustration band generated from the card's id, type and owner. The thin tiles in deck rows
+    get only a small type mark, since they have no room.
+  - Map: an icon per node type next to its written label; a backdrop per floor.
+  - Statuses and resources: an icon each for Block, Poison, Might, Thorns, Primed, Chain, health,
+    energy and gold, always beside the written name or number.
+  - Title: a wordmark and backdrop.
+- Colour keeps its meaning: Attack orange, Guard blue, Skill green (section 8); each character has
+  one accent colour used for their cards' owner mark and portrait.
+
+### 10.2 UI pass
+
+- One spacing scale, one type scale, one set of panel, button and focus styles, used everywhere.
+- Every screen works at 360, 768, 1024, 1280 and 1366x768 without sideways scroll; the main
+  action of each screen is visible without scrolling at 1280x800 and 1366x768.
+- Text contrast meets WCAG AA; touch targets are at least 44 px on touch screens; every control
+  shows focus.
+
+### 10.3 Motion
+
+- Motion follows the Effects setting (full, reduced, off) on every screen, not only in fights;
+  off means no motion at all, reduced means short fades only.
+- Motion never delays the player: a control works the moment it appears, and nothing waits for
+  an animation to finish. Motion never changes what happens or when the game moves on.
+- What moves (full): screens fade/slide in; offered cards are dealt in one after another; a picked
+  card travels to the deck row; the map draws its paths, marks the current node and shows the step
+  to the chosen node; health, gold and other figures count to their new value; an upgraded card
+  turns from before to after; the recap and summary lines arrive in order; portraits react in a
+  fight (hit, block, defeat).
+
+### 10.4 Order
+
+Two releases: first the placeholder art with the consistency pass, then motion outside fights.
+The pictures come from a part of the code that only produces vector markup, with no browser in
+it, so the Godot version (section 11.3) can use the same pictures as files.
+
+## 11. The Godot and Steam version
+
+### 11.1 Principles
+
+- It is the same game. Same rules, same content files, same seeds, same results: a seed, a
+  recorded deck and a run link mean exactly the same thing in the web version and the Godot
+  version.
+- The TypeScript rules stay the reference. The web version stays live and keeps getting the same
+  content. A rules change is made in TypeScript first and the Godot rules follow; the parity tests
+  (11.2) fail until they do.
+- The Godot project lives in `godot/` in this repository. GDScript only: no C#, no custom engine
+  build, no paid add-ons. One pinned Godot 4 version, written in one file that scripts and CI read.
+- Steam is reached through the GodotSteam GDExtension. The game never needs Steam to run: without
+  it, everything works except the features in 11.4 and 11.5, which say they are unavailable.
+
+### 11.2 Rules port (Stage 9)
+
+- `src/sim`, `src/run` and `src/tutorial` are ported to GDScript as plain scripts with no scene
+  tree, no rendering, no wall clock and no floating-point time, so they run headless.
+- Content: `godot/content/` is a copy of `content/` made by a script. CI fails if the copies
+  differ. Nothing in the Godot project hard-codes a card, enemy, event or number that is content.
+- **Parity.** A TypeScript script writes golden files from the reference rules; a headless Godot
+  test run replays the same inputs through the GDScript rules and must produce identical output.
+  Golden files are generated, never committed, so they always match the current content. Covered:
+  - the random number generator and every seeded helper;
+  - opening drafts and reward offers;
+  - battles, compared event by event (thousands, across all six characters, scripted enemies and
+    rival decks), plus `stateAt` and the forecast;
+  - map generation, shops, events (every choice of every event), rest sites;
+  - whole runs: recorded sequences of player choices replayed step by step, the run state identical
+    after every step;
+  - legality verdicts for every bundled rival deck and for illegal examples, rival planning, run
+    link encoding and decoding in both directions;
+  - the tutorial lessons.
+- A battle must simulate fast enough that the deck ordering screen's forecast feels instant.
+  Target: under 50 ms for one battle on an ordinary machine; measured and reported.
+- Saves use the same JSON shape as the web version's.
+
+### 11.3 Screens (Stage 10)
+
+- Every screen of the web version exists in Godot with the same flow, wording and presentation
+  rules (sections 8, 9 and 10): title, character select, opening draft, map, pre-fight, deck
+  ordering with forecast, fight with effects and log, reward, shop, rest, event, summary, rivals,
+  run links (copy to and paste from the clipboard), Training, tips, How to play, settings.
+- Art: the Stage 8 placeholder pictures are written out as SVG files by a script from the web
+  version's art registry, so both versions show the same pictures, and real art later replaces
+  files one id at a time.
+- Window: designed at 1280x720, scales to any size, works at 1280x800 (Steam Deck) and 1920x1080;
+  fullscreen and windowed.
+- Input: mouse, keyboard and gamepad on every screen. Everything, including reordering the deck,
+  can be done with a gamepad alone.
+- Saves: the run, settings and collected rivals are stored in the user data folder, written
+  safely (a failed write never destroys the previous save). A damaged or outdated save is reported
+  with the same wording as on the web, never a crash.
+- Settings: Effects (full, reduced, off), fullscreen, display name, tips reset.
+
+### 11.4 Steam (Stage 11)
+
+- One service wraps every Steam call, with an offline stand-in used when Steam is not running.
+- The app id is read from one config file. Until the owner has an app id it is 480 (Valve's test
+  app), which is enough to develop against.
+- Features:
+  - the Steam name as the default display name;
+  - Steam Cloud for the save files (Auto-Cloud; the paths to enter are documented);
+  - achievements (a short list defined in a content file: first win, a win with each class, each
+    boss, first rival beaten, Training finished, and a few for skill);
+  - rich presence ("Floor 2 — Brakka");
+  - the fight pauses while the Steam overlay is open.
+- Builds: export presets for Windows and Linux. CI exports both and keeps them as downloadable
+  build artifacts. A script and a written guide cover uploading a build to Steam with the owner's
+  own login. macOS is left out (it needs Apple signing).
+- Only the owner can do these, and the guide lists them: Steamworks account and app fee, app id,
+  depots, Cloud settings, entering achievements, store page, uploading builds.
+
+### 11.5 Asynchronous multiplayer over Steam (Stage 12)
+
+Section 6 stays the rule: a Rival node's opponent is a deck another player was running at the
+same depth; fights are simulated locally. What changes is where the decks come from.
+
+- **Sharing.** With sharing on, the game uploads the player's shareable snapshots (rows 4 to 8 of
+  each floor) as the run records them. The first time, the game asks; the setting can be changed
+  at any time. What is shared: the Steam name and the snapshot. Nothing else.
+- **Storage.** Steam leaderboards, one per floor and row. A player has one entry on each: their
+  most recent snapshot at that depth. No server of our own.
+- **Fetching.** At launch and when a run starts, the game downloads friends' entries first, then a
+  random sample of everyone's. Every downloaded snapshot goes through the same legality check and
+  danger yardstick as section 6.1 before it can be used; failures are dropped. Results are kept in
+  a local cache with a size limit, so play continues offline with the cache and the bundled pool.
+- **Choosing.** A Rival node prefers, in order: friends' decks, other players' decks, decks
+  collected from run links, the bundled pool. As before, the choice is fixed when the run starts
+  and stored with the run.
+- **Showing.** The fight and the recap show the rival's Steam name (plain text, 20 characters). A
+  rivals screen lists whose decks the player has met and how those fights went. A setting hides
+  other players' names.
+- **Limits, stated plainly.**
+  - Entries are written by players' own machines, so they can be forged. The legality check and
+    the danger yardstick bound what a forged entry can do, and nothing competitive rides on it:
+    there is no ranking.
+  - A player is not told how their own deck did against others; Steam leaderboards cannot carry
+    that.
+  - Shared-draft leagues (section 6.1) are not part of this stage: one finite pool that many
+    players pick from needs a server that can settle who picked first, which Steam alone does not
+    provide. Open question for the owner.
+- Run links keep working, between the two versions as well.
+
+### 11.6 What cannot be checked where the game is built
+
+- Anything that needs a running Steam client or a real app id: the Steam layer is tested against
+  the stand-in only until the owner runs it on a machine with Steam.
+- Windows builds are exported but not run. Gamepad input is tested by simulated input only.

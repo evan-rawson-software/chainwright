@@ -343,9 +343,9 @@ describe('characters and enemies', () => {
       ['kessa', 'Kessa', 'the Duelist', 60],
       ['orrin', 'Orrin', 'the Warden', 60],
       ['nettle', 'Nettle', 'the Apothecary', 60],
-      ['vex', 'Vex', 'the Conduit', 60],
-      ['brakka', 'Brakka', 'the Reaver', 63],
-      ['odalys', 'Odalys', 'the Tactician', 60],
+      ['vex', 'Vex', 'the Conduit', 56],
+      ['brakka', 'Brakka', 'the Reaver', 64],
+      ['odalys', 'Odalys', 'the Tactician', 59],
     ]);
     // Sections 4.6 to 4.8 give each new character's identity and starting health together.
     const flat = design.replace(/\s+/g, ' ');
