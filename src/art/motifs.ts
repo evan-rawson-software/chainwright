@@ -20,7 +20,7 @@ export const MOTIFS = {
   dagger: (c) => path('M24 8L29 15V30H19V15Z', c.main) + path('M13 30H35L33 35H15Z', c.main) + rect(21.5, 35, 5, 8, c.main, { rx: 1 }) + circle(24, 45, 3, c.alt),
   spear: (c) => rect(22, 16, 4, 32, c.main, { rx: 2 }) + path('M24 0L32 14L24 25L16 14Z', c.main) + rect(19, 25, 10, 4, c.alt, { rx: 2 }),
   hammer: (c) => rect(6, 6, 36, 15, c.main, { rx: 2 }) + rect(21.5, 21, 5, 27, c.main, { rx: 2 }) + rect(18, 10, 12, 7, c.alt, { rx: 1 }),
-  axe: (c) => rect(21.5, 2, 5, 46, c.main, { rx: 2.5 }) + path('M26 7H30Q43 9 43 21Q42 31 30 34L28 27L26 25Z', c.main) + path('M22 10L15 9L16 17L22 18Z', c.main) + circle(24, 44, 2.5, c.alt),
+  axe: (c) => rect(21.5, 2, 5, 46, c.main, { rx: 2.5 }) + path('M26 6H33Q45 11 45 22Q45 32 36 38Q35 29 26 26Z', c.main) + path('M22 9L15 8V18L22 17Z', c.main) + circle(24, 44, 2.5, c.alt),
   claws: (c) =>
     [0, 10, 20]
       .map((x) => g(`translate(${x - 8} 0)`, path('M8 44Q12 24 30 4Q19 24 13 46Z', c.main)))

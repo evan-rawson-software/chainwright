@@ -3,6 +3,7 @@
 
 import type { App } from '../app';
 import { cardView, nameWithMarks } from '../cardView';
+import { characterArt, resourceIcon } from '../art';
 import { h } from '../dom';
 import { seedHref } from '../seed';
 import { runSummary, type FloorStat } from '../runView';
@@ -26,7 +27,7 @@ export function renderSummary(root: HTMLElement, app: App): () => void {
   const run = app.run!;
   const s = runSummary(run, app.content);
   root.classList.add('screen--summary');
-  const stat = (k: string, v: string): HTMLElement[] => [h('dt', { text: k }), h('dd', { text: v })];
+  const stat = (k: string, v: string, icon?: 'health' | 'gold'): HTMLElement[] => [h('dt', null, icon ? resourceIcon(icon, 'dt__icon') : null, k), h('dd', { text: v })];
   const several = s.floors.length > 1;
   const line = s.victory
     ? several
@@ -48,9 +49,18 @@ export function renderSummary(root: HTMLElement, app: App): () => void {
     h(
       'section',
       { class: `panel result result--${s.victory ? 'win' : 'loss'}` },
-      several ? h('p', { class: 'eyebrow', text: s.victory ? `All ${s.floors.length} floors cleared` : `Fell on floor ${run.floor} of ${s.floors.length}` }) : null,
-      h('p', { class: 'result__verdict', text: s.verdict, attrs: { 'data-autofocus': '', tabindex: '-1' } }),
-      h('p', { class: 'result__line', text: line }),
+      h(
+        'div',
+        { class: 'result__head' },
+        characterArt(run.characterId, 'result__portrait'),
+        h(
+          'div',
+          { class: 'result__headtext' },
+          several ? h('p', { class: 'eyebrow', text: s.victory ? `All ${s.floors.length} floors cleared` : `Fell on floor ${run.floor} of ${s.floors.length}` }) : null,
+          h('p', { class: 'result__verdict', text: s.verdict, attrs: { 'data-autofocus': '', tabindex: '-1' } }),
+          h('p', { class: 'result__line', text: line }),
+        ),
+      ),
       h(
         'dl',
         { class: 'summary result__stats' },
@@ -59,8 +69,8 @@ export function renderSummary(root: HTMLElement, app: App): () => void {
         ...(s.endedBy
           ? stat('Ended by', `${s.endedBy}${s.endedByRival ? `, ${s.endedByRival}` : ''}${s.endedAt ? ` (${s.endedAt})` : ''}`)
           : []),
-        ...stat('Health at the end', s.health),
-        ...stat('Gold', String(s.gold)),
+        ...stat('Health at the end', s.health, 'health'),
+        ...stat('Gold', String(s.gold), 'gold'),
         ...stat('Seed', String(s.seed)),
       ),
       several

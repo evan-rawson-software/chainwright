@@ -2,6 +2,7 @@
 
 import type { CardDef, Cost } from '../sim';
 import type { CardMarks, ShownCard } from './cardView';
+import { cardArt, typeMark } from './art';
 import { h } from './dom';
 import { cardMetaLine, formatCost, formatSeconds, rarityLabel, splitCardText, typeLabel } from './format';
 import { tileDensity, type Density } from './layout';
@@ -95,6 +96,7 @@ export function fullCard(
       class: `fcard fcard--${size} type-${card.type}${markClasses(card)}`,
       attrs: { 'aria-label': `${card.name}, ${typeLabel(card.type)}${card.marks?.label ? `. ${card.marks.label}` : ''}` },
     },
+    cardArt({ ...card, upgraded: !!card.marks?.upgraded }, 'fcard__art'),
     h(
       'div',
       { class: 'fcard__top' },
@@ -167,7 +169,7 @@ export function tile(card: ShownCard, opts: { tall?: boolean; static?: boolean }
       class: `tile type-${card.type}${opts.tall ? ' tile--tall' : ''}${opts.static ? ' tile--static' : ''}${markClasses(card)}`,
       attrs: opts.static ? { role: 'listitem', 'aria-label': `${card.name}, ${typeLabel(card.type)}${marksLabel}` } : { type: 'button' },
     },
-    h('span', { class: 'tile__top' }, header, upMark, costBadge(card.cost, opts.tall ? 'md' : 'sm')),
+    h('span', { class: 'tile__top' }, typeMark(card.type, 'tile__mark'), header, upMark, costBadge(card.cost, opts.tall ? 'md' : 'sm')),
     h(
       'span',
       { class: 'tile__body' },
@@ -184,6 +186,7 @@ export function tile(card: ShownCard, opts: { tall?: boolean; static?: boolean }
     setWidth(left, width) {
       el.style.left = `${left}px`;
       el.style.width = `${width}px`;
+      el.classList.toggle('is-roomy', width >= 124);
       const d = tileDensity(width);
       if (d !== t.density || !el.classList.contains(`d-${d}`)) {
         el.classList.remove(`d-${t.density}`);
@@ -225,6 +228,7 @@ export function cardDetail(card: ShownCard, headingLevel: 'h2' | 'h3' = 'h3'): H
   return h(
     'div',
     { class: `detail type-${card.type}${markClasses(card)}` },
+    cardArt({ ...card, upgraded: !!card.marks?.upgraded }, 'detail__art'),
     h(
       'div',
       { class: 'detail__head' },

@@ -3,6 +3,7 @@
 // (nextFloorInfo, the boss fight's record); runView words them.
 
 import type { App } from '../app';
+import { enemyArt, resourceIcon } from '../art';
 import { h } from '../dom';
 import { runBar } from '../runBar';
 import { floorClearedView } from '../runView';
@@ -12,7 +13,8 @@ export function renderFloorCleared(root: HTMLElement, app: App): void {
   const run = app.run!;
   const v = floorClearedView(run, app.content)!;
   root.classList.add('screen--floor');
-  const stat = (k: string, val: string): HTMLElement[] => [h('dt', { text: k }), h('dd', { text: val })];
+  const stat = (k: string, val: string, icon = false): HTMLElement[] => [h('dt', null, icon ? resourceIcon('health', 'dt__icon') : null, k), h('dd', { text: val })];
+  const nextBoss = app.content.enemies.find((e) => e.kind === 'boss' && e.name === v.nextBoss);
   const go = (): void => {
     if (app.act({ type: 'nextFloor' })) app.go();
   };
@@ -33,7 +35,7 @@ export function renderFloorCleared(root: HTMLElement, app: App): void {
       h(
         'dl',
         { class: 'summary result__stats' },
-        ...stat('Health', v.healthText),
+        ...stat('Health', v.healthText, true),
         ...stat(`Fights won on floor ${v.floor}`, String(v.fightsWon)),
       ),
       h(
@@ -43,6 +45,7 @@ export function renderFloorCleared(root: HTMLElement, app: App): void {
         h(
           'p',
           { class: 'floorclear__boss' },
+          nextBoss ? enemyArt(nextBoss.id, 'boss', 'floorclear__portrait') : null,
           h('span', { class: 'muted', text: v.nextIsLast ? 'The last boss: ' : 'Its boss: ' }),
           h('strong', { class: 'result__enemyname', text: v.nextBoss }),
         ),

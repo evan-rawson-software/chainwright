@@ -51,11 +51,11 @@ export const STAT = {
   energy: '#f2c94c',
   gold: '#e2b24a',
   block: '#8fb5f5',
-  poison: '#a6cf45',
-  might: '#ef8d4f',
-  thorns: '#b8a06a',
+  poison: '#b59cff',
+  might: '#ff8a4c',
+  thorns: '#a6dc6a',
   primed: '#f0d58a',
-  chain: '#cbbf9f',
+  chain: '#f2c25a',
 } as const;
 
 /** Map node colours (as the map has always used them). */

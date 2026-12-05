@@ -4,6 +4,7 @@ import { floorCount } from '../../run';
 import type { CharacterDef, CharacterId } from '../../sim';
 import type { App } from '../app';
 import { fullCard } from '../cards';
+import { characterArt } from '../art';
 import { h } from '../dom';
 import { offerTraining } from '../learnStore';
 import { fillText } from '../../tutorial';
@@ -75,7 +76,8 @@ export function renderSelect(root: HTMLElement, app: App): void {
     toggles.set(c.id, toggle);
     return h(
       'article',
-      { class: 'panel char', attrs: { 'aria-labelledby': `char-${c.id}` } },
+      { class: `panel char char--${c.id}`, attrs: { 'aria-labelledby': `char-${c.id}` } },
+      characterArt(c.id, 'char__portrait'),
       h('h2', { class: 'char__name', attrs: { id: `char-${c.id}` } }, c.name, ' ', h('span', { class: 'char__title', text: c.title })),
       h('p', { class: 'char__identity', text: c.identity }),
       h('p', { class: 'char__stats muted', text: `${c.startingHealth} health · ${content.cards.filter((card) => card.owner === c.id).length} cards of their own` }),

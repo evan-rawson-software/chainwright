@@ -66,7 +66,8 @@ export function picture(kind: PictureKind, id: string, opts: object = {}): strin
     }
     case 'card': {
       const p = cardBand({ ...(opts as Omit<CardArtInput, 'id'>), id });
-      return svg(BAND_W, BAND_H, p.body, p.defs, sized(BAND_W, BAND_H));
+      // A band is shown at whatever width its card has: it fills the box, cropping top and bottom.
+      return svg(BAND_W, BAND_H, p.body, p.defs, sized(BAND_W, BAND_H)).replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ');
     }
     case 'typeMark':
       return svg(48, 48, typeMarkBody(id as CardType), '', sized(48, 48));
@@ -77,7 +78,8 @@ export function picture(kind: PictureKind, id: string, opts: object = {}): strin
     case 'resource':
       return svg(48, 48, resourceBody(id as ResourceId), '', sized(48, 48));
     case 'floor':
-      return svg(FLOOR_W, FLOOR_H, floorBody(Number(id) || 1), '', sized(FLOOR_W, FLOOR_H)).replace('<svg ', '<svg preserveAspectRatio="xMidYMax slice" ');
+      // A floor's scene stands on the bottom edge of whatever box shows it.
+      return svg(FLOOR_W, FLOOR_H, floorBody(Number(id) || 1), '', sized(FLOOR_W, FLOOR_H)).replace('<svg ', '<svg preserveAspectRatio="xMidYMax meet" ');
     case 'title': {
       const p = titleBody();
       return svg(TITLE_W, TITLE_H, p.body, p.defs, sized(TITLE_W, TITLE_H)).replace('<svg ', '<svg preserveAspectRatio="xMidYMax slice" ');

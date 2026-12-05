@@ -8,7 +8,7 @@
 import type { CardType, Condition, Op, Owner, ValueRef } from '../sim/types';
 import { motif, type MotifName } from './motifs';
 import { BASE, CHARACTER, mix, NEUTRAL, TYPE } from './palette';
-import { ellipse, gid, line, path, picker, radial, rect } from './svg';
+import { ellipse, g, gid, line, path, picker, radial, rect } from './svg';
 
 /** What a card band is drawn from: the card's own data (a CardDef or a resolved card fits). */
 export interface CardArtInput {
@@ -21,7 +21,7 @@ export interface CardArtInput {
   upgraded?: boolean;
 }
 
-export const BAND_W = 200;
+export const BAND_W = 240;
 export const BAND_H = 64;
 
 const refsOf = (ops: readonly Op[]): Set<ValueRef> => {
@@ -120,9 +120,9 @@ export function cardBand(card: CardArtInput): { defs: string; body: string; w: n
   const owner = card.owner === 'neutral' ? NEUTRAL : CHARACTER[card.owner];
   const p = picker(`band:${card.id}`);
   const name = cardMotif(card);
-  const size = 46;
-  const x = 77 + p.int(5) * 5 - 10;
-  const y = 6;
+  const size = 40;
+  const x = 100 + p.int(5) * 5 - 10;
+  const y = 10;
   const rot = WEAPONS.has(name) ? p.pick([-35, 35, 45, -45]) : HEAVY.has(name) ? p.pick([-20, 20, 25]) : name === 'claws' ? 0 : p.pick([0, -8, 8]);
   const w = gid('b', card.id, card.type);
   const bg = mix(t.accent, BASE.ink, 82);
@@ -136,12 +136,12 @@ export function cardBand(card: CardArtInput): { defs: string; body: string; w: n
     defs: radial(w, bg, BASE.ink, Math.round((cx / BAND_W) * 100) / 100, 0.55, 0.75),
     body:
       rect(0, 0, BAND_W, BAND_H, `url(#${w})`) +
-      scene(p.int(5), tone, tone2) +
-      line('M24 56.5H176', mix(owner, BASE.ink, 35), 1.5) +
+      g('scale(1.2 1)', scene(p.int(5), tone, tone2)) +
+      line('M28 56.5H212', mix(owner, BASE.ink, 35), 1.5) +
       ellipse(cx, 56.5, 20, 2.5, mix(t.accent, BASE.ink, 70)) +
       motif(name, { main: t.accent, alt: owner }, x, y, size, rot) +
-      (mark ? motif(mark, { main: owner, alt: bg }, cx + 30, 8, 16) : '') +
-      (card.upgraded ? motif('star', { main: BASE.parchment, alt: bg }, cx - 44, 10, 14) : ''),
+      (mark ? motif(mark, { main: owner, alt: bg }, cx + 28, 12, 15) : '') +
+      (card.upgraded ? motif('star', { main: BASE.parchment, alt: bg }, cx - 42, 13, 13) : ''),
   };
 }
 

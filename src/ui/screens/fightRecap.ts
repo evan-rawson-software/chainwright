@@ -10,6 +10,7 @@ import { battleOf, fightOpponent, type FightRecord, type RivalView } from '../..
 import type { TipId } from '../../tutorial';
 import { cardView, nameWithMarks } from '../cardView';
 import type { App } from '../app';
+import { opponentArt, rivalArt } from '../art';
 import { h } from '../dom';
 import { rivalFightView } from '../rivalView';
 import { bonusWords, eliteStoodInForRival, fightOutcome, healthLine, recapFight } from '../runView';
@@ -99,8 +100,7 @@ function opponentDetails(app: App, record: FightRecord, where: string, eventNote
     h(
       'div',
       { class: 'recap__body' },
-      whereLine,
-      h('p', { text: enemy.plan }),
+      h('div', { class: 'recap__who' }, opponentArt(enemy, 'recap__portrait'), h('div', null, whereLine, h('p', { text: enemy.plan }))),
       eliteStoodInForRival(run, record)
         ? h('p', { class: 'muted', text: "This was a Rival node, but no other player's deck was available for it, so an elite stood in." })
         : null,
@@ -116,9 +116,12 @@ function rivalBody(app: App, rival: RivalView, whereLine: HTMLElement): HTMLElem
   return h(
     'div',
     { class: 'recap__body' },
-    whereLine,
-    h('p', { class: 'result__enemyname' }, h('bdi', { text: v.name })),
-    h('p', { class: 'result__rivalchar', text: `Playing ${v.character}` }),
+    h(
+      'div',
+      { class: 'recap__who' },
+      rivalArt(rival.characterId, 'recap__portrait'),
+      h('div', null, whereLine, h('p', { class: 'result__enemyname' }, h('bdi', { text: v.name })), h('p', { class: 'result__rivalchar', text: `Playing ${v.character}` })),
+    ),
     h('p', { text: `${v.recorded} ${v.source}` }),
     v.extras ? h('p', { class: 'muted small', text: `${v.extras}.` }) : null,
     h('h3', { class: 'eyebrow', text: `Their deck, in play order · ${v.deckLine}` }),

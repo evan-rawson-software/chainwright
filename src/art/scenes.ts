@@ -4,49 +4,52 @@
 import { BASE, mix } from './palette';
 import { circle, ellipse, g, gid, line, path, radial, rect } from './svg';
 
-export const FLOOR_W = 400;
-export const FLOOR_H = 160;
+export const FLOOR_W = 800;
+export const FLOOR_H = 240;
 
 const far = mix(BASE.ink2, BASE.slate4, 10);
 const near = mix(BASE.ink2, BASE.slate4, 17);
 const glow = mix(BASE.ink2, BASE.parchment, 9);
 
+// Each floor is drawn low across a wide box: shapes stand on the bottom edge and leave the sky clear.
 const FLOORS: Record<number, () => string> = {
-  // The foundry and the mire: chimneys and smoke, a drowned tree among reeds.
+  // The foundry and the mire: chimneys and smoke on the left, a drowned tree among reeds on the right.
   1: () =>
-    circle(318, 40, 15, glow) +
-    path('M0 124Q60 104 120 114Q200 128 260 110Q330 94 400 112V160H0Z', far) +
-    circle(73, 30, 7, far) +
-    circle(84, 19, 9, far) +
-    circle(99, 11, 7, far) +
-    path('M8 160V106L36 94V58H50V94L64 88V38H78V88L106 100V160Z', near) +
-    line('M336 160V108Q332 92 318 86M336 112Q344 96 360 92M336 128Q326 120 314 120', near, 4) +
-    line('M372 160V134M380 160V128M388 160V138M300 160V138M292 160V132', near, 2.5) +
-    path('M0 152Q100 140 200 148Q300 156 400 142V160H0Z', near),
-  // The weirs: an aqueduct of arches and a water wheel.
+    circle(600, 70, 18, glow) +
+    path('M0 196Q120 176 240 186Q400 202 520 184Q660 166 800 186V240H0Z', far) +
+    circle(118, 104, 7, far) +
+    circle(129, 93, 9, far) +
+    circle(144, 85, 7, far) +
+    path('M20 240V190L48 178V140H62V178L76 172V118H90V172L118 184V240Z', near) +
+    line('M700 240V196Q696 182 682 176M700 200Q708 186 724 182M700 216Q690 208 678 208', near, 4) +
+    line('M736 240V214M744 240V208M752 240V218M660 240V218M652 240V212', near, 2.5) +
+    path('M0 226Q200 214 400 222Q600 230 800 218V240H0Z', near),
+  // The weirs: a water wheel on the left, an aqueduct of arches on the right.
   2: () =>
-    circle(96, 36, 13, glow) +
-    path('M0 118Q80 100 160 112Q260 128 320 108Q360 96 400 104V160H0Z', far) +
-    path(
-      'M176 160V98H400V160H386V128Q386 114 372 114Q358 114 358 128V160H338V128Q338 114 324 114Q310 114 310 128V160H290V128Q290 114 276 114Q262 114 262 128V160H242V128Q242 114 228 114Q214 114 214 128V160Z',
-      near,
+    circle(200, 60, 14, glow) +
+    path('M0 192Q160 174 320 186Q520 202 640 182Q720 170 800 178V240H0Z', far) +
+    g(
+      'translate(392 80)',
+      path(
+        'M176 160V98H400V160H386V128Q386 114 372 114Q358 114 358 128V160H338V128Q338 114 324 114Q310 114 310 128V160H290V128Q290 114 276 114Q262 114 262 128V160H242V128Q242 114 228 114Q214 114 214 128V160Z',
+        near,
+      ),
     ) +
-    circle(70, 116, 28, 'none', { stroke: near, 'stroke-width': 6 }) +
-    line('M70 88V144M42 116H98M50 96L90 136M90 96L50 136', near, 3) +
-    circle(70, 116, 6, near) +
-    line('M0 152H140M20 157H110M150 156H200', near, 2),
-  // The spires: a bell tower and cathedral needles under stars.
+    circle(96, 200, 28, 'none', { stroke: near, 'stroke-width': 6 }) +
+    line('M96 172V228M68 200H124M76 180L116 220M116 180L76 220', near, 3) +
+    circle(96, 200, 6, near) +
+    line('M0 234H220M30 238H180', near, 2),
+  // The spires: needles on the left, a bell tower on the right, under a few stars.
   3: () =>
-    circle(60, 22, 1.8, glow) +
-    circle(132, 14, 1.4, glow) +
-    circle(214, 30, 1.8, glow) +
-    circle(352, 18, 1.4, glow) +
-    circle(286, 40, 12, glow) +
-    path('M0 126Q90 110 180 120Q280 132 400 114V160H0Z', far) +
-    path('M30 160V96L42 46L54 96V160ZM62 160V110L70 74L78 110V160Z', near) +
-    path('M300 160V70L320 40L340 70V160ZM344 160V104L354 80L364 104V160Z', near) +
-    path('M312 96Q320 84 328 96V110H312Z', far) +
-    path('M0 150Q120 140 220 148Q320 156 400 146V160H0Z', near),
+    circle(120, 40, 1.8, glow) +
+    circle(260, 26, 1.4, glow) +
+    circle(430, 52, 1.8, glow) +
+    circle(700, 34, 1.4, glow) +
+    circle(560, 70, 12, glow) +
+    path('M0 200Q180 184 360 194Q560 206 800 188V240H0Z', far) +
+    g('translate(10 80)', path('M30 160V96L42 46L54 96V160ZM62 160V110L70 74L78 110V160Z', near)) +
+    g('translate(390 80)', path('M300 160V70L320 40L340 70V160ZM344 160V104L354 80L364 104V160Z', near) + path('M312 96Q320 84 328 96V110H312Z', far)) +
+    path('M0 228Q240 218 440 226Q640 234 800 224V240H0Z', near),
 };
 
 export function floorBody(floor: number): string {

@@ -4,6 +4,7 @@
 import { deckFizzles, playerExtras, REORDER_PHASES, rivalNodeCounts } from '../run';
 import { getCharacter } from '../sim';
 import type { App } from './app';
+import { characterArt, resourceIcon } from './art';
 import { h } from './dom';
 import { deckLine, extrasSummary, fizzleFlag, healthLine, healthPercent, placeBar } from './runView';
 
@@ -23,13 +24,14 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
     h(
       'div',
       { class: 'runbar__who' },
+      characterArt(character.id, 'runbar__portrait'),
       h('span', { class: 'runbar__name', text: character.name }),
       h('span', { class: 'runbar__title', text: character.title }),
     ),
     h(
       'div',
       { class: 'runbar__health' },
-      h('span', { class: 'runbar__k', text: 'Health' }),
+      h('span', { class: 'runbar__k' }, resourceIcon('health', 'runbar__icon'), 'Health'),
       h(
         'div',
         { class: 'hbar runbar__bar', attrs: { 'aria-hidden': 'true' } },
@@ -40,7 +42,7 @@ export function runBar(app: App, opts: { openDeck?: boolean; health?: number } =
     h(
       'div',
       { class: 'runbar__row' },
-      h('span', { class: 'runbar__k', text: 'Gold' }),
+      h('span', { class: 'runbar__k' }, resourceIcon('gold', 'runbar__icon'), 'Gold'),
       h('span', { class: 'runbar__num', text: String(run.gold) }),
     ),
     h(

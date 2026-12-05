@@ -8,6 +8,7 @@ import type { RunState } from '../../run';
 import type { DeckEntry, PassForecast } from '../../sim';
 import { fillText, judgeTask, lessonFights, planLessonFight, type Lesson, type LessonFight, type ResolvedTarget, type TaskJudgement } from '../../tutorial';
 import type { App } from '../app';
+import { enemyArt } from '../art';
 import { cardView } from '../cardView';
 import { showCoach, type CoachPanel } from '../coach';
 import { h, prefersReducedMotion } from '../dom';
@@ -134,6 +135,7 @@ function showFight(app: App, i: number, fight: LessonFight, order: string[], fro
       stopMs: plan.endMs,
       title: `${lessonTitle(app, i)} · You vs ${lesson.opponent.name}`,
       opponent: { name: lesson.opponent.name, role: fillText(lesson.opponent.role, content), kind: 'Opponent' },
+      portraits: { b: () => enemyArt(`lesson-${lesson.opponent.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, 'normal', 'status__portrait') },
       finishLabel: fight === 'before' ? 'Go to the task' : 'Continue',
       finishShown: false,
       onFinish: () => next(app, i, fight, order),

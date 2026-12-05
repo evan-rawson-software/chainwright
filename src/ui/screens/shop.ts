@@ -8,6 +8,7 @@ import type { App } from '../app';
 import { cardView } from '../cardView';
 import { fullCard } from '../cards';
 import { deckPicker } from '../deckPicker';
+import { resourceIcon } from '../art';
 import { h } from '../dom';
 import { createPickGuard } from '../pickGuard';
 import { removalRows, upgradeRows } from '../pickerView';
@@ -62,7 +63,7 @@ export function renderShop(root: HTMLElement, app: App): void {
         note: h(
           'div',
           { class: `price${it.canBuy ? '' : ' price--off'}` },
-          h('span', { class: 'price__amt' }, h('strong', { text: String(it.price) }), ' gold'),
+          h('span', { class: 'price__amt' }, resourceIcon('gold', 'price__icon'), h('strong', { text: String(it.price) }), ' gold'),
           s.tag ? h('span', { class: `tag tag--${s.tone}`, text: s.tag }) : null,
           s.reason ? h('span', { class: 'price__why', text: s.reason }) : null,
         ),
@@ -170,7 +171,7 @@ export function renderShop(root: HTMLElement, app: App): void {
             'div',
             { class: `price${view.canBuy ? '' : ' price--off'}` },
             // Once bought, the run's price may already be the next visit's: show only that it was bought.
-            view.bought ? null : h('span', { class: 'price__amt' }, h('strong', { text: String(view.price) }), ' gold'),
+            view.bought ? null : h('span', { class: 'price__amt' }, resourceIcon('gold', 'price__icon'), h('strong', { text: String(view.price) }), ' gold'),
             status.tag ? h('span', { class: `tag tag--${status.tone}`, text: status.tag }) : null,
           ),
         ),
@@ -187,7 +188,7 @@ export function renderShop(root: HTMLElement, app: App): void {
         h(
           'div',
           { class: 'goldbig' },
-          h('span', { class: 'goldbig__k', text: 'Your gold' }),
+          h('span', { class: 'goldbig__k' }, resourceIcon('gold', 'goldbig__icon'), 'Your gold'),
           h('span', { class: 'goldbig__v', text: String(v.gold) }),
         ),
         h(

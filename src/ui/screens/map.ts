@@ -3,6 +3,7 @@
 
 import { bossOf, floorCount, getNode, rivalNodeCounts, selectableNodes } from '../../run';
 import type { App } from '../app';
+import { floorArt, nodeIcon } from '../art';
 import { h } from '../dom';
 import {
   layoutMap,
@@ -55,7 +56,6 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     const status = view.status[node.id]!;
     const b = h('button', {
       class: `mapnode mapnode--${node.type} is-${status}`,
-      text: nodeTypeWord(node.type),
       attrs: {
         type: 'button',
         'data-node': node.id,
@@ -64,7 +64,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
         disabled: status !== 'reachable',
       },
       on: { click: () => select(node.id) },
-    });
+    }, nodeIcon(node.type, 'mapnode__icon'), h('span', { class: 'mapnode__word', text: nodeTypeWord(node.type) }));
     buttons.set(node.id, b);
   }
 
@@ -80,7 +80,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     hereLabel,
     bossName,
   );
-  const mapWrap = h('section', { class: 'panel mapwrap' }, mapEl);
+  const mapWrap = h('section', { class: 'panel mapwrap' }, floorArt(run.floor, 'mapwrap__backdrop'), mapEl);
 
   // ----- strip -------------------------------------------------------------------------------
   const infoTitle = h('h2', { class: 'strip__title' });
@@ -94,7 +94,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
     'ul',
     { class: 'legend', attrs: { 'aria-label': 'Node types' } },
     ...(['combat', 'elite', 'rival', 'rest', 'event', 'shop', 'boss'] as const).map((t) =>
-      h('li', { class: 'legend__item' }, h('span', { class: `legend__dot mapnode--${t}`, attrs: { 'aria-hidden': 'true' } }), t === 'rest' ? 'Rest site' : nodeTypeWord(t)),
+      h('li', { class: 'legend__item' }, nodeIcon(t, `legend__icon legend__icon--${t}`), t === 'rest' ? 'Rest site' : nodeTypeWord(t)),
     ),
   );
   // How many Rival nodes this floor has (never which rival any of them holds).
@@ -106,7 +106,7 @@ export function renderMap(root: HTMLElement, app: App): () => void {
       'div',
       { class: 'strip__key' },
       legend,
-      rivalsNote ? h('p', { class: 'strip__rivals' }, h('span', { class: 'legend__dot mapnode--rival', attrs: { 'aria-hidden': 'true' } }), rivalsNote) : null,
+      rivalsNote ? h('p', { class: 'strip__rivals' }, nodeIcon('rival', 'legend__icon legend__icon--rival'), rivalsNote) : null,
     ),
     h('div', { class: 'strip__info', attrs: { 'aria-live': 'polite' } }, infoTitle, infoText),
     goBtn,
