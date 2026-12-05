@@ -211,7 +211,7 @@ function suiteJs(): void {
     s.add(`strsort ${i}`, 'js.strsort', { items }, call(() => ({ sorted: [...items].sort(), less: items.map((a) => items.map((b) => (a < b ? -1 : a > b ? 1 : 0))) })));
   }
   // JSON text: key order (integer-like keys first), number forms, duplicates, grammar. Two things
-  // a Godot String cannot reproduce are left out (see godot/README.md, "Known differences"):
+  // a Godot String cannot reproduce are left out (README.md, "Godot port of the rules"):
   // lone surrogates ("\ud800" alone) and subnormal numbers (below about 2.2e-308).
   const texts = [
     '{"b":1,"a":2,"2":3,"1":4,"01":5,"-1":6,"1.5":7,"4294967295":8,"4294967294":9}',
@@ -1131,6 +1131,12 @@ function suiteSaves(runSaves: string[]): void {
     edit((r) => (r.actions as unknown[]).push({ type: 'reorderDeck', deck: [{ cardId: 'y', z: 1 }] })),
     edit((r) => (r.actions as unknown[]).push({ type: 'reorderDeck', deck: 'abc' })),
     edit((r) => (r.actions as unknown[]).push({ type: 'nextFloor' })),
+    ...['a\u0000b', '\u0000', 'Ada\u202e', '  Ada  ', 'A rival', 'é😀', 'x'.repeat(30)].map((name) =>
+      edit((r) => {
+        const slot = (r.rivals as Record<string, unknown>[]).find((x) => x.snapshot);
+        if (slot) slot.snapshot = { ...(slot.snapshot as object), name };
+      }),
+    ),
     edit((r) => (r.actions = (r.actions as unknown[]).slice(0, -1))),
     '{"format":"chainwright-run","version":5,"seed":1,"seed":2}',
     text.replace('"format"', '"__proto__":{},"format"'),

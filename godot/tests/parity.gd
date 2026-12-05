@@ -22,6 +22,21 @@ const Save = preload("res://rules/run/save.gd")
 const RunLink = preload("res://rules/run/run_link.gd")
 const Tutorial = preload("res://rules/tutorial/tutorial.gd")
 
+## Counts the engine's errors (a script error in the rules is a failure even when the values match).
+class ErrorCounter extends Logger:
+	var count := 0
+	var first := ""
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, _error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		count += 1
+		if first == "":
+			first = "%s (%s:%d %s)" % [rationale if rationale != "" else code, file, line, function]
+
+	func _log_message(_message: String, _error: bool) -> void:
+		pass
+
+
+var errors := ErrorCounter.new()
 var golden_dir := "res://golden"
 var only := PackedStringArray()
 var max_reports := 3
@@ -68,6 +83,7 @@ func _args() -> void:
 
 func _main() -> int:
 	_args()
+	OS.add_logger(errors)
 	var t0 := Time.get_ticks_msec()
 	var dir := golden_dir if golden_dir.begins_with("res://") or golden_dir.begins_with("/") else ProjectSettings.globalize_path("res://").path_join(golden_dir)
 	var manifest_text := FileAccess.get_file_as_string(dir.path_join("manifest.json"))
@@ -118,19 +134,28 @@ func _main() -> int:
 			failed += 1
 		if name == "battles" or name == "runs":
 			line += "  " + _timing()
+		if name == "battles":
+			line += "; simulateBattle alone: " + _timing_of(Probes.battle_us)
 		print(line)
 		total += cases
 		total_failed += failed
+	if errors.count > 0:
+		print("parity: %d engine or script errors while replaying; the first: %s" % [errors.count, errors.first])
+		total_failed += 1
 	print("parity: %d cases, %d failed, %.1fs" % [total, total_failed, (Time.get_ticks_msec() - t0) / 1000.0])
 	return 0 if total_failed == 0 else 1
 
 
 func _timing() -> String:
-	if case_us.is_empty():
+	return "per case: " + _timing_of(case_us)
+
+
+func _timing_of(us: PackedInt64Array) -> String:
+	if us.is_empty():
 		return ""
-	var a := Array(case_us)
+	var a := Array(us)
 	a.sort()
-	return "per case: median %.1f ms, worst %.1f ms" % [a[a.size() / 2] / 1000.0, a[a.size() - 1] / 1000.0]
+	return "median %.1f ms, worst %.1f ms" % [a[a.size() / 2] / 1000.0, a[a.size() - 1] / 1000.0]
 
 
 ## One golden file: every case in it. False when the file cannot be read.

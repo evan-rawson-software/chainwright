@@ -32,6 +32,9 @@ const Tutorial = preload("res://rules/tutorial/tutorial.gd")
 
 const M32 := 0xFFFFFFFF
 
+## Microseconds spent in simulate_battle alone, per battle case (for the runner's timing line).
+static var battle_us := PackedInt64Array()
+
 
 # ---------------------------------------------------------------------------
 # Outcomes
@@ -421,7 +424,9 @@ static func _battle(a: Dictionary, c: Dictionary):
 	var sb = _side(a["b"], c)
 	if Err.failed():
 		return null
+	var t0 := Time.get_ticks_usec()
 	var res = Battle.simulate_battle({"a": sa, "b": sb, "seed": a["seed"]}, c)
+	battle_us.append(Time.get_ticks_usec() - t0)
 	if Err.failed():
 		return null
 	if a["times"] == null:

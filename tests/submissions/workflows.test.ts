@@ -58,6 +58,7 @@ const ALLOWED_ACTIONS = new Set([
   'actions/deploy-pages@v4',
   'actions/upload-artifact@v4',
   'actions/download-artifact@v4',
+  'actions/cache@v4',
 ]);
 
 /**
@@ -85,6 +86,7 @@ const GUARDED_ALLOWED = new Set([
   'environment | steps.deployment.outputs.page_url',
   'outputs.pages_artifact | github.run_attempt',
   'outputs.changed | steps.collect.outputs.changed',
+  "with.actions/cache@v4.key | hashFiles('godot/.godot-version')",
 ]);
 
 /** Every expression in a guarded location of a workflow, as "location | expression". */
@@ -471,6 +473,53 @@ describe('the CI workflow', () => {
     steps.splice(steps.findIndex((s) => s.run === 'npm test'), 1);
     steps.push({ run: 'npm test' });
     expect(pagesProblems(k)).toContain('npm test does not run before the upload');
+  });
+});
+
+/** The Godot parity job (README.md, "Godot port of the rules"): separate from the checks and the deploy, read-only, pinned Godot. */
+function godotJobProblems(wf: Rec): string[] {
+  const out: string[] = [];
+  const jobs = Object.fromEntries(jobsOf(wf));
+  const g = jobs.godot;
+  if (!g) return ['no godot job'];
+  if (g.permissions !== undefined) out.push('the godot job sets permissions (it needs only the read-only default)');
+  if (g.needs !== undefined) out.push('the godot job waits for another job');
+  for (const [name, j] of Object.entries(jobs)) {
+    const needs = Array.isArray(j.needs) ? j.needs : [j.needs];
+    if (name !== 'godot' && needs.includes('godot')) out.push(`${name} waits for the godot job`);
+  }
+  const t = g['timeout-minutes'];
+  if (typeof t !== 'number' || t <= 0 || t > 30) out.push('no timeout');
+  const steps = stepsOf(g);
+  const runs = steps.map((s) => s.run ?? '');
+  const at = (part: string) => runs.findIndex((r) => r.includes(part));
+  for (const part of ['npm ci', 'godot:sync -- --check', 'unicode-classes.mjs --check', 'npm run godot:golden', 'npm run godot:test']) if (at(part) < 0) out.push(`does not run ${part}`);
+  if (at('npm run godot:golden') > at('npm run godot:test')) out.push('tests before the goldens');
+  const cache = steps.find((s) => s.uses === 'actions/cache@v4');
+  if (!cache || cache.with?.path !== '.cache/godot' || !String(cache.with?.key ?? '').includes("hashFiles('godot/.godot-version')")) out.push('the Godot cache is not keyed by godot/.godot-version');
+  if (steps.some((s) => s.uses?.startsWith('actions/upload-pages-artifact') || s.uses?.startsWith('actions/deploy-pages'))) out.push('the godot job touches Pages');
+  return out;
+}
+
+describe('the Godot parity job', () => {
+  const ci = () => parse(read('.github/workflows/ci.yml')) as Rec;
+  it('runs on its own, read-only, after generating the goldens, with Godot cached by its pinned version', () => {
+    expect(godotJobProblems(ci())).toEqual([]);
+  });
+  it('mutations are caught', () => {
+    const a = ci();
+    ((a.jobs as Rec).deploy as Rec).needs = ['check', 'godot'];
+    expect(godotJobProblems(a)).toContain('deploy waits for the godot job');
+    const b = ci();
+    ((b.jobs as Rec).godot as Rec).permissions = { contents: 'write' };
+    expect(godotJobProblems(b)).toContain('the godot job sets permissions (it needs only the read-only default)');
+    const c = ci();
+    const steps = stepsOf((c.jobs as Rec).godot as Rec);
+    steps.splice(steps.findIndex((s) => s.run === 'npm run godot:golden'), 1);
+    expect(godotJobProblems(c)).toContain('does not run npm run godot:golden');
+    const d = ci();
+    stepsOf((d.jobs as Rec).godot as Rec).find((s) => s.uses === 'actions/cache@v4')!.with!.key = 'godot-latest';
+    expect(godotJobProblems(d)).toContain('the Godot cache is not keyed by godot/.godot-version');
   });
 });
 

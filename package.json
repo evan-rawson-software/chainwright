@@ -13,7 +13,12 @@
     "balance:run": "tsx scripts/balance-run.ts",
     "rivals:generate": "tsx scripts/generate-rivals.ts",
     "rivals:check-issue": "tsx scripts/submissions/check-issue.ts",
-    "rivals:collect": "tsx scripts/submissions/collect.ts"
+    "rivals:collect": "tsx scripts/submissions/collect.ts",
+    "godot:sync": "node scripts/godot/sync-content.mjs",
+    "godot:golden": "tsx scripts/godot/make-golden.ts",
+    "godot:test": "node scripts/godot/godot.mjs test",
+    "godot:check": "node scripts/godot/godot.mjs check",
+    "godot:open": "node scripts/godot/godot.mjs open"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

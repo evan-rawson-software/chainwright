@@ -691,7 +691,9 @@ class _JsonParser:
 				if ch >= 0xD800 and ch <= 0xDBFF:
 					pending_high = ch
 				else:
-					parts.append(String.chr(ch))
+					# A Godot String cannot hold U+0000: "\u0000" reads as U+0001, another control
+					# character, which the rules treat alike (names drop both, ids refuse both).
+					parts.append(String.chr(ch if ch != 0 else 1))
 				continue
 			if pending_high >= 0:
 				parts.append(String.chr(pending_high))
