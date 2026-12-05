@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/sim/tsconfig.json && tsc --noEmit -p src/run/tsconfig.json && tsc --noEmit -p src/tutorial/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/sim/tsconfig.json && tsc --noEmit -p src/run/tsconfig.json && tsc --noEmit -p src/tutorial/tsconfig.json && tsc --noEmit -p src/art/tsconfig.json",
     "balance": "tsx scripts/balance.ts",
     "balance:run": "tsx scripts/balance-run.ts",
     "rivals:generate": "tsx scripts/generate-rivals.ts",
