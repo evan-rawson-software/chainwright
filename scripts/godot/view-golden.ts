@@ -48,8 +48,14 @@ import { letGo, moveHeld, newResultMove, noPoint, openedByHand, pointAt, restart
 import { eventLogLine, eventScreen, fightWords } from '../../src/ui/eventView';
 import { pickWords, removalRows, upgradeRows } from '../../src/ui/pickerView';
 import { removalStatus, shopItemStatus, shopRulesLine, upgradeStatus } from '../../src/ui/shopView';
-import { opponentRole, rivalFightView, rivalNodesNote } from '../../src/ui/rivalView';
+import { collectedView, dropsWords, groupByFloor, importView, mergeMessage, opponentRole, rivalFightView, rivalNodesNote, rowsWords, shareView } from '../../src/ui/rivalView';
 import { createRunWithSlots } from '../../src/run/run';
+import { decodeRunLink, defaultRivals, shareableSnapshots, type RivalSnapshot } from '../../src/run';
+import { findRunLink, shareUrl } from '../../src/ui/runLinkUrl';
+import type { StoredDrops } from '../../src/ui/rivalStore';
+import { offerTraining, parseTips, parseTraining } from '../../src/ui/learnStore';
+import { allOrders, defaultTutorial, judgeOrder, resolveTarget } from '../../src/tutorial';
+import { targetWords, taskStatus, trainingExit, trainingExitLabel } from '../../src/ui/screens/training';
 import { call, type SuiteWriter } from './golden-lib';
 
 type Suite = (name: string) => SuiteWriter;
@@ -298,6 +304,101 @@ function miscCases(s: SuiteWriter, content: Content, decks: DeckEntry[][]): void
   });
 }
 
+/**
+ * Stage 10B: the rival screens' words (sharing, opening a run link, the collected rivals), the
+ * learning store's reads and the Training words. Snapshots and saves travel in the arguments, so the
+ * Godot side decodes and validates them with its own rules.
+ */
+function learnAndRivalCases(s: SuiteWriter, content: Content, saves: string[], states: RunState[]): void {
+  const rowSets = [[], [4], [4, 6], [4, 5, 6], [6, 4, 5, 8], [4, 6, 8], [5, 5, 7], [4, 5, 6, 7, 8], [8, 4]];
+  s.add('rows words', 'v.rows', { rowSets }, call(() => rowSets.map((r) => rowsWords(r))));
+  const pool = [...defaultRivals];
+  const slices: RivalSnapshot[][] = [];
+  for (let k = 0; k < 12; k++) {
+    const from = (k * 37) % Math.max(1, pool.length - 1);
+    slices.push(pool.slice(from, from + [0, 1, 2, 5, 9, 14][k % 6]!).map((x, i) => ({ ...x, name: ['Ana', 'A rival', 'Bo  Li', 'Zed'][(i + k) % 4]! })));
+  }
+  const dropSets: StoredDrops[] = [
+    { invalid: 0, duplicates: 0, overCap: 0, unreadable: false },
+    { invalid: 1, duplicates: 0, overCap: 0, unreadable: false },
+    { invalid: 3, duplicates: 1, overCap: 0, unreadable: false },
+    { invalid: 0, duplicates: 2, overCap: 1, unreadable: false },
+    { invalid: 0, duplicates: 0, overCap: 7, unreadable: false },
+    { invalid: 2, duplicates: 0, overCap: 0, unreadable: true },
+  ];
+  slices.forEach((list, k) => {
+    const drops = dropSets[k % dropSets.length]!;
+    s.add(`collected ${k}`, 'v.collected', { list, drops }, call(() => ({ view: collectedView(list, content, drops), groups: groupByFloor(list, content) })));
+  });
+  s.add('drops words', 'v.drops', { dropSets }, call(() => dropSets.map((d) => [dropsWords(d, 'ignored'), dropsWords(d, 'removed')])));
+  const merges = [
+    { added: 0, duplicates: 0, invalid: 0, dropped: 0 }, { added: 1, duplicates: 0, invalid: 0, dropped: 0 }, { added: 3, duplicates: 2, invalid: 1, dropped: 0 },
+    { added: 0, duplicates: 1, invalid: 0, dropped: 0 }, { added: 0, duplicates: 4, invalid: 0, dropped: 0 }, { added: 2, duplicates: 0, invalid: 0, dropped: 1 },
+    { added: 5, duplicates: 0, invalid: 2, dropped: 3 }, { added: 0, duplicates: 0, invalid: 2, dropped: 0 },
+  ];
+  s.add('merge messages', 'v.merge', { merges, dropSets }, call(() =>
+    merges.map((m, i) => [mergeMessage({ ...m, rivals: [] }, 'Ana'), mergeMessage({ ...m, rivals: [] }, 'an unnamed player', dropSets[i % dropSets.length]!)]),
+  ));
+  // Sharing and opening a link: every recorded run's final state, a few names and addresses.
+  const names = ['', 'Ana', '  Bo   Li  ', 'A rival', '​​', 'x'.repeat(30), 'Zoë the Bold'];
+  const hrefs = ['https://evan-rawson-software.github.io/chainwright/', 'https://example.github.io/chainwright/?content=x&seed=5#old', 'http://localhost:5173/?seed=9&rivals=abc'];
+  saves.forEach((text, i) => {
+    if (i % 2 !== 0 && i > 12) return;
+    const st = states[i];
+    if (!st) return;
+    const name = names[i % names.length]!;
+    const href = hrefs[i % hrefs.length]!;
+    s.add(`share ${i}`, 'v.share', { save: text, name, href }, call(() => shareView(st, name, href, content)));
+    const payload = shareView(st, name, href, content).payload;
+    if (payload) {
+      const collected = [null, [], slices[i % slices.length]!, shareableSnapshots(st, name, content)][i % 4]!;
+      s.add(`import ${i}`, 'v.import', { payload, collected }, call(() => importView(decodeRunLink(payload, content), collected, content)));
+      const cut = payload.slice(0, Math.max(4, Math.floor(payload.length / 2)));
+      const flipped = payload.slice(0, -3) + (payload.endsWith('A') ? 'B' : 'A') + payload.slice(-2);
+      for (const bad of [cut, flipped]) s.add(`import bad ${i} ${bad.length}`, 'v.import', { payload: bad, collected: [] }, call(() => importView(decodeRunLink(bad, content), [], content)));
+    }
+  });
+  for (const bad of ['', 'hello', 'cw1.', 'cw9.AAAA', 'https://x.io/#rivals=cw1.AAAA', 'cw1.' + 'A'.repeat(9000)]) {
+    s.add(`import refused ${bad.slice(0, 20)} ${bad.length}`, 'v.import', { payload: bad, collected: null }, call(() => importView(decodeRunLink(bad, content), null, content)));
+  }
+  const urls = [
+    'https://evan-rawson-software.github.io/chainwright/#rivals=cw1.ABC', 'https://x.io/?rivals=cw1.Q&seed=3', 'https://x.io/?rivals=cw1.Q#rivals=cw1.H',
+    'https://x.io/#a=1&rivals=%20cw1.Z%20', 'https://x.io/', 'not a url', 'https://x.io/#rivals=', 'https://x.io/?seed=4#other=1',
+  ];
+  s.add('link urls', 'v.linkUrl', { urls }, call(() => urls.map((u) => [findRunLink(u), (() => { try { return shareUrl(u, 'cw1.PAY'); } catch { return null; } })()])));
+  // What is remembered about learning, read defensively.
+  const texts = [null, '', 'nope', '[]', '{"v":2,"finished":["a"]}', '{"v":1}', '{"v":1,"finished":["a","b","a",3],"dismissed":true}', '{"v":1,"off":true,"seen":["map","map","shop"]}', '{"v":1,"off":"yes","seen":"map"}', '{"v":1.0,"dismissed":1}'];
+  s.add('learn reads', 'v.learn', { texts }, call(() => texts.map((t) => [parseTraining(t), parseTips(t)])));
+  const tut = defaultTutorial;
+  const ids = tut.lessons.map((l) => l.id);
+  const offers: unknown[] = [];
+  for (let k = 0; k < 32; k++) {
+    const o = { savedRun: !!(k & 1), playedBefore: !!(k & 2), progress: { finished: k & 4 ? ids : k & 8 ? ids.slice(0, 1) : [], dismissed: !!(k & 16) }, lessonIds: ids };
+    offers.push([o, offerTraining(o)]);
+  }
+  s.add('training offer', 'v.offer', { offers: offers.map((x) => (x as unknown[])[0]) }, call(() => offers.map((x) => (x as unknown[])[1])));
+  // Training's words: every coach step's target, every order of every task deck, where the end leads.
+  tut.lessons.forEach((lesson, li) => {
+    const decks = { a: lesson.deck, b: lesson.opponent.deck };
+    const targets = lesson.steps.map((st) => resolveTarget(st.target, decks)).filter((x) => x !== null);
+    s.add(`training targets ${lesson.id}`, 'v.targets', { lesson: li, targets }, call(() => targets.map((t) => targetWords(t!, lesson, (id) => cardView(id, content).name))));
+    if (lesson.task) {
+      const task = lesson.task;
+      const orders = allOrders(lesson.deck);
+      s.add(`training task ${lesson.id}`, 'v.task', { lesson: li, orders }, call(() => orders.map((o) => {
+        const j = judgeOrder(task, o, content);
+        return [j, taskStatus(lesson, j, o, { content } as never)];
+      })));
+    }
+  });
+  const exits: unknown[] = [];
+  for (const run of [null, { phase: 'map' }, { phase: 'over' }]) for (const to of ['run', 'select', 'other'] as const) {
+    const e = trainingExit(run as never);
+    exits.push([run, to, e, trainingExitLabel(e, to)]);
+  }
+  s.add('training exits', 'v.exits', { cases: exits.map((x) => (x as unknown[]).slice(0, 2)) }, call(() => exits.map((x) => (x as unknown[]).slice(2))));
+}
+
 /** Write the view suites. `saves` are the recorded runs' saves (bot runs first). */
 export function viewSuites(suite: Suite, saves: string[], content: Content, large: boolean): void {
   const states: RunState[] = [];
@@ -306,6 +407,11 @@ export function viewSuites(suite: Suite, saves: string[], content: Content, larg
     if (r.ok) states.push(r.state);
   }
   const s = suite('views');
+  const statesBySave = saves.map((text) => {
+    const r = deserializeRun(text, content);
+    return r.ok ? r.state : (undefined as never);
+  });
+  learnAndRivalCases(s, content, saves, statesBySave);
   const decks: DeckEntry[][] = [];
   states.forEach((st, i) => {
     for (const f of st.history) if ((f.floor + f.row + i) % 3 === 0) decks.push([...f.deck]);

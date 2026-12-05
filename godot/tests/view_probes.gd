@@ -22,6 +22,12 @@ const PickerView = preload("res://view/picker_view.gd")
 const ShopWords = preload("res://view/shop_words.gd")
 const RivalView = preload("res://view/rival_view.gd")
 const RunView = preload("res://view/run_view.gd")
+const RunLinkUrl = preload("res://view/run_link_url.gd")
+const LearnView = preload("res://view/learn_view.gd")
+const Save = preload("res://rules/run/save.gd")
+const RunLink = preload("res://rules/run/run_link.gd")
+const Tutorial = preload("res://rules/tutorial/tutorial.gd")
+const Lesson = preload("res://rules/tutorial/lesson.gd")
 
 
 static func run(p: String, a, c: Dictionary) -> Dictionary:
@@ -113,6 +119,73 @@ static func run(p: String, a, c: Dictionary) -> Dictionary:
 				})
 		"v.fight":
 			return Probes.call_(func(): return _fight(a["record"], c))
+		"v.rows":
+			return Probes.call_(func():
+				var out := []
+				for r in a["rowSets"]:
+					out.append(RivalView.rows_words(r))
+				return out)
+		"v.collected":
+			return Probes.call_(func(): return {"view": RivalView.collected_view(a["list"], c, a["drops"]), "groups": RivalView.group_by_floor(a["list"], c)})
+		"v.drops":
+			return Probes.call_(func():
+				var out := []
+				for d in a["dropSets"]:
+					out.append([RivalView.drops_words(d, "ignored"), RivalView.drops_words(d, "removed")])
+				return out)
+		"v.merge":
+			return Probes.call_(func():
+				var out := []
+				for i in a["merges"].size():
+					var m: Dictionary = a["merges"][i]
+					out.append([RivalView.merge_message(m, "Ana"), RivalView.merge_message(m, "an unnamed player", a["dropSets"][i % a["dropSets"].size()])])
+				return out)
+		"v.share":
+			return Probes.call_(func():
+				var r: Dictionary = Save.deserialize_run(a["save"], c)
+				return RivalView.share_view(r["state"], a["name"], a["href"], c))
+		"v.import":
+			return Probes.call_(func(): return RivalView.import_view(RunLink.decode_run_link(a["payload"], c), a["collected"], c))
+		"v.linkUrl":
+			return Probes.call_(func():
+				var out := []
+				for u in a["urls"]:
+					out.append([RunLinkUrl.find_run_link(u), RunLinkUrl.share_url(u, "cw1.PAY") if RunLinkUrl.find_run_link(u) != null or u.contains("://") else null])
+				return out)
+		"v.learn":
+			return Probes.call_(func():
+				var out := []
+				for t in a["texts"]:
+					out.append([LearnView.parse_training(t), LearnView.parse_tips(t)])
+				return out)
+		"v.offer":
+			return Probes.call_(func():
+				var out := []
+				for o in a["offers"]:
+					out.append(LearnView.offer_training(o))
+				return out)
+		"v.targets":
+			return Probes.call_(func():
+				var lesson: Dictionary = Tutorial.default_tutorial()["lessons"][a["lesson"]]
+				var out := []
+				for t in a["targets"]:
+					out.append(LearnView.target_words(t, lesson, func(id: String) -> String: return CardView.card_view(id, c)["name"]))
+				return out)
+		"v.task":
+			return Probes.call_(func():
+				var lesson: Dictionary = Tutorial.default_tutorial()["lessons"][a["lesson"]]
+				var out := []
+				for o in a["orders"]:
+					var j = Lesson.judge_order(lesson["task"], o, c)
+					out.append([j, LearnView.task_status(lesson, j, o, c)])
+				return out)
+		"v.exits":
+			return Probes.call_(func():
+				var out := []
+				for k in a["cases"]:
+					var e := LearnView.training_exit(k[0])
+					out.append([e, LearnView.training_exit_label(e, k[1])])
+				return out)
 	return {"unknown": true}
 
 
