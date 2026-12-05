@@ -309,6 +309,7 @@ static func run_engine(a_setup: Dictionary, b_setup: Dictionary, content: Dictio
 			var cost = card["cost"]
 			if cost is String:
 				fizzled = s.energy < unit
+				@warning_ignore("integer_division")
 				var points := s.energy / unit
 				if fizzled:
 					spent_units = 0
@@ -337,6 +338,7 @@ static func run_engine(a_setup: Dictionary, b_setup: Dictionary, content: Dictio
 						condition_met = _eval_condition(card["conditional"]["condition"], s, enemy, slot, unit)
 						if card["conditional"]["condition"]["kind"] == "link":
 							link_result = "met" if condition_met else "failed"
+					@warning_ignore("integer_division")
 					resolved = {"card": card, "conditionMet": condition_met, "energySpent": spent_units / unit}
 			var end_ms_play: int = t + int(card["durationMs"])
 			var tag := _tag_of(card)

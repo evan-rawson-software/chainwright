@@ -245,6 +245,7 @@ static func encode_run_link(snapshots: Array, name, content: Dictionary):
 		var reload: int = s["reloadMs"]
 		if reload % RELOAD_UNIT != 0 or float(reload) / RELOAD_UNIT > 255:
 			return Err.run_error("encodeRunLink", "a reload of %dms cannot be written in a link" % reload)
+		@warning_ignore("integer_division")
 		out.append_array([Rivals.RIVAL_CHARACTERS.find(s["characterId"]), s["floor"], s["row"], reload / RELOAD_UNIT])
 		var mask := 0
 		for bit in BONUS_ORDER.size():
@@ -319,10 +320,10 @@ static func decode_run_link(payload, content: Dictionary) -> Dictionary:
 static func _decode(payload, content: Dictionary) -> Dictionary:
 	if not (payload is String):
 		return _refused("This is not a run link.")
-	if JS.utf16_len(payload) > MAX_LINK_LENGTH + 64:
+	if JS.utf16_longer_than(payload, MAX_LINK_LENGTH + 64):
 		return _refused("This link is too long to be a Chainwright run link.")
 	var text := JS.trim(payload)
-	if JS.utf16_len(text) > MAX_LINK_LENGTH:
+	if JS.utf16_longer_than(text, MAX_LINK_LENGTH):
 		return _refused("This link is too long to be a Chainwright run link.")
 	var m := JS.re(LINK_RE).search(text)
 	if m == null:

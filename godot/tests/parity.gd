@@ -172,6 +172,7 @@ func _timing_of(us: PackedInt64Array) -> String:
 		return ""
 	var a := Array(us)
 	a.sort()
+	@warning_ignore("integer_division")
 	return "median %.1f ms, worst %.1f ms" % [a[a.size() / 2] / 1000.0, a[a.size() - 1] / 1000.0]
 
 
@@ -280,9 +281,7 @@ func _replay(h: Dictionary, fields: PackedStringArray, steps: PackedStringArray)
 	var prev := {}
 	if not _same_state(id, "start", s, exp, keys_text, views_text, prev, true):
 		return false
-	var n := 0
 	for line in steps:
-		n += 1
 		var f := line.split("\t")
 		var sh = JS.ints(JSON.parse_string(f[0]))
 		var p := _pairs(f, 1)

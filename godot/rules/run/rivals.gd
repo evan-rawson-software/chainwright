@@ -237,7 +237,7 @@ static func rival_snapshot_problems(raw, content: Dictionary) -> Dictionary:
 
 	if not (raw["name"] is String):
 		problems.append("its name is not text")
-	elif JS.utf16_len(raw["name"]) > MAX_RAW_RIVAL_NAME_LENGTH:
+	elif JS.utf16_longer_than(raw["name"], MAX_RAW_RIVAL_NAME_LENGTH):
 		problems.append("its name is far too long")
 
 	var deck := []

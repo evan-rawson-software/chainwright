@@ -226,6 +226,7 @@ static func _fight(record: Dictionary, c: Dictionary) -> Dictionary:
 	for i in range(0, n, 7):
 		floats.append(BattleLog.floats_for(events, i, i + 5))
 	var visible := []
+	@warning_ignore("integer_division")
 	for k in [0, n / 3, n / 2, n]:
 		var ids := []
 		for l in BattleLog.visible_log(log, k, 9):

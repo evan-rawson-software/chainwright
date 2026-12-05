@@ -92,6 +92,7 @@ static func run(p: String, a, c: Dictionary) -> Dictionary:
 		"js.div":
 			var x: int = a["x"]
 			var y: int = a["y"]
+			@warning_ignore("integer_division")
 			return {"v": {"floor": JS.fdiv(x, y), "trunc": x / y, "rem": x % y, "round": JS.round_div(x, y), "ceil": JS.ceil_div(x, y)}}
 		"js.sort":
 			return {"v": JS.stable_sort(a["items"], func(p1, p2): return p1[0] - p2[0])}
@@ -434,10 +435,10 @@ static func _battle(a: Dictionary, c: Dictionary):
 		return null
 	if a["times"] == null:
 		return {"result": res, "views": null}
-	var views := []
+	var at_times := []
 	for t in a["times"]:
-		views.append(call_(func(): return Battle.state_at(res, t, c)))
-	return {"result": res, "views": views}
+		at_times.append(call_(func(): return Battle.state_at(res, t, c)))
+	return {"result": res, "views": at_times}
 
 
 static func _engine_side(x: Dictionary, c: Dictionary):

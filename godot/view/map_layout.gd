@@ -75,6 +75,7 @@ static func layout_map(map: Dictionary, orientation: String, available_width: fl
 			centres[n["id"]] = _pt(lane_x.call(n["lane"]), row_y.call(n["row"]))
 	for r in range(1, rows + 1):
 		row_labels.append({"text": str(r), "row": r, "x": UP_LABEL_X, "y": row_y.call(r)})
+	@warning_ignore("integer_division")
 	return {
 		"orientation": orientation, "width": width, "height": row_y.call(1) + NODE_SIZE / 2 + UP_PAD_BOTTOM, "nodeSize": NODE_SIZE, "bossSize": BOSS_SIZE,
 		"centres": centres, "rowLabels": row_labels, "bossName": _pt(_round(width / 2.0), UP_BOSS_NAME_Y),

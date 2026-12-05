@@ -9,6 +9,7 @@ const UC = preload("res://rules/core/unicode_classes.gd")
 static func in_class(name: String, c: int) -> bool:
 	var r: PackedInt32Array = UC.RANGES[name]
 	var lo := 0
+	@warning_ignore("integer_division")
 	var hi := r.size() / 2 - 1
 	while lo <= hi:
 		var mid := (lo + hi) >> 1

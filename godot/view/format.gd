@@ -8,17 +8,20 @@ const UNITS_PER_ENERGY := 1000
 
 ## "1.0" style: n tenths as one decimal (n >= 0).
 static func tenths_str(tenths: int) -> String:
+	@warning_ignore("integer_division")
 	return "%d.%d" % [tenths / 10, tenths % 10]
 
 
 ## Energy units (1000 = 1 energy) as one decimal, rounded DOWN.
 static func format_energy(units: int) -> String:
+	@warning_ignore("integer_division")
 	return tenths_str(JS.fdiv(maxi(0, units), UNITS_PER_ENERGY / 10))
 
 
 ## Whole energy amounts without a decimal ("3"), otherwise one decimal ("0.5").
 static func energy_amount(units: int) -> String:
 	if units % 1000 == 0:
+		@warning_ignore("integer_division")
 		return str(units / 1000)
 	return format_energy(units)
 
@@ -31,8 +34,10 @@ static func format_seconds(ms: int) -> String:
 ## Fight clock: 4150 -> "0:04.1", 75300 -> "1:15.3".
 static func format_clock(ms: int) -> String:
 	var tenths := JS.fdiv(maxi(0, ms), 100)
+	@warning_ignore("integer_division")
 	var minutes := tenths / 600
 	var sec_tenths := tenths - minutes * 600
+	@warning_ignore("integer_division")
 	return "%d:%02d.%d" % [minutes, sec_tenths / 10, sec_tenths % 10]
 
 

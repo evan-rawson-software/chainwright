@@ -53,6 +53,7 @@ static func _plural(n: int, one: String, many: String) -> String:
 ## a / b as JavaScript computes it: an integer when it divides, else a float.
 static func _ratio(a: int, b: int):
 	if a % b == 0:
+		@warning_ignore("integer_division")
 		return a / b
 	return float(a) / float(b)
 

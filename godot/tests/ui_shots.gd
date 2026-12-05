@@ -205,7 +205,6 @@ func _phase_shots(key: String) -> void:
 			s.ft = minf(s._stop_at(), s.result["endMs"] * 0.6)
 			s.t = minf(s.ft, s.result["endMs"])
 			s._render(true)
-			var tile: Control = s.lanes["b"].tiles[0]
 			s._on_point("b", 0, "pin")
 			await shot("fight-mid")
 			s._on_point("b", 0, "pin")

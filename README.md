@@ -40,8 +40,11 @@ npm run godot:open     # open the project in the Godot editor
 
 Godot is the `GODOT` environment variable when set (it must be the pinned version); otherwise
 `scripts/godot/godot.mjs` downloads the official build of the pinned version into `.cache/godot/`
-(git-ignored, checked against the release's SHA512 sums). To change versions, edit
-`godot/.godot-version` (and `config/features` in `godot/project.godot`); every script and CI read it.
+(git-ignored). Each platform's zip has its SHA-512 pinned in `godot/.godot-sha512` (the lines of the
+release's SHA512-SUMS.txt): a download must match it, and a cached build is used only while its zip
+still matches and the binary is the one inside it. To change versions, edit `godot/.godot-version`
+and `godot/.godot-sha512` (and `config/features` in `godot/project.godot`); every script and CI read
+them.
 
 - **Goldens.** `scripts/godot/make-golden.ts` runs the TypeScript rules over seeded inputs: the
   generator and seeded helpers, drafts and offers, maps, about 3,700 battles (every character's
@@ -62,6 +65,16 @@ Godot is the `GODOT` environment variable when set (it must be the pinned versio
   web). A byte-order mark at the start of a file is kept, so the save is refused as `JSON.parse`
   refuses it. The goldens (`saves`, "hostile" and "json name" cases) and the play-through check all
   of this.
+- **GDScript warnings.** `godot/project.godot` makes these warnings errors, so a script with one
+  does not load and every check fails: integer division (each one left is marked
+  `@warning_ignore("integer_division")` where both sides are known not to be negative, or the
+  division is exact; `JS.fdiv` is JavaScript's `Math.floor` division), narrowing conversions, unused
+  variables, constants and parameters, unreachable code, a local shadowing a member, and a static
+  function called on an instance. Off: the untyped and `unsafe_*` warnings (the rules handle the
+  same untyped JSON data as the TypeScript, as Variants: about 3,300 places), shadowing a global
+  name or a base class member (the rules keep the TypeScript names: `seed`, `floor`, `range`, `log`,
+  `sign`, and `tr` for a trace), and a variable named like one declared later in an outer block
+  (the TypeScript's block structure is kept).
 - **Known differences.** A Godot string cannot hold a lone UTF-16 surrogate or U+0000. The strict
   parser reads a lone surrogate escape as one of 2048 private-use characters (U+F0000 plus its
   offset), which the name sanitiser drops as JavaScript drops the lone surrogate, every id check

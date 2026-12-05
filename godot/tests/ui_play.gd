@@ -124,6 +124,7 @@ func _ms(us: PackedInt64Array) -> String:
 		return "(none)"
 	var a := Array(us)
 	a.sort()
+	@warning_ignore("integer_division")
 	return "median %.2f ms, worst %.2f ms (n=%d)" % [a[a.size() / 2] / 1000.0, a[a.size() - 1] / 1000.0, a.size()]
 
 

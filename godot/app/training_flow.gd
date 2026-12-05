@@ -194,9 +194,9 @@ static func show_task(app: Node, i: int, start_order: Array, help: int) -> void:
 	var c: Dictionary = app.content
 	var panel := TaskPanel.new()
 	panel.setup(app, i, lesson, help)
-	var start := UI.button(TEXT["startFight"], func() -> void: next(app, i, "task", panel.order), "FightButton")
-	start.name = "StartFight"
-	panel.start_btn = start
+	var fight_btn := UI.button(TEXT["startFight"], func() -> void: next(app, i, "task", panel.order), "FightButton")
+	fight_btn.name = "StartFight"
+	panel.start_btn = fight_btn
 	panel.order = start_order.duplicate()
 	app.show_aside("lessonTask", func(s: Control) -> void:
 		s.src = {
@@ -205,7 +205,7 @@ static func show_task(app: Node, i: int, start_order: Array, help: int) -> void:
 			"extras": {},
 			"reloadMs": c["rules"]["reloadMs"],
 			"summaryExtras": {"reload": null, "bonus": null},
-			"action": start,
+			"action": fight_btn,
 			"lede": TEXT["lede"],
 			"save": func(_deck: Array) -> bool: return true,
 			"on_change": panel.on_change,
@@ -213,7 +213,7 @@ static func show_task(app: Node, i: int, start_order: Array, help: int) -> void:
 		})
 	# After "Put the cards in this order" the task is met: the next step is the fight.
 	if help == -1:
-		start.grab_focus.call_deferred()
+		fight_btn.grab_focus.call_deferred()
 
 
 ## The task panel: the goal, its status now, and the help offered over time.

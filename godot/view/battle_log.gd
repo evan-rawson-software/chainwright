@@ -151,6 +151,7 @@ static func _line(t: int, i: int, side, who: String, text: String, tone: String)
 static func _seconds_fixed1(ms: int) -> String:
 	var neg := ms < 0
 	var a := absi(ms)
+	@warning_ignore("integer_division")
 	var tenths := a / 100 + (1 if a % 100 >= 50 else 0)
 	return ("-" if neg and tenths > 0 else "") + Format.tenths_str(tenths)
 

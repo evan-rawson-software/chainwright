@@ -120,7 +120,7 @@ import {
   type Rng,
 } from '../../src/sim';
 import { runEngine } from '../../src/sim/engine';
-import { firstPassFizzles } from '../../src/run';
+import { firstPassFizzles, MAX_LINK_LENGTH, MAX_SAVE_LENGTH, MAX_RAW_RIVAL_NAME_LENGTH } from '../../src/run';
 import {
   allOrders,
   decimal,
@@ -145,6 +145,7 @@ import {
   writtenNumbers,
 } from '../../src/tutorial';
 import { call, ReplayEncoder, SuiteWriter, errOf, type Out } from './golden-lib';
+import { Coverage } from './golden-coverage';
 import type { FightDeck, RunJob, RunJobResult } from './record-runs';
 import { viewSuites } from './view-golden';
 
@@ -173,9 +174,18 @@ const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
 let order = 0;
 const suites: SuiteWriter[] = [];
+/** What the goldens exercise: checked at the end (golden-coverage.ts). */
+const coverage = new Coverage(content);
 function suite(name: string): SuiteWriter {
   const s = new SuiteWriter(OUT, ++order, name);
   suites.push(s);
+  if (name === 'battles' || name === 'forecast') {
+    const add = s.add.bind(s);
+    s.add = (id: string, p: string, a: unknown, out: Out): void => {
+      coverage.walk(out);
+      add(id, p, a, out);
+    };
+  }
   return s;
 }
 
@@ -540,6 +550,7 @@ function suiteBattles(fights: FightDeck[]): DeckSpec[] {
   let n = 0;
   const add = (label: string, a: unknown, b: unknown, seed: number, withTimes: boolean): void => {
     const args: Record<string, unknown> = { a, b, seed, times: null };
+    for (const x of [a, b]) if (typeof (x as { enemy?: unknown }).enemy === 'string') coverage.enemy((x as { enemy: string }).enemy);
     let pre: Out;
     try {
       pre = { v: simulateBattle(battleInput({ a, b, seed }), content) };
@@ -577,6 +588,30 @@ function suiteBattles(fights: FightDeck[]): DeckSpec[] {
     }
     if (i % 3 === 0 || LARGE) add(`deck vs rival ${i}`, combatantOf(decks[i % decks.length]!), rivalCombatant(rv), nextU32(r), false);
   });
+  // Coverage (golden-coverage.ts): every card, plain and upgraded, in short decks that are played
+  // whole before overtime, ordered three ways, with every starting bonus at the stat cap (so every
+  // gain is capped, and every cost is paid) or none, at full health or Bloodied; against an enemy and
+  // against the same deck (whose poison and Block the conditions look at).
+  const cap = content.rules.statCap;
+  const capBonus = { block: cap, might: cap, thorns: cap, energy: cap };
+  const ids = content.cards.map((x) => x.id);
+  const chunk = 6;
+  for (let i = 0; i * chunk < ids.length; i++) {
+    const part = ids.slice(i * chunk, (i + 1) * chunk);
+    for (const upgraded of [false, true]) {
+      const plain: DeckEntry[] = part.map((id) => (upgraded ? { cardId: id, upgraded: true } : id));
+      const orders = [plain, [...plain].reverse(), shuffled(r, plain)];
+      orders.forEach((deck, k) => {
+        const hp = 400;
+        const bonus = k === 1 ? {} : capBonus;
+        const health = k === 2 ? hp / 2 : hp;
+        const side = { deck, health, maxHealth: hp, bonus };
+        const e = content.enemies[(i + k) % content.enemies.length]!;
+        add(`cover ${i} ${upgraded ? 'up' : 'plain'} ${k} vs ${e.id}`, side, { enemy: e.id }, nextU32(r), k === 0);
+        add(`cover ${i} ${upgraded ? 'up' : 'plain'} ${k} mirror`, side, { ...side, bonus: k === 0 ? {} : capBonus }, nextU32(r), false);
+      });
+    }
+  }
   // Refused inputs.
   const okDeck = decks[0]!;
   const bad: [string, unknown, unknown][] = [
@@ -837,11 +872,22 @@ function suiteLegality(): void {
       }
     }
   }
+  // Reloads around the longest an event's rise allows (the upper bound of a raised reload), at the
+  // first and the deepest floor.
+  const rise = maxReloadRise(content);
+  for (const f of [1, content.rules.run.floors]) {
+    const r = content.rules.run.rivals.rows.to;
+    for (const c of CHARACTERS) {
+      for (let ms = content.rules.reloadMs - 2 * step; ms <= content.rules.reloadMs + rise + 2 * step; ms += step) {
+        probes.push(base({ characterId: c, floor: f, row: r, deck: varied(c, 3), reloadMs: ms }));
+      }
+    }
+  }
   const other = CHARACTERS.filter((c) => c !== 'kessa').map((c) => charCards(c)[0]!).filter(Boolean);
   probes.push(base({ deck: [other[0]] }), base({ bonus: { block: 1 } }), base({ deck: Array(content.rules.run.rivals.maxCopies + 1).fill(kessaIds[0]) }), base({ deck: [...Array(content.rules.run.rivals.maxCopies).fill(kessaIds[0]), up(kessaIds[0]!)] }));
   // Malformed snapshots.
   const good = rivalsRaw.rivals[0] as Record<string, unknown>;
-  const malformed: unknown[] = [null, 5, 'x', [], {}, { ...good, extra: 1 }, { ...good, floor: 0 }, { ...good, floor: 1.5 }, { ...good, row: 99 }, { ...good, characterId: 'nobody' }, { ...good, deck: 'strike' }, { ...good, deck: [] }, { ...good, deck: ['nope'] }, { ...good, deck: [{ cardId: kessaIds[0] }] }, { ...good, deck: [{ cardId: kessaIds[0], upgraded: false }] }, { ...good, deck: [{ cardId: kessaIds[0], durationDeltaMs: 0 }] }, { ...good, bonus: null }, { ...good, bonus: { might: 0 } }, { ...good, bonus: { luck: 1 } }, { ...good, reloadMs: '3000' }, { ...good, reloadMs: 3050 }, { ...good, reloadMs: 99999 }, { ...good, name: 7 }, { ...good, name: '' }, { ...good, name: 'x'.repeat(500) }];
+  const malformed: unknown[] = [null, 5, 'x', [], {}, { ...good, extra: 1 }, { ...good, floor: 0 }, { ...good, floor: 1.5 }, { ...good, row: 99 }, { ...good, characterId: 'nobody' }, { ...good, deck: 'strike' }, { ...good, deck: [] }, { ...good, deck: ['nope'] }, { ...good, deck: [{ cardId: kessaIds[0] }] }, { ...good, deck: [{ cardId: kessaIds[0], upgraded: false }] }, { ...good, deck: [{ cardId: kessaIds[0], durationDeltaMs: 0 }] }, { ...good, bonus: null }, { ...good, bonus: { might: 0 } }, { ...good, bonus: { luck: 1 } }, { ...good, reloadMs: '3000' }, { ...good, reloadMs: 3050 }, { ...good, reloadMs: 99999 }, { ...good, name: 7 }, { ...good, name: '' }, { ...good, name: 'x'.repeat(500) }, { ...good, name: 'x'.repeat(MAX_RAW_RIVAL_NAME_LENGTH) }, { ...good, name: `😀${'x'.repeat(MAX_RAW_RIVAL_NAME_LENGTH - 1)}` }];
   for (const k of Object.keys(good)) {
     const m = { ...good };
     delete m[k];
@@ -1034,6 +1080,8 @@ function suiteLinks(): void {
   const hostile: unknown[] = [
     42, null, '', undefined, 'https://example.com/#hello', 'cw1.abc+/=', 'cw1.ab cd', 'cw2.AAAA', 'cw0.AAAA', 'cw10.AAAA', 'CW1.AAAA', 'cw1', 'cw1.', 'cw.AAAA',
     `cw1.${'A'.repeat(8000)}`, 'x'.repeat(9000), `${' '.repeat(70)}cw1.AAAA`, 'cw1.AB', 'cw1.AAAAAAAAAAA', 'cw1.A', 'cw1.AAA=',
+    // Lengths in UTF-16 units at the limits (an emoji is two), and a huge paste.
+    `😀${'x'.repeat(MAX_LINK_LENGTH - 1)}`, `cw1.${'A'.repeat(MAX_LINK_LENGTH - 6)}😀`, `${' '.repeat(63)}😀${'x'.repeat(MAX_LINK_LENGTH)}`, 'x'.repeat(2_000_000),
     rawLink(linkBody(ascii('x'), [orrinCard], [kessa])),
     rawLink(linkBody(ascii('x'), ['not-a-card'], [kessa])),
     rawLink(linkBody(ascii('x'), [strike], [[0, 9, 5, 30, 0, 1, 0]])),
@@ -1107,6 +1155,8 @@ function suiteSaves(runSaves: string[]): void {
   const actions = raw.actions as Record<string, unknown>[];
   const bad: unknown[] = [
     5, null, undefined, '', 'x'.repeat(300_001), 'not json', '[]', '{}',
+    // Lengths in UTF-16 units at the limit (an emoji is two), and a huge file.
+    'x'.repeat(MAX_SAVE_LENGTH), `😀${'x'.repeat(MAX_SAVE_LENGTH - 1)}`, 'x'.repeat(3_000_000),
     edit((r) => (r.check = r.check === '00000000' ? '00000001' : '00000000')),
     edit((r) => (r.format = 'other')),
     edit((r) => (r.version = 4)),
@@ -1236,6 +1286,17 @@ function suiteTutorial(): void {
         plans: lessonFights(lesson).map((f) => planLessonFight(lesson, f, order, content)),
       })));
     });
+    // A deck without any card the task names: never met (nothing to judge is not success).
+    if (lesson.task && lesson.task.goal.kind !== 'noFizzle') {
+      const named = lesson.task.goal.cards;
+      const without = lesson.deck.filter((id) => !named.includes(id));
+      const order = without.length > 0 ? without : [content.cards.find((x) => !named.includes(x.id))!.id];
+      s.add(`lesson ${li} order without named cards`, 'tut.order', { lesson: li, order }, call(() => ({
+        judge: judgeOrder(lesson.task!, order, content),
+        task: judgeTask(lesson.task!, forecastPass(order, content)),
+        plans: lessonFights(lesson).map((f) => planLessonFight(lesson, f, order, content)),
+      })));
+    }
     // The pieces one at a time (triggers and targets of every step, against the starting order).
     s.add(`lesson ${li} pieces`, 'tut.pieces', { lesson: li }, call(() => {
       const result = lessonBattle(lesson, lesson.deck, content);
@@ -1315,6 +1376,9 @@ function suiteEvents(mapStates: RunState[]): void {
     const n = LARGE ? 12 : 3;
     for (let i = 0; i < n && mine.length > 0; i++) starts.push(mine[Math.floor(((i + 0.5) * mine.length) / n)]!);
   }
+  // At the shortest reload already, and one step above it: a change of reload stops at the minimum.
+  const step = content.rules.durationStepMs;
+  starts.push({ ...starts[0]!, reloadMs: content.rules.minReloadMs }, { ...starts[1]!, reloadMs: content.rules.minReloadMs + step });
   let n = 0;
   starts.forEach((start, si) => {
     for (const def of events) {
@@ -1339,14 +1403,15 @@ function suiteEvents(mapStates: RunState[]): void {
         };
         // Before choosing: leaving is refused.
         act({ type: 'leaveEvent' });
-        if (!act(steps[0])) {
+        if (act(steps[0])) coverage.choice(def.id, choice);
+        else {
           // An unavailable choice: try the first available one instead, so the rest still runs.
           const ok = currentEvent(state, content)!.choices.find((c) => c.available);
           if (!ok) {
             finishReplay(s, lines);
             continue;
           }
-          act({ type: 'chooseEventOption', index: ok.index });
+          if (act({ type: 'chooseEventOption', index: ok.index })) coverage.choice(def.id, ok.index);
         }
         act({ type: 'chooseEventOption', index: 0 });
         for (let guard = 0; guard < 60 && state.phase !== 'over' && state.phase !== 'map'; guard++) {
@@ -1458,6 +1523,11 @@ async function main(): Promise<void> {
   viewSuites(suite, runs.map((r) => r.save), content, LARGE);
 
   for (const s of suites) await s.close();
+  const missing = coverage.missing();
+  if (missing.length > 0) {
+    console.error(`The goldens do not exercise all of the content (scripts/godot/golden-coverage.ts):\n  ${missing.join('\n  ')}`);
+    process.exit(1);
+  }
   const manifest = {
     about: 'Golden values from the TypeScript rules, for godot/tests/parity.gd. Generated by scripts/godot/make-golden.ts; never committed.',
     set: LARGE ? 'large' : 'default',
@@ -1468,6 +1538,8 @@ async function main(): Promise<void> {
   console.log(`Golden set "${manifest.set}" written to ${OUT} in ${((performance.now() - t0) / 1000).toFixed(1)}s (runs ${((tRuns - t0) / 1000).toFixed(1)}s on ${THREADS} threads):`);
   for (const s of suites) console.log(`  ${s.name.padEnd(10)} ${String(s.cases).padStart(6)} cases`);
   console.log(`  (${runs.length} runs, ${steps} recorded steps)`);
+  const cv = coverage;
+  console.log(`  coverage: ${cv.battles} battles; ${cv.played.size} cards played, ${cv.playedUpgraded.size} upgraded; ${cv.enemies.size} enemies; ${cv.choices.size} event choices; ${cv.ops.size} ops, ${cv.refs.size} value references, ${cv.condMet.size}/${cv.condFailed.size} conditions met/failed: nothing missing`);
 }
 
 await main();

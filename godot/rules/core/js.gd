@@ -100,6 +100,7 @@ static func is_str(v) -> bool:
 
 ## Math.floor(a / b) for integers (b != 0).
 static func fdiv(a: int, b: int) -> int:
+	@warning_ignore("integer_division")
 	var q := a / b
 	if (a % b != 0) and ((a < 0) != (b < 0)):
 		q -= 1
@@ -109,6 +110,15 @@ static func fdiv(a: int, b: int) -> int:
 # ---------------------------------------------------------------------------
 # Strings
 # ---------------------------------------------------------------------------
+
+## Whether a string is longer than `limit` UTF-16 code units (JavaScript's string.length > limit).
+## Never looks at more than `limit` characters: a string with more characters is longer anyway (a
+## character is one or two units), so a huge pasted text or file is refused without a pass over it.
+static func utf16_longer_than(s: String, limit: int) -> bool:
+	if s.length() > limit:
+		return true
+	return utf16_len(s) > limit
+
 
 ## The length of a string in UTF-16 code units (JavaScript's string.length).
 static func utf16_len(s: String) -> int:
@@ -325,6 +335,7 @@ static func _dec_mul(a: Array, x: int) -> Array:
 	for d in a:
 		var t: int = d * x + carry
 		out.append(t % 10)
+		@warning_ignore("integer_division")
 		carry = t / 10
 	while carry > 0:
 		out.append(carry % 10)

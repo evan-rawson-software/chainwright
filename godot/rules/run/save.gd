@@ -142,7 +142,7 @@ static func _corrupt_other() -> Dictionary:
 static func deserialize_run(text, content: Dictionary) -> Dictionary:
 	if not (text is String):
 		return _fail("Saved run is not text.")
-	if JS.utf16_len(text) > MAX_SAVE_LENGTH:
+	if JS.utf16_longer_than(text, MAX_SAVE_LENGTH):
 		return _fail("Saved run is too large.")
 	var parsed := JS.parse_strict(text)
 	if not parsed[0]:
