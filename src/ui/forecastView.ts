@@ -156,7 +156,7 @@ function valueNote(
     const missing = e.source!.read;
     return on(
       `${missing} health missing: ${addsWords(e)}`,
-      `It grows with the health you are missing as it plays. The forecast uses ${at}, so it reads ${missing} health missing, which ${addsWords(e)}${inAll(e)}. In a fight it reads what you are missing then.`,
+      `It grows with the health you are missing as it plays. The forecast starts from ${at}, with what your cards lose or heal before it, so it reads ${missing} health missing, which ${addsWords(e)}${inAll(e)}. In a fight it reads what you are missing then.`,
       plus(e),
     );
   }
@@ -274,7 +274,7 @@ function whyUnmet(deck: readonly CardDef[], slot: number, f: PassForecast, extra
     case 'energyAtLeast':
       return `You will have under ${cond.amount} energy after paying for it.`;
     case 'bloodied':
-      return `Bloodied needs you at half your maximum health or below when it starts. The forecast uses ${forecastHealthWords(extras)}, so you are not; in a fight it triggers once you are hurt enough.`;
+      return `Bloodied needs you at half your maximum health or below when it starts. The forecast starts from ${forecastHealthWords(extras)}, and you are still above half when it starts; in a fight it triggers once you are hurt enough.`;
   }
 }
 

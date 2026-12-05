@@ -115,9 +115,11 @@ A card removed or renamed, or a rule tightened, can make an entry of
 ## Reading the strength columns
 
 Each added deck gets two figures, both the health it takes on average from a panel: the generated
-decks recorded at the same floor and row, with the deck fighting as a rival at its floor's scoring
-health (`scripts/lib/lethality.ts`). Next to each figure is the range of the generated decks there,
-each measured the same way against the rest of the panel.
+Kessa, Orrin and Nettle decks recorded at the same floor and row (the reference characters the
+generator also measures every character's decks against, `REFERENCE_CHARACTERS` in
+`scripts/lib/lethality.ts`), with the deck fighting as a rival at its floor's scoring health. Next to
+each figure is the range of those generated decks there, each measured the same way against the
+rest of the panel.
 
 - **Lethality (of 48)**: the panel at 48 of 60 health, the measure the generator picks generated
   decks by. It cannot go above 48 (every panel deck killed). On the deeper floors many generated

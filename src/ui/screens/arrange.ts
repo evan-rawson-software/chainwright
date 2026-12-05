@@ -160,7 +160,7 @@ export function renderDeck(root: HTMLElement, app: { content: Content; header: A
     issues,
     h('p', { class: 'muted small forecast__foot', text: "The forecast covers your own cards only. You never see the enemy's deck before a fight." }),
     readsHealth(src.deck, content)
-      ? h('p', { class: 'muted small forecast__foot', text: `It works out Bloodied and the health you are missing at ${forecastHealthWords(extras)}. In a fight they change as you are hurt or healed.` })
+      ? h('p', { class: 'muted small forecast__foot', text: `It works out Bloodied and the health you are missing from ${forecastHealthWords(extras)}, with what your own cards lose or heal on the pass. In a fight they change as you are hurt or healed.` })
       : '',
   );
 
