@@ -2,7 +2,7 @@
 //
 //   node scripts/godot/godot.mjs path              print the Godot binary's path
 //   node scripts/godot/godot.mjs test [-- args]    run the parity tests (godot/tests/parity.gd)
-//   node scripts/godot/godot.mjs check             run the main scene headless (its one-line self-check)
+//   node scripts/godot/godot.mjs check             run the self-check scene headless (its one-line self-check)
 //   node scripts/godot/godot.mjs open              open the project in the Godot editor
 //
 // Godot is the GODOT environment variable when it is set (its version must be the pinned one), or
@@ -97,7 +97,7 @@ function main() {
       r = run(bin, ['--headless', '--path', project, '--script', 'res://tests/parity.gd', '--', ...extra]);
       break;
     case 'check':
-      r = run(bin, ['--headless', '--path', project, ...extra]);
+      r = run(bin, ['--headless', '--path', project, 'res://main.tscn', ...extra]);
       break;
     case 'open':
       r = run(bin, ['--editor', '--path', project, ...extra], { stdio: 'inherit' });
