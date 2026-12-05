@@ -419,6 +419,67 @@ describe('event content', () => {
   });
 });
 
+describe("every event choice's summary states its numbers (DESIGN.md 5.2)", () => {
+  // Like the card text checks: the numbers a choice's summary shows are the numbers its effects
+  // and requirements use. Every number an effect uses appears in the summary, and every number in
+  // the summary comes from the choice (its effects, requirements, a chance's odds, a card it adds,
+  // or the reload and duration limits of the rules it refers to).
+  const seconds = (ms: number) => (Math.abs(ms) / 1000).toFixed(1);
+  const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  // Numbers as digits, or as a word ("Two random cards").
+  const numbersIn = (text: string) =>
+    [...text.matchAll(/\d+(?:\.\d+)?|\b[A-Za-z]+\b/g)].map((m) => (/\d/.test(m[0]) ? m[0] : String(WORDS.indexOf(m[0].toLowerCase())))).filter((n) => n !== '-1');
+  const rules = defaultContent.rules;
+
+  it.each(defaultEvents.flatMap((e) => e.choices.map((c, i) => [`${e.id} #${i + 1} ${c.label}`, c] as const)))('%s', (_, choice) => {
+    const used: string[][] = []; // numbers the effects use: each must be in the summary (any one of the forms given)
+    const allowed = new Set<string>(['1']); // "1 of 3", "(1 if you have only one)"
+    const walk = (effects: readonly EventEffect[]) => {
+      for (const e of effects) {
+        const x = e as unknown as Record<string, unknown>;
+        if (typeof x.amount === 'number') used.push([String(Math.abs(x.amount))]);
+        if (typeof x.amountMs === 'number') {
+          // A reload change may be stated as the change or as the reload it gives.
+          used.push(e.op === 'changeReload' ? [seconds(x.amountMs), seconds(rules.reloadMs + x.amountMs)] : [seconds(x.amountMs)]);
+          if (e.op === 'changeReload') allowed.add(seconds(rules.reloadMs)).add(seconds(rules.reloadMs + x.amountMs)).add(seconds(rules.minReloadMs));
+          else allowed.add(seconds(rules.minDurationMs));
+        }
+        for (const k of ['count', 'choiceOf'] as const) if (typeof x[k] === 'number' && x[k] !== 1) used.push([String(x[k])]);
+        if (x.count === 1) allowed.add('1');
+        for (const f of [x.filter as Record<string, unknown> | undefined]) {
+          if (typeof f?.minDurationMs === 'number') used.push([seconds(f.minDurationMs)]);
+          if (typeof f?.maxDurationMs === 'number') used.push([seconds(f.maxDurationMs)]);
+        }
+        if (e.op === 'startingBonus') for (const v of Object.values(x)) if (typeof v === 'number') used.push([String(v)]);
+        if (e.op === 'fight') for (const v of Object.values((x.enemyBonus ?? {}) as Record<string, number>)) used.push([String(v)]);
+        if (e.op === 'changeMaxHealth' && (x.amount as number) > 0) allowed.add(String(x.amount)); // "and N health"
+        if (e.op === 'addCard') {
+          const card = getCard(x.card as string);
+          numbersIn(card.text).forEach((n) => allowed.add(n));
+          allowed.add(String(card.cost ?? '')).add(seconds(card.durationMs ?? 0));
+        }
+        if (e.op === 'chance') {
+          const total = e.outcomes.reduce((t, o) => t + o.weight, 0);
+          e.outcomes.forEach((o) => used.push([String(Math.round((100 * o.weight) / total))]));
+          e.outcomes.forEach((o) => walk(o.effects));
+        }
+        if (e.op === 'fight') walk(e.onWin ?? []);
+      }
+    };
+    walk(choice.effects);
+    for (const r of choice.requires ?? []) {
+      const x = r as unknown as Record<string, unknown>;
+      if (typeof x.amount === 'number') allowed.add(String(x.amount));
+      const f = x.filter as Record<string, unknown> | undefined;
+      if (typeof f?.minDurationMs === 'number') allowed.add(seconds(f.minDurationMs));
+      if (typeof f?.maxDurationMs === 'number') allowed.add(seconds(f.maxDurationMs));
+    }
+    const shown = numbersIn(choice.summary);
+    for (const forms of used) expect(forms.some((n) => shown.includes(n)), `${choice.summary} should say ${forms.join(' or ')}`).toBe(true);
+    for (const n of shown) expect([...used.flat(), ...allowed], `${choice.summary}: where does ${n} come from?`).toContain(n);
+  });
+});
+
 describe('drawing an event', () => {
   it('is drawn by the seed and the node among events whose restrictions hold and not yet seen', () => {
     const content = WEAK;
@@ -440,7 +501,7 @@ describe('drawing an event', () => {
         });
       }
     }
-  });
+  }, 20_000); // 240 runs: about 2s on a loaded machine, CI is slower
 
   it('the same state and node always give the same event; with every eligible event seen, one repeats', () => {
     const { s, content } = atEvent(getEvent('drowned-shrine'));

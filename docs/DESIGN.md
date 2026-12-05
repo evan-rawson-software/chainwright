@@ -703,20 +703,41 @@ event is about; the numbers are *tuning*.
 - A recorded deck of a new character may now carry what these events give, and is legal if these
   events could have given it (section 6.1).
 
-**Tuning targets.** Measured with the sensible automated player over at least three separate sets
-of 1,000 runs per character, with the new events in play:
+**How the new characters are measured.** Stage 6 let the automated player practise at half health,
+but only with decks that already held a card reading health, which in practice meant only
+Brakka's. Stage 7 found two things wrong with that. Practising at half health is simply better
+play: it wins 1 to 4 points more of its runs with characters that have no such card at all. And
+because the practice only began once a deck held such a card, the player was slow to pick the
+first one, which hid how much more Brakka gains from it than anyone else. So from Stage 7 there
+are two automated players, and neither knows which character it is playing:
 
-- Pooled over all the sets, each new character's results (win the run, reach floor 2, reach
-  floor 3) fall inside the range Kessa, Orrin and Nettle span, with no widening.
-- On every set taken alone, they fall inside that set's range widened by 3 points each way.
-- Brakka meets both with the automated player's half-health practice on and off (section 4.9).
+- the **plain** player judges a deck at full health only;
+- the **careful** player also judges every deck at half health, whoever it is playing.
+
+Like is compared with like: a new character played by one of these is compared with Kessa, Orrin
+and Nettle played by the same one. This replaces section 4.9's "with and without" rule, since no
+player now has a way of playing that only one character's decks can trigger.
+
+**Tuning targets.** Measured over at least three separate sets of 1,000 runs per character and
+player, with the new events in play:
+
+- **Careful player.** Pooled over all the sets, each new character's results (win the run, reach
+  floor 2, reach floor 3) fall inside the range Kessa, Orrin and Nettle span, with no widening.
+- **Plain player.** Pooled, each new character's results are no higher than the top of the range
+  the first three span, and no more than 3 points below its bottom. A character whose cards
+  reward careful play may ask more of a player who ignores that, by a bounded amount; it may not
+  be easier for anyone.
+- On every set taken alone, the same limits hold widened by 3 points each way.
 - With any one card removed from a new character's pool, the whole-run win rate stays within 5
   points, as before; the same holds with either of the character's events removed. This is
-  measured over 2,000 runs from one fixed starting seed, for every card of the character, and for
-  Brakka with the half-health practice on and off. At that size a difference is known to about
-  1 point either way, so a card should sit clear of the limit, not on it.
-- Kessa's, Orrin's and Nettle's results move only as far as meeting the retuned decks at Rival
-  nodes moves them.
+  measured over 2,000 runs from one fixed starting seed with the careful player, for every card of
+  the character, and for Brakka with the plain player as well. At that size a difference is known
+  to about 1 point either way, so a card should sit clear of the limit, not on it.
+- Kessa's, Orrin's and Nettle's cards do not change, and their runs with the plain player and no
+  rivals are the same runs as before. Their results move only as far as meeting the retuned decks
+  at Rival nodes moves them.
+- Generated rival decks are made by the plain player for Kessa, Orrin, Nettle, Vex and Odalys, as
+  they always were, and by the careful player for Brakka.
 
 The new characters' generated rival decks are made again from the retuned cards and events; a run
 of a new character saved before this may be refused with the existing message, and a run of an
