@@ -2290,6 +2290,10 @@ a {
     flex: 1 1 0;
     padding: 0 var(--sp-4);
   }
+  /* The way on (shown once the fight ends) gets a row of its own rather than squeezing beside 2×. */
+  .controls .btn--primary {
+    flex: 1 1 100%;
+  }
   .status {
     gap: var(--sp-2) var(--sp-6);
   }
@@ -3767,6 +3771,21 @@ a {
   .btn--small {
     height: 44px;
   }
+  /* Every control a finger can reach is at least 44 px high. */
+  .skip-link {
+    min-height: var(--target);
+    display: flex;
+    align-items: center;
+  }
+  .recap__opponent > summary {
+    padding-block: 13px;
+  }
+  .fxsel {
+    height: 48px;
+  }
+  .fxsel__select {
+    height: var(--target);
+  }
 }
 .topbar__help {
   align-self: center;
@@ -4012,7 +4031,7 @@ a {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  border-left: 3px solid var(--block);
+  border-left: 3px solid var(--parchment);
 }
 .offer p,
 .offer h2 {
@@ -4387,5 +4406,22 @@ a {
   }
   .fcard--large .fcard__art {
     height: 56px;
+  }
+}
+/* Laptop widths (about 1024): keep the run bar on one line so a reward's Take buttons stay in view. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .runbar {
+    gap: var(--sp-3) var(--sp-5);
+  }
+  .runbar__bar {
+    width: 80px;
+  }
+  .runbar__deck {
+    gap: var(--sp-3) var(--sp-4);
+  }
+  .runbar__decktext {
+    max-width: 7.5em;
+    line-height: 1.3;
+    text-align: right;
   }
 }

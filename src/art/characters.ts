@@ -23,8 +23,8 @@ const EMBLEMS: Record<CharacterId, (a: string) => string> = {
     ),
   // The Warden: a heater shield with thorns at its shoulders, a chevron in his accent.
   orrin: (a) =>
-    path('M22 24L20 12L28 21ZM34 20L34 8L41 18ZM50 16L50 4L57 15ZM66 19L68 7L73 19ZM78 23L82 11L84 25Z', B) +
-    path('M50 15L80 23Q81 63 50 87Q19 63 20 23Z', B) +
+    path('M21 28L8 26L21 36ZM22 46L9 49L24 54ZM28 63L17 71L32 69ZM79 28L92 26L79 36ZM78 46L91 49L76 54ZM72 63L83 71L68 69Z', B) +
+    path('M50 11L80 21Q81 63 50 89Q19 63 20 21Z', B) +
     path('M22 40L50 54L78 40V50L50 64L22 50Z', a) +
     path('M30 62L50 72L70 62Q64 72 50 80Q36 72 30 62Z', a),
   // The Apothecary: a round flask of venom with a nettle leaf at its neck.
