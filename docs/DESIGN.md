@@ -10,7 +10,7 @@ is about building a sequence that works: a chain.
 ## 1. Platform plan
 
 - **Now:** a TypeScript web app served from GitHub Pages out of this repository.
-- **Later:** a Godot app using Steam for multiplayer.
+- **Next:** a Godot app using Steam for multiplayer, alongside the web app (section 11).
 - **Consequence:** the game rules live in a simulation module with no rendering, no browser APIs,
   no wall clock and no floating-point time. Content (cards, characters, enemies) is plain JSON.
   Both are meant to be ported or reused directly. The web UI only replays what the simulation
@@ -932,8 +932,9 @@ adds submissions through GitHub. All numbers are *tuning*.
   submissions are added to the bundled pool through a pull request that the project owner merges,
   so nothing reaches the game without the owner's approval.
 - **Shared draft pool:** leagues where players draft from one finite pool, so that picks push
-  players into different archetypes, wait for the Steam version, where live shared storage exists.
-  On the web every run drafts from an unlimited pool.
+  players into different archetypes, are not built yet. They need a server that can settle who
+  picked first, which neither the web version nor Steam alone provides (section 11.5). Every run
+  drafts from an unlimited pool.
 
 ## 7. Build stages
 
@@ -955,8 +956,17 @@ Each stage is a playable release on the GitHub Pages site.
    How to play page. Details in section 9.
 6. **Stage 6 — more classes.** Vex, Brakka and Odalys, each with 24 cards and upgrades, rival
    decks and tuning. Details in sections 4.6 to 4.9.
-7. **Later.** The Godot and Steam version with shared-draft leagues; art, audio and progression
-   between runs.
+7. **Stage 7 — finishing the new classes.** Two events of their own for Vex, Brakka and Odalys,
+   and tuning to tighter targets. Details in section 4.10.
+8. **Stage 8 — look and feel.** Placeholder art in a minimalist fantasy style, one consistent
+   look across every screen, and motion outside fights. Details in section 10.
+9. **Stage 9 — Godot rules.** The rules in GDScript, proven identical to the TypeScript rules.
+   Details in section 11.2.
+10. **Stage 10 — Godot screens.** The whole game playable in Godot. Details in section 11.3.
+11. **Stage 11 — Steam.** Steam integration and Windows and Linux builds. Details in section 11.4.
+12. **Stage 12 — multiplayer over Steam.** Rival decks exchanged between players through Steam.
+    Details in section 11.5.
+13. **Later.** Shared-draft leagues; final art, audio and progression between runs.
 
 ## 8. Screens (Stage 1)
 
@@ -1134,3 +1144,179 @@ opens without changing the run and returns to where the player was.
   this document, with rules numbers filled from the rules file. It is data alongside the lessons.
 - **Tips:** on or off, and "show the tips again".
 
+## 10. Look and feel (Stage 8)
+
+Placeholder art and motion, made so real art can replace it later without touching the rules or
+the screens' logic.
+
+### 10.1 Placeholder art
+
+- **Art direction, set by the project owner: minimalist fantasy.**
+  - Fantasy subjects: blades, shields, staves, runes, sigils, banners, towers, gates, beasts,
+    hooded and helmed figures, flasks, bones, flame, storm. No modern or sci-fi imagery.
+  - Minimalist treatment: flat shapes and bold silhouettes, two or three tones per picture plus one
+    accent, generous empty space, no outlines-on-everything, no textures, no gradients beyond a
+    single soft backdrop wash, no fine detail that disappears at small sizes. A picture should read
+    at 32 px.
+  - One muted, dark base palette for the whole game (ink, slate, parchment, bone) with the type
+    and character accents as the only strong colours.
+  - Lettering: the wordmark and screen headings may use a serif with a fantasy feel from the
+    system font stack; body text and numbers stay in the current face for legibility.
+- All art is drawn by the game itself as vector pictures; there are no image files and nothing is
+  downloaded. Every picture comes from one place in the code, asked for by kind and id
+  ("character", "kessa"), so real art can later be swapped in per id.
+- A picture is fixed by its id: the same card, enemy or character always looks the same, on every
+  machine.
+- Art is decoration. It never carries information that is not also written, is hidden from screen
+  readers, and never changes the size or position of text and controls enough to hide them.
+- What gets art:
+  - Characters: a portrait each (hand-composed emblem + palette). Shown on character select, the
+    run bar, the fight (player side), the run summary and rival details.
+  - Enemies, elites and bosses: a portrait generated from the enemy's id, with a frame that tells
+    normal, elite and boss apart. Rivals use their character's portrait in a rival frame.
+  - Cards: full-size cards (draft, reward, shop, rest, event picks, detail panel) get an
+    illustration band generated from the card's id, type and owner. The thin tiles in deck rows
+    get only a small type mark, since they have no room.
+  - Map: an icon per node type next to its written label; a backdrop per floor.
+  - Statuses and resources: an icon each for Block, Poison, Might, Thorns, Primed, Chain, health,
+    energy and gold, always beside the written name or number.
+  - Title: a wordmark and backdrop.
+- Colour keeps its meaning: Attack orange, Guard blue, Skill green (section 8); each character has
+  one accent colour used for their cards' owner mark and portrait.
+
+### 10.2 UI pass
+
+- One spacing scale, one type scale, one set of panel, button and focus styles, used everywhere.
+- Every screen works at 360, 768, 1024, 1280 and 1366x768 without sideways scroll; the main
+  action of each screen is visible without scrolling at 1280x800 and 1366x768.
+- Text contrast meets WCAG AA; touch targets are at least 44 px on touch screens; every control
+  shows focus.
+
+### 10.3 Motion
+
+- Motion follows the Effects setting (full, reduced, off) on every screen, not only in fights;
+  off means no motion at all, reduced means short fades only.
+- Motion never delays the player: a control works the moment it appears, and nothing waits for
+  an animation to finish. Motion never changes what happens or when the game moves on.
+- What moves (full): screens fade/slide in; offered cards are dealt in one after another; a picked
+  card travels to the deck row; the map draws its paths, marks the current node and shows the step
+  to the chosen node; health, gold and other figures count to their new value; an upgraded card
+  turns from before to after; the recap and summary lines arrive in order; portraits react in a
+  fight (hit, block, defeat).
+
+### 10.4 Order
+
+Two releases: first the placeholder art with the consistency pass, then motion outside fights.
+The pictures come from a part of the code that only produces vector markup, with no browser in
+it, so the Godot version (section 11.3) can use the same pictures as files.
+
+## 11. The Godot and Steam version
+
+### 11.1 Principles
+
+- It is the same game. Same rules, same content files, same seeds, same results: a seed, a
+  recorded deck and a run link mean exactly the same thing in the web version and the Godot
+  version.
+- The TypeScript rules stay the reference. The web version stays live and keeps getting the same
+  content. A rules change is made in TypeScript first and the Godot rules follow; the parity tests
+  (11.2) fail until they do.
+- The Godot project lives in `godot/` in this repository. GDScript only: no C#, no custom engine
+  build, no paid add-ons. One pinned Godot 4 version, written in one file that scripts and CI read.
+- Steam is reached through the GodotSteam GDExtension. The game never needs Steam to run: without
+  it, everything works except the features in 11.4 and 11.5, which say they are unavailable.
+
+### 11.2 Rules port (Stage 9)
+
+- `src/sim`, `src/run` and `src/tutorial` are ported to GDScript as plain scripts with no scene
+  tree, no rendering, no wall clock and no floating-point time, so they run headless.
+- Content: `godot/content/` is a copy of `content/` made by a script. CI fails if the copies
+  differ. Nothing in the Godot project hard-codes a card, enemy, event or number that is content.
+- **Parity.** A TypeScript script writes golden files from the reference rules; a headless Godot
+  test run replays the same inputs through the GDScript rules and must produce identical output.
+  Golden files are generated, never committed, so they always match the current content. Covered:
+  - the random number generator and every seeded helper;
+  - opening drafts and reward offers;
+  - battles, compared event by event (thousands, across all six characters, scripted enemies and
+    rival decks), plus `stateAt` and the forecast;
+  - map generation, shops, events (every choice of every event), rest sites;
+  - whole runs: recorded sequences of player choices replayed step by step, the run state identical
+    after every step;
+  - legality verdicts for every bundled rival deck and for illegal examples, rival planning, run
+    link encoding and decoding in both directions;
+  - the tutorial lessons.
+- A battle must simulate fast enough that the deck ordering screen's forecast feels instant.
+  Target: under 50 ms for one battle on an ordinary machine; measured and reported.
+- Saves use the same JSON shape as the web version's.
+
+### 11.3 Screens (Stage 10)
+
+- Every screen of the web version exists in Godot with the same flow, wording and presentation
+  rules (sections 8, 9 and 10): title, character select, opening draft, map, pre-fight, deck
+  ordering with forecast, fight with effects and log, reward, shop, rest, event, summary, rivals,
+  run links (copy to and paste from the clipboard), Training, tips, How to play, settings.
+- Art: the Stage 8 placeholder pictures are written out as SVG files by a script from the web
+  version's art registry, so both versions show the same pictures, and real art later replaces
+  files one id at a time.
+- Window: designed at 1280x720, scales to any size, works at 1280x800 (Steam Deck) and 1920x1080;
+  fullscreen and windowed.
+- Input: mouse, keyboard and gamepad on every screen. Everything, including reordering the deck,
+  can be done with a gamepad alone.
+- Saves: the run, settings and collected rivals are stored in the user data folder, written
+  safely (a failed write never destroys the previous save). A damaged or outdated save is reported
+  with the same wording as on the web, never a crash.
+- Settings: Effects (full, reduced, off), fullscreen, display name, tips reset.
+
+### 11.4 Steam (Stage 11)
+
+- One service wraps every Steam call, with an offline stand-in used when Steam is not running.
+- The app id is read from one config file. Until the owner has an app id it is 480 (Valve's test
+  app), which is enough to develop against.
+- Features:
+  - the Steam name as the default display name;
+  - Steam Cloud for the save files (Auto-Cloud; the paths to enter are documented);
+  - achievements (a short list defined in a content file: first win, a win with each class, each
+    boss, first rival beaten, Training finished, and a few for skill);
+  - rich presence ("Floor 2 — Brakka");
+  - the fight pauses while the Steam overlay is open.
+- Builds: export presets for Windows and Linux. CI exports both and keeps them as downloadable
+  build artifacts. A script and a written guide cover uploading a build to Steam with the owner's
+  own login. macOS is left out (it needs Apple signing).
+- Only the owner can do these, and the guide lists them: Steamworks account and app fee, app id,
+  depots, Cloud settings, entering achievements, store page, uploading builds.
+
+### 11.5 Asynchronous multiplayer over Steam (Stage 12)
+
+Section 6 stays the rule: a Rival node's opponent is a deck another player was running at the
+same depth; fights are simulated locally. What changes is where the decks come from.
+
+- **Sharing.** With sharing on, the game uploads the player's shareable snapshots (rows 4 to 8 of
+  each floor) as the run records them. The first time, the game asks; the setting can be changed
+  at any time. What is shared: the Steam name and the snapshot. Nothing else.
+- **Storage.** Steam leaderboards, one per floor and row. A player has one entry on each: their
+  most recent snapshot at that depth. No server of our own.
+- **Fetching.** At launch and when a run starts, the game downloads friends' entries first, then a
+  random sample of everyone's. Every downloaded snapshot goes through the same legality check and
+  danger yardstick as section 6.1 before it can be used; failures are dropped. Results are kept in
+  a local cache with a size limit, so play continues offline with the cache and the bundled pool.
+- **Choosing.** A Rival node prefers, in order: friends' decks, other players' decks, decks
+  collected from run links, the bundled pool. As before, the choice is fixed when the run starts
+  and stored with the run.
+- **Showing.** The fight and the recap show the rival's Steam name (plain text, 20 characters). A
+  rivals screen lists whose decks the player has met and how those fights went. A setting hides
+  other players' names.
+- **Limits, stated plainly.**
+  - Entries are written by players' own machines, so they can be forged. The legality check and
+    the danger yardstick bound what a forged entry can do, and nothing competitive rides on it:
+    there is no ranking.
+  - A player is not told how their own deck did against others; Steam leaderboards cannot carry
+    that.
+  - Shared-draft leagues (section 6.1) are not part of this stage: one finite pool that many
+    players pick from needs a server that can settle who picked first, which Steam alone does not
+    provide. Open question for the owner.
+- Run links keep working, between the two versions as well.
+
+### 11.6 What cannot be checked where the game is built
+
+- Anything that needs a running Steam client or a real app id: the Steam layer is tested against
+  the stand-in only until the owner runs it on a machine with Steam.
+- Windows builds are exported but not run. Gamepad input is tested by simulated input only.
