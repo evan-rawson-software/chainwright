@@ -69,16 +69,17 @@ Three sets of 1,000 runs pooled; win / reached floor 2 / reached floor 3, in per
 
 | Class | Plain player | Careful player |
 |---|---|---|
-| Kessa | 12.3 / 60.4 / 33.2 | |
-| Orrin | 17.3 / 63.4 / 34.0 | |
-| Nettle | 16.3 / 62.1 / 45.5 | |
+| Kessa | 12.3 / 60.4 / 33.2 | 15.8 / 59.8 / 37.2 |
+| Orrin | 17.3 / 63.4 / 34.0 | 18.0 / 63.2 / 33.4 |
+| Nettle | 16.3 / 62.1 / 45.5 | 20.4 / 61.5 / 50.0 |
 | Range of those three | 12.3–17.3 / 60.4–63.4 / 33.2–45.5 | 15.8–20.4 / 59.8–63.2 / 33.4–50.0 |
 | Vex | 14.5 / 61.6 / 34.6 | 16.3 / 61.5 / 38.7 |
 | Odalys | 13.4 / 61.9 / 36.8 | 15.0 / 61.3 / 38.7 |
 | Brakka | 13.2 / 63.2 / 34.0 | about 23 / 77.5 / 46–50 |
 
-The careful player's figures for each of the first three classes were not kept, only their range,
-and that range is approximate: it must be re-measured before it is used to judge anything.
+The careful player's figures are approximate (Brakka's third set was disturbed by a content change
+while it ran, so her figure is from two sets) and must be re-measured before they are used to judge
+anything.
 The table of ten Brakka experiments is in [issue 18](https://github.com/evan-rawson-software/chainwright/issues/18).
 
 ## Only the owner can do
