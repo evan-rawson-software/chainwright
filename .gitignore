@@ -6,3 +6,6 @@ coverage/
 .vite/
 *.local
 .claude/worktrees/
+godot/.godot/
+godot/golden/
+.cache/godot/

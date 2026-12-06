@@ -1,0 +1,74 @@
+{
+  "energyUnitsPerEnergy": 1000,
+  "startingEnergy": 2000,
+  "energyRegenPerMs": 1,
+  "reloadMs": 3000,
+  "pulseMs": 1000,
+  "blockDecay": 2,
+  "poisonDecay": 1,
+  "overtimeStartMs": 40000,
+  "safetyStopMs": 120000,
+  "minDurationMs": 100,
+  "durationStepMs": 100,
+  "minReloadMs": 1000,
+  "statCap": 9999,
+  "draft": {
+    "offerSize": 3,
+    "openingPicks": 6,
+    "poolWeights": { "character": 60, "neutral": 40 },
+    "rarityWeights": { "common": 60, "uncommon": 30, "rare": 10 }
+  },
+  "run": {
+    "floors": 3,
+    "rows": 9,
+    "lanes": 4,
+    "minNodesPerRow": 2,
+    "maxNodesPerRow": 4,
+    "nodeWeights": { "combat": 44, "event": 22, "elite": 6, "rest": 12, "shop": 8, "rival": 8 },
+    "eliteRows": { "from": 4, "to": 8 },
+    "restRows": { "from": 3, "to": 7 },
+    "shopRows": { "from": 3, "to": 8 },
+    "eventRows": { "from": 2, "to": 8 },
+    "minElites": 1,
+    "minRests": 2,
+    "minEvents": 2,
+    "minShops": 1,
+    "tierRows": {
+      "early": { "from": 1, "to": 3 },
+      "middle": { "from": 4, "to": 6 },
+      "late": { "from": 7, "to": 8 }
+    },
+    "restHealPercent": 30,
+    "rewardRarityWeights": {
+      "combat": { "common": 60, "uncommon": 30, "rare": 10 },
+      "elite": { "common": 25, "uncommon": 50, "rare": 25 },
+      "boss": { "common": 0, "uncommon": 0, "rare": 100 }
+    },
+    "startingGold": 0,
+    "gold": {
+      "combat": { "min": 15, "max": 25 },
+      "elite": { "min": 35, "max": 45 },
+      "boss": { "min": 80, "max": 80 }
+    },
+    "shop": {
+      "characterCards": 3,
+      "neutralCards": 2,
+      "rarityWeights": { "common": 60, "uncommon": 30, "rare": 10 },
+      "prices": { "common": 40, "uncommon": 70, "rare": 120 },
+      "removalPrice": 60,
+      "removalPriceStep": 20,
+      "upgradePrice": 80
+    },
+    "rivals": {
+      "rows": { "from": 4, "to": 8 },
+      "minPerFloor": 1,
+      "deckSize": { "min": 1, "max": 40 },
+      "maxCopies": 6,
+      "health": [
+        [13, 13, 12, 12, 12],
+        [17, 18, 18, 19, 19],
+        [29, 29, 30, 30, 31]
+      ]
+    }
+  }
+}

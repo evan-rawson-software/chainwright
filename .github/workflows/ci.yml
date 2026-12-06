@@ -57,3 +57,33 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: ${{ needs.check.outputs.pages_artifact }}
+
+  # The GDScript port of the rules (godot/) against the TypeScript reference: the content copies,
+  # goldens generated from the TypeScript rules, and the pinned Godot replaying them headless. A job
+  # of its own: the checks and the Pages deploy above neither wait for it nor depend on it.
+  godot:
+    name: Godot rules parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check the content copies and the Unicode tables
+        run: npm run godot:sync -- --check && node scripts/godot/unicode-classes.mjs --check
+      - name: Generate the goldens
+        run: npm run godot:golden
+      - name: Cache the pinned Godot
+        uses: actions/cache@v4
+        with:
+          path: .cache/godot
+          key: godot-${{ hashFiles('godot/.godot-version') }}-${{ hashFiles('godot/.godot-sha512') }}
+      - name: Self-check (the main scene, headless)
+        run: npm run godot:check
+      - name: Parity tests
+        run: npm run godot:test
+      - name: UI play-through (recorded runs through the real screens, headless)
+        run: npm run godot:ui

@@ -23,6 +23,7 @@ interface Step {
   with?: Rec;
   env?: Rec;
   if?: string;
+  'continue-on-error'?: boolean;
 }
 const jobsOf = (wf: Rec): [string, Rec][] => Object.entries(wf.jobs as Rec) as [string, Rec][];
 const stepsOf = (job: Rec): Step[] => (job.steps as Step[]) ?? [];
@@ -58,6 +59,7 @@ const ALLOWED_ACTIONS = new Set([
   'actions/deploy-pages@v4',
   'actions/upload-artifact@v4',
   'actions/download-artifact@v4',
+  'actions/cache@v4',
 ]);
 
 /**
@@ -85,6 +87,8 @@ const GUARDED_ALLOWED = new Set([
   'environment | steps.deployment.outputs.page_url',
   'outputs.pages_artifact | github.run_attempt',
   'outputs.changed | steps.collect.outputs.changed',
+  "with.actions/cache@v4.key | hashFiles('godot/.godot-version')",
+  "with.actions/cache@v4.key | hashFiles('godot/.godot-sha512')",
 ]);
 
 /** Every expression in a guarded location of a workflow, as "location | expression". */
@@ -471,6 +475,111 @@ describe('the CI workflow', () => {
     steps.splice(steps.findIndex((s) => s.run === 'npm test'), 1);
     steps.push({ run: 'npm test' });
     expect(pagesProblems(k)).toContain('npm test does not run before the upload');
+  });
+});
+
+/** The Godot parity job (README.md, "Godot port of the rules"): separate from the checks and the deploy, read-only, pinned Godot. */
+const GODOT_RUNS = {
+  sync: 'npm run godot:sync -- --check && node scripts/godot/unicode-classes.mjs --check',
+  golden: 'npm run godot:golden',
+  check: 'npm run godot:check',
+  test: 'npm run godot:test',
+  ui: 'npm run godot:ui',
+} as const;
+
+function godotJobProblems(wf: Rec): string[] {
+  const out: string[] = [];
+  const jobs = Object.fromEntries(jobsOf(wf));
+  const g = jobs.godot;
+  if (!g) return ['no godot job'];
+  if (g.permissions !== undefined) out.push('the godot job sets permissions (it needs only the read-only default)');
+  if (g.needs !== undefined) out.push('the godot job waits for another job');
+  // Never skipped or allowed to fail: no condition and no continue-on-error, on the job or any step.
+  if (g.if !== undefined) out.push('the godot job has a condition');
+  if (g['continue-on-error'] !== undefined) out.push('the godot job may fail without failing the run');
+  if (g.strategy !== undefined) out.push('the godot job has a strategy');
+  for (const [name, j] of Object.entries(jobs)) {
+    const needs = Array.isArray(j.needs) ? j.needs : [j.needs];
+    if (name !== 'godot' && needs.includes('godot')) out.push(`${name} waits for the godot job`);
+  }
+  const t = g['timeout-minutes'];
+  if (typeof t !== 'number' || t <= 0 || t > 30) out.push('no timeout');
+  const steps = stepsOf(g);
+  steps.forEach((s, i) => {
+    if (s.if !== undefined) out.push(`step ${i + 1} has a condition`);
+    if (s['continue-on-error'] !== undefined) out.push(`step ${i + 1} may fail without failing the job`);
+  });
+  const runs = steps.map((s) => s.run ?? '');
+  const at = (part: string) => runs.findIndex((r) => r.includes(part));
+  for (const part of ['npm ci', 'godot:sync -- --check', 'unicode-classes.mjs --check', 'npm run godot:golden', 'npm run godot:test', 'npm run godot:ui']) if (at(part) < 0) out.push(`does not run ${part}`);
+  // The checks run exactly as written here (no extra arguments, no "|| true", no other suite list).
+  const exact = (r: string) => runs.indexOf(r);
+  for (const [what, r] of Object.entries(GODOT_RUNS)) if (exact(r) < 0) out.push(`the ${what} step is not exactly "${r}"`);
+  for (const r of runs) {
+    if (r === '' || r === 'npm ci') continue;
+    if (!(Object.values(GODOT_RUNS) as string[]).includes(r)) out.push(`an unexpected step runs "${r}"`);
+  }
+  if (at('npm run godot:golden') > at('npm run godot:test')) out.push('tests before the goldens');
+  if (at('npm run godot:golden') > at('npm run godot:ui')) out.push('UI play-through before the goldens');
+  const cache = steps.find((s) => s.uses === 'actions/cache@v4');
+  if (!cache || cache.with?.path !== '.cache/godot' || !String(cache.with?.key ?? '').includes("hashFiles('godot/.godot-version')")) out.push('the Godot cache is not keyed by godot/.godot-version');
+  if (steps.some((s) => s.uses?.startsWith('actions/upload-pages-artifact') || s.uses?.startsWith('actions/deploy-pages'))) out.push('the godot job touches Pages');
+  return out;
+}
+
+describe('the Godot parity job', () => {
+  const ci = () => parse(read('.github/workflows/ci.yml')) as Rec;
+  const godotJob = (wf: Rec) => (wf.jobs as Rec).godot as Rec;
+  const stepRunning = (wf: Rec, r: string) => stepsOf(godotJob(wf)).find((s) => s.run === r)!;
+  it('runs on its own, read-only, after generating the goldens, with Godot cached by its pinned version', () => {
+    expect(godotJobProblems(ci())).toEqual([]);
+  });
+  it('mutations are caught', () => {
+    const a = ci();
+    ((a.jobs as Rec).deploy as Rec).needs = ['check', 'godot'];
+    expect(godotJobProblems(a)).toContain('deploy waits for the godot job');
+    const b = ci();
+    godotJob(b).permissions = { contents: 'write' };
+    expect(godotJobProblems(b)).toContain('the godot job sets permissions (it needs only the read-only default)');
+    const c = ci();
+    const steps = stepsOf(godotJob(c));
+    steps.splice(steps.findIndex((s) => s.run === 'npm run godot:golden'), 1);
+    expect(godotJobProblems(c)).toContain('does not run npm run godot:golden');
+    const d = ci();
+    stepsOf(godotJob(d)).find((s) => s.uses === 'actions/cache@v4')!.with!.key = 'godot-latest';
+    expect(godotJobProblems(d)).toContain('the Godot cache is not keyed by godot/.godot-version');
+    const e = ci();
+    const eSteps = stepsOf(godotJob(e));
+    eSteps.splice(eSteps.findIndex((s) => s.run === 'npm run godot:ui'), 1);
+    expect(godotJobProblems(e)).toContain('does not run npm run godot:ui');
+  });
+  it('a job that is skipped, allowed to fail or narrowed is caught', () => {
+    const a = ci();
+    godotJob(a)['continue-on-error'] = true;
+    expect(godotJobProblems(a)).toContain('the godot job may fail without failing the run');
+    const b = ci();
+    godotJob(b).if = false;
+    expect(godotJobProblems(b)).toContain('the godot job has a condition');
+    const c = ci();
+    stepRunning(c, 'npm run godot:test').run = 'npm run godot:test -- --suite js';
+    expect(godotJobProblems(c)).toContain('the test step is not exactly "npm run godot:test"');
+    const d = ci();
+    stepRunning(d, 'npm run godot:test').run = 'npm run godot:test || true';
+    expect(godotJobProblems(d)).toContain('the test step is not exactly "npm run godot:test"');
+    const e = ci();
+    stepRunning(e, 'npm run godot:test').if = "github.event_name == 'push'";
+    expect(godotJobProblems(e)).toContain(`step ${stepsOf(godotJob(e)).findIndex((s) => s.run === 'npm run godot:test') + 1} has a condition`);
+    const f = ci();
+    stepRunning(f, 'npm run godot:ui')['continue-on-error'] = true;
+    expect(godotJobProblems(f).some((p) => p.endsWith('may fail without failing the job'))).toBe(true);
+    for (const r of Object.values(GODOT_RUNS)) {
+      const g = ci();
+      stepRunning(g, r).run = `${r} || true`;
+      expect(godotJobProblems(g).some((p) => p.includes(`exactly "${r}"`))).toBe(true);
+    }
+    const h = ci();
+    stepRunning(h, 'npm run godot:check').run = 'npm run godot:check; exit 0';
+    expect(godotJobProblems(h)).toContain('the check step is not exactly "npm run godot:check"');
   });
 });
 
