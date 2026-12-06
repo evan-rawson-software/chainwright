@@ -23,6 +23,7 @@ interface Step {
   with?: Rec;
   env?: Rec;
   if?: string;
+  'continue-on-error'?: boolean;
 }
 const jobsOf = (wf: Rec): [string, Rec][] => Object.entries(wf.jobs as Rec) as [string, Rec][];
 const stepsOf = (job: Rec): Step[] => (job.steps as Step[]) ?? [];
